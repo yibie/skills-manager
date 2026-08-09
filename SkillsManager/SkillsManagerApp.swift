@@ -12,10 +12,7 @@ struct SkillsManagerApp: App {
     }
 
     var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            SkillRecord.self,
-            CollectionRecord.self,
-        ])
+        let schema = SkillsManagerSchema.current
         let config = ModelConfiguration(
             "SkillsManager",
             schema: schema,

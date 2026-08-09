@@ -50,7 +50,6 @@ struct CollectionTests {
         #expect(fetched[0].name == "iOS 开发")
         #expect(fetched[0].memberSkillIDs == ["local:commit", "plugin:cache:swiftui-expert"])
         #expect(fetched[0].mountedAgentIDs == ["claude-code"])
-        #expect(fetched[0].projectPaths.isEmpty)
     }
 
     @Test @MainActor

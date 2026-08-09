@@ -75,10 +75,7 @@ struct UpgradeCompatibilityTests {
 
     @MainActor
     private func makeCurrentContext(storeURL: URL) throws -> ModelContext {
-        let currentSchema = Schema([
-            SkillRecord.self,
-            CollectionRecord.self,
-        ])
+        let currentSchema = SkillsManagerSchema.current
         let container = try ModelContainer(
             for: currentSchema,
             configurations: [
@@ -119,8 +116,6 @@ struct UpgradeCompatibilityTests {
             #expect(collection.sortOrder == expectedCollection.sortOrder)
             #expect(collection.memberSkillIDs == expectedCollection.memberSkillIDs)
             #expect(collection.mountedAgentIDs == expectedCollection.mountedAgentIDs)
-            #expect(collection.projectPaths == expectedCollection.projectPaths)
-            #expect(!collection.projectPaths.isEmpty)
         }
     }
 
@@ -165,15 +160,38 @@ struct UpgradeCompatibilityTests {
         defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
         let storeURL = temporaryDirectory.appendingPathComponent(manifest.store.file)
         try FileManager.default.copyItem(at: releasedStore, to: storeURL)
+        let projectID = UUID(uuidString: "77777777-7777-7777-7777-777777777777")!
 
         do {
             let context = try makeCurrentContext(storeURL: storeURL)
             try verifyReleasedRows(in: context, expected: manifest.expected)
+            #expect(try context.fetch(FetchDescriptor<BoundProjectRecord>()).isEmpty)
+            #expect(try context.fetch(FetchDescriptor<ProjectCollectionBindingRecord>()).isEmpty)
+            #expect(try context.fetch(FetchDescriptor<ManagedProjectLinkRecord>()).isEmpty)
 
             context.insert(SkillRecord(skillID: "upgrade:round-trip", installState: "installed"))
             context.insert(CollectionRecord(
                 id: UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!,
                 name: "Upgrade round trip"
+            ))
+            context.insert(BoundProjectRecord(
+                id: projectID,
+                path: "/tmp/upgraded-project",
+                volumeIdentifier: "data:dXBncmFkZS12b2x1bWU=",
+                fileResourceIdentifier: "data:dXBncmFkZS1maWxl",
+                manageGitExclude: true
+            ))
+            context.insert(ProjectCollectionBindingRecord(
+                projectID: projectID,
+                collectionID: manifest.expected.collections[0].id,
+                destinationIDs: ["claude-project"]
+            ))
+            context.insert(ManagedProjectLinkRecord(
+                projectID: projectID,
+                destinationID: "claude-project",
+                skillID: "legacy:review",
+                linkPath: "/tmp/upgraded-project/.claude/skills/review",
+                lastWrittenTargetPath: "/tmp/library/review"
             ))
             try context.save()
         }
@@ -184,11 +202,39 @@ struct UpgradeCompatibilityTests {
             let collections = try context.fetch(FetchDescriptor<CollectionRecord>())
             #expect(skills.contains { $0.skillID == "upgrade:round-trip" })
             #expect(collections.contains { $0.name == "Upgrade round trip" })
+            let project = try #require(context.fetch(FetchDescriptor<BoundProjectRecord>()).first)
+            #expect(project.id == projectID)
+            #expect(project.path == "/tmp/upgraded-project")
+            #expect(project.manageGitExclude)
+            let binding = try #require(context.fetch(FetchDescriptor<ProjectCollectionBindingRecord>()).first)
+            #expect(binding.projectID == projectID)
+            #expect(binding.collectionID == manifest.expected.collections[0].id)
+            #expect(binding.destinationIDs == ["claude-project"])
+            let link = try #require(context.fetch(FetchDescriptor<ManagedProjectLinkRecord>()).first)
+            #expect(link.projectID == projectID)
+            #expect(link.destinationID == "claude-project")
+            #expect(link.skillID == "legacy:review")
+            #expect(link.linkPath == "/tmp/upgraded-project/.claude/skills/review")
+            #expect(link.lastWrittenTargetPath == "/tmp/library/review")
+            #expect(link.typedCleanupState == .active)
 
             let releasedSkillIDs = Set(manifest.expected.skills.map(\.skillID))
             #expect(Set(skills.map(\.skillID)).isSuperset(of: releasedSkillIDs))
             let releasedCollectionIDs = Set(manifest.expected.collections.map(\.id))
             #expect(Set(collections.map(\.id)).isSuperset(of: releasedCollectionIDs))
+            for expectedSkill in manifest.expected.skills {
+                let skill = try #require(skills.first { $0.skillID == expectedSkill.skillID })
+                #expect(skill.isStarred == expectedSkill.isStarred)
+                #expect(skill.installState == expectedSkill.installState)
+                #expect(skill.notes == expectedSkill.notes)
+            }
+            for expectedCollection in manifest.expected.collections {
+                let collection = try #require(collections.first { $0.id == expectedCollection.id })
+                #expect(collection.name == expectedCollection.name)
+                #expect(collection.sortOrder == expectedCollection.sortOrder)
+                #expect(collection.memberSkillIDs == expectedCollection.memberSkillIDs)
+                #expect(collection.mountedAgentIDs == expectedCollection.mountedAgentIDs)
+            }
         }
     }
 }

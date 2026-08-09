@@ -10,22 +10,18 @@ final class CollectionRecord {
     var sortOrder: Int
     var memberSkillIDs: [String]      // Skill.persistenceID; legacy skill.id reads remain compatible
     var mountedAgentIDs: [String]     // AgentRegistry id(装载意图)
-    /// 预留:Phase 2 工作区绑定。
-    var projectPaths: [String]
 
     init(
         id: UUID = UUID(),
         name: String,
         sortOrder: Int = 0,
         memberSkillIDs: [String] = [],
-        mountedAgentIDs: [String] = [],
-        projectPaths: [String] = []
+        mountedAgentIDs: [String] = []
     ) {
         self.id = id
         self.name = name
         self.sortOrder = sortOrder
         self.memberSkillIDs = memberSkillIDs
         self.mountedAgentIDs = mountedAgentIDs
-        self.projectPaths = projectPaths
     }
 }
