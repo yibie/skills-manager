@@ -88,6 +88,7 @@
 		B70021700185C42AB4070C8A /* SkillStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 541163F5E744A67FA92AE00F /* SkillStore.swift */; };
 		B82F3B43E935D1499D1FFF22 /* OpenClawAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D967A5962BEEE7981921A4F /* OpenClawAdapter.swift */; };
 		BF93EBAAEED1BABBEB4865A3 /* ProjectBindingExecutionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DAF8A55BCF1AA63B7D99BCE /* ProjectBindingExecutionTests.swift */; };
+		C1A8F4E72D9B4518A6C3E0F1 /* ProjectBindingLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B9A5F83EAC5629B7D4F102 /* ProjectBindingLifecycleTests.swift */; };
 		C0005E88366B4B9D8F24675C /* DiscoverLibraryMatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = D40869C03E465E47AEAD3368 /* DiscoverLibraryMatch.swift */; };
 		C48CE379CB3F1C6C6E0C70B7 /* SharedStarredStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F03A07304D3060BBA283AB3 /* SharedStarredStateTests.swift */; };
 		C6DC3A6B68E77586746DF502 /* KeychainService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD0A7FC283F9F1C51A22254E /* KeychainService.swift */; };
@@ -213,6 +214,7 @@
 		B4B151B9DCE4165CA174C3F7 /* description-translations.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "description-translations.json"; sourceTree = "<group>"; };
 		B5B9081C6B6653C1A2AD3132 /* SharedStarredState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedStarredState.swift; sourceTree = "<group>"; };
 		B7E34643343E79DF03AA3F66 /* ProjectBindingChangeSetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectBindingChangeSetTests.swift; sourceTree = "<group>"; };
+		D2B9A5F83EAC5629B7D4F102 /* ProjectBindingLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectBindingLifecycleTests.swift; sourceTree = "<group>"; };
 		B8ADDE8461206B90369BF1AF /* CONVENTIONS.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = CONVENTIONS.txt; sourceTree = "<group>"; };
 		B9F4DD17FD00BD98E6D23656 /* InstallToAgentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallToAgentView.swift; sourceTree = "<group>"; };
 		BC251E68A274FA576778D3FD /* DiscoverInstallToAgentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverInstallToAgentView.swift; sourceTree = "<group>"; };
@@ -303,6 +305,7 @@
 				B7E34643343E79DF03AA3F66 /* ProjectBindingChangeSetTests.swift */,
 				3A0CF813A81F1CBD60A0C4EE /* ProjectBindingCompatibilityTests.swift */,
 				4DAF8A55BCF1AA63B7D99BCE /* ProjectBindingExecutionTests.swift */,
+				D2B9A5F83EAC5629B7D4F102 /* ProjectBindingLifecycleTests.swift */,
 				42E9C59464E3265033D330C4 /* ProjectBindingGraphTests.swift */,
 				5D7C50C0265EAB7D741400AB /* ProjectBindingPersistenceTests.swift */,
 				3D387C400D25705E0D66CF1B /* ReaderAssessmentTests.swift */,
@@ -571,6 +574,7 @@
 				E12F53E26A570047A3D22A0A /* ProjectBindingChangeSetTests.swift in Sources */,
 				5197340BCF8AD974C6FDD533 /* ProjectBindingCompatibilityTests.swift in Sources */,
 				BF93EBAAEED1BABBEB4865A3 /* ProjectBindingExecutionTests.swift in Sources */,
+				C1A8F4E72D9B4518A6C3E0F1 /* ProjectBindingLifecycleTests.swift in Sources */,
 				DD683477CDE157BE1C85B0A5 /* ProjectBindingGraphTests.swift in Sources */,
 				14AB164AD965E961998225B5 /* ProjectBindingPersistenceTests.swift in Sources */,
 				0FB7FA8F922B15D39B0AE525 /* ReaderAssessmentTests.swift in Sources */,

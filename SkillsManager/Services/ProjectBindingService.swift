@@ -646,6 +646,14 @@ struct ProjectBindingExecutionHooks {
 
 enum ProjectBindingSavePoint: Equatable, Sendable {
     case bindingIntent(UUID)
+    case collectionMembers(UUID)
+    case removeBindingIntents([UUID])
+    case deleteCollection(UUID)
+    case librarySkillMembership(String)
+    case forceForget([UUID])
+    case retryDebt([UUID])
+    case dismissDebt([UUID])
+    case pruneProjects([UUID])
     case createLedger(UUID)
     case removeLedger(UUID)
     case retargetLedger(UUID)
@@ -657,10 +665,123 @@ struct ProjectBindingIntentProjection: Equatable, Sendable {
     static let current = ProjectBindingIntentProjection()
 
     let excludedBindings: [ProjectBindingIntentSnapshot]
+    let collectionMemberChanges: [ProjectCollectionMemberProjection]
+    let managedLinkStateChanges: [ProjectManagedLinkStateProjection]
+    let operationLinkPaths: [String]?
+    let affectedProjectIDs: [UUID]?
+    let operationSelection: ProjectBindingOperationSelection
 
-    init(excludedBindings: [ProjectBindingIntentSnapshot] = []) {
+    init(
+        excludedBindings: [ProjectBindingIntentSnapshot] = [],
+        collectionMemberChanges: [ProjectCollectionMemberProjection] = [],
+        managedLinkStateChanges: [ProjectManagedLinkStateProjection] = [],
+        operationLinkPaths: [String]? = nil,
+        affectedProjectIDs: [UUID]? = nil,
+        operationSelection: ProjectBindingOperationSelection = .all
+    ) {
         self.excludedBindings = excludedBindings
+        self.collectionMemberChanges = collectionMemberChanges
+        self.managedLinkStateChanges = managedLinkStateChanges
+        self.operationLinkPaths = operationLinkPaths.map {
+            Array(Set($0.map {
+                URL(fileURLWithPath: $0).standardizedFileURL.path
+            })).sorted()
+        }
+        self.affectedProjectIDs = affectedProjectIDs.map {
+            Array(Set($0)).sorted { $0.uuidString < $1.uuidString }
+        }
+        self.operationSelection = operationSelection
     }
+}
+
+enum ProjectBindingOperationSelection: Equatable, Sendable {
+    case all
+    case reapplyOnly
+    case removalsOnly
+}
+
+struct ProjectCollectionMemberProjection: Equatable, Sendable {
+    let collectionID: UUID
+    let expectedMemberSkillIDs: [String]
+    let desiredMemberSkillIDs: [String]
+}
+
+struct ProjectManagedLinkStateProjection: Equatable, Sendable {
+    let ledgerID: UUID
+    let expectedCleanupState: String
+    let desiredCleanupState: String
+}
+
+struct ProjectCollectionMemberChangePreview: Equatable, Sendable {
+    let collectionID: UUID
+    let expectedMemberSkillIDs: [String]
+    let desiredMemberSkillIDs: [String]
+    let affectedBindings: [ProjectBindingIntentSnapshot]
+    let affectedProjectIDs: [UUID]
+    let executionProjection: ProjectBindingIntentProjection
+    let changeSet: ProjectBindingChangeSet
+}
+
+enum ProjectCollectionMemberChangeChoice: Equatable, Sendable {
+    case apply
+    case later
+}
+
+struct ProjectCollectionMemberChangeResult: Equatable, Sendable {
+    let saved: Bool
+    let executionReport: ProjectBindingExecutionReport?
+}
+
+struct ProjectBindingRemovalPreview: Equatable, Sendable {
+    let bindings: [ProjectBindingIntentSnapshot]
+    let affectedProjectIDs: [UUID]
+    let candidateLedgerIDs: [UUID]
+    let executionProjection: ProjectBindingIntentProjection
+    let changeSet: ProjectBindingChangeSet
+}
+
+struct ProjectCollectionDeletionPreview: Equatable, Sendable {
+    let collectionID: UUID
+    let expectedName: String
+    let expectedMemberSkillIDs: [String]
+    let expectedMountedAgentIDs: [String]
+    let removal: ProjectBindingRemovalPreview
+}
+
+struct ProjectLibrarySkillDeletionPreview: Equatable, Sendable {
+    let skillID: String
+    let legacySkillID: String
+    let affectedCollectionIDs: [UUID]
+    let affectedProjectIDs: [UUID]
+    let affectedBindings: [ProjectBindingIntentSnapshot]
+    let expectedMembersByCollection: [UUID: [String]]
+    let desiredMembersByCollection: [UUID: [String]]
+    let executionProjection: ProjectBindingIntentProjection
+    let candidateLedgerIDs: [UUID]
+    let candidateLedgers: [ManagedProjectLinkSnapshot]
+    let affectedLedgers: [ManagedProjectLinkSnapshot]
+    let changeSet: ProjectBindingChangeSet
+}
+
+struct ProjectBindingDebtPreview: Equatable, Sendable {
+    let ledgers: [ManagedProjectLinkSnapshot]
+    let executionProjection: ProjectBindingIntentProjection
+    let changeSet: ProjectBindingChangeSet
+}
+
+struct ProjectBindingBatchPreview: Equatable, Sendable {
+    let executionProjection: ProjectBindingIntentProjection
+    let changeSet: ProjectBindingChangeSet
+}
+
+enum ProjectBindingLifecycleFinalization: Equatable, Sendable {
+    case finalized
+    case blocked
+}
+
+struct ProjectBindingLifecycleResult: Equatable, Sendable {
+    let finalization: ProjectBindingLifecycleFinalization
+    let executionReport: ProjectBindingExecutionReport?
 }
 
 struct ProjectUnownedLinkRemovalPreview: Equatable, Sendable {
@@ -678,7 +799,12 @@ enum ProjectUnownedLinkRemovalResult: Equatable, Sendable {
 
 enum ProjectBindingExecutionError: Error, Equatable, LocalizedError {
     case bindingAlreadyExists(UUID)
+    case bindingSetChanged
     case projectNotFound(UUID)
+    case collectionNotFound(UUID)
+    case collectionChanged(UUID)
+    case collectionMembersChanged(UUID)
+    case debtSetChanged
     case gitExcludePolicyChanged(UUID)
     case gitExcludePolicyMustBeChangedAtProjectLevel(UUID)
 
@@ -686,8 +812,18 @@ enum ProjectBindingExecutionError: Error, Equatable, LocalizedError {
         switch self {
         case let .bindingAlreadyExists(id):
             "Project Binding \(id.uuidString) is already persisted."
+        case .bindingSetChanged:
+            "The selected Project Bindings changed after preview."
         case let .projectNotFound(id):
             "Project \(id.uuidString) is no longer persisted."
+        case let .collectionNotFound(id):
+            "Collection \(id.uuidString) is no longer persisted."
+        case let .collectionChanged(id):
+            "Collection \(id.uuidString) changed after preview."
+        case let .collectionMembersChanged(id):
+            "Collection \(id.uuidString) members changed after preview."
+        case .debtSetChanged:
+            "The selected unresolved links changed after preview."
         case let .gitExcludePolicyChanged(id):
             "Project \(id.uuidString) Git exclude policy changed after preview."
         case let .gitExcludePolicyMustBeChangedAtProjectLevel(id):
@@ -1205,7 +1341,9 @@ enum ProjectBindingService {
             canonicalLibraryURL: canonicalLibraryURL,
             homeURL: homeURL,
             fileManager: fileManager,
-            intentProjection: .current,
+            intentProjection: ProjectBindingIntentProjection(
+                affectedProjectIDs: [preview.intent.projectID]
+            ),
             hooks: hooks
         )
     }
@@ -1229,6 +1367,14 @@ enum ProjectBindingService {
         var skipped: [ProjectBindingExecutionSkip] = []
         var failed: [ProjectBindingExecutionFailure] = []
         var gitExcludeResults: [ProjectGitExcludeExecution] = []
+        let authorizedUnresolvedLedgerIDs = Set(
+            intentProjection.managedLinkStateChanges.compactMap { change in
+                change.expectedCleanupState == ManagedProjectLinkCleanupState.unresolved.rawValue
+                    && change.desiredCleanupState == ManagedProjectLinkCleanupState.active.rawValue
+                    ? change.ledgerID
+                    : nil
+            }
+        )
 
         for operation in operations {
             hooks.beforeRevalidation(operation)
@@ -1282,6 +1428,7 @@ enum ProjectBindingService {
                     projectSnapshot: projectSnapshot,
                     modelContext: modelContext,
                     fileManager: fileManager,
+                    authorizedUnresolvedLedgerIDs: authorizedUnresolvedLedgerIDs,
                     hooks: hooks
                 )
                 switch result {
@@ -1427,6 +1574,36 @@ enum ProjectBindingService {
     }
 
     @MainActor
+    static func unownedLinkRemovalPreview(
+        projectID: UUID,
+        destinationID: String,
+        linkPath: String,
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) throws -> ProjectUnownedLinkRemovalPreview? {
+        let state = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: .current
+        )
+        return unownedLinkRemovalPreview(
+            projectID: projectID,
+            destinationID: destinationID,
+            linkPath: linkPath,
+            changeSet: state.changeSet,
+            disk: state.disk
+        )
+    }
+
+    @MainActor
     static func removeSelectedUnownedLink(
         _ preview: ProjectUnownedLinkRemovalPreview,
         modelContext: ModelContext,
@@ -1549,6 +1726,9 @@ enum ProjectBindingService {
         } else {
             policyChange = nil
         }
+        let bindingProjection = ProjectBindingIntentProjection(
+            affectedProjectIDs: [intent.projectID]
+        )
         let state = try currentExecutionState(
             modelContext: modelContext,
             skills: skills,
@@ -1556,7 +1736,7 @@ enum ProjectBindingService {
             canonicalLibraryURL: canonicalLibraryURL,
             homeURL: homeURL,
             fileManager: fileManager,
-            intentProjection: .current,
+            intentProjection: bindingProjection,
             gitExcludeMode: .planned,
             additionalBindings: [intent],
             projectPolicyOverrides: [project.id: desiredPolicy]
@@ -1588,6 +1768,1078 @@ enum ProjectBindingService {
             intentProjection: intentProjection,
             gitExcludeMode: .planned
         ).changeSet
+    }
+
+    @MainActor
+    static func collectionMemberChangePreview(
+        collectionID: UUID,
+        desiredMemberSkillIDs: [String],
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) throws -> ProjectCollectionMemberChangePreview {
+        let collections = try modelContext.fetch(FetchDescriptor<CollectionRecord>())
+        guard let collection = collections.first(where: { $0.id == collectionID }) else {
+            throw ProjectBindingExecutionError.collectionNotFound(collectionID)
+        }
+        let desiredMembers = uniqueStrings(desiredMemberSkillIDs)
+        let allBindings = try modelContext.fetch(
+            FetchDescriptor<ProjectCollectionBindingRecord>()
+        ).map(ProjectBindingIntentSnapshot.init)
+        let bindings = allBindings.filter { $0.collectionID == collectionID }
+        let affectedProjectIDs = Array(Set(bindings.map(\.projectID))).sorted(by: uuidLess)
+        let memberChange = ProjectCollectionMemberProjection(
+            collectionID: collectionID,
+            expectedMemberSkillIDs: collection.memberSkillIDs,
+            desiredMemberSkillIDs: desiredMembers
+        )
+        let unscopedProjection = ProjectBindingIntentProjection(
+            collectionMemberChanges: [memberChange],
+            affectedProjectIDs: affectedProjectIDs
+        )
+        let currentState = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: .current
+        )
+        let projectedState = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: unscopedProjection
+        )
+        let changedSkillIDs = Set(collection.memberSkillIDs)
+            .symmetricDifference(Set(desiredMembers))
+        let candidateLedgerIDs = lifecycleCandidateLedgerIDs(
+            bindings: bindings,
+            collections: collections,
+            ledgers: currentState.ledgerRecords,
+            projectedGraph: projectedState.graph,
+            restrictingSkillIDs: changedSkillIDs,
+            remainingBindings: allBindings,
+            projectedCollections: collections.map { current in
+                current.id == collectionID
+                    ? ProjectBindingCollectionSnapshot(
+                        id: current.id,
+                        memberSkillIDs: desiredMembers
+                    )
+                    : ProjectBindingCollectionSnapshot(current)
+            }
+        )
+        let paths = lifecycleOperationPaths(
+            currentGraph: currentState.graph,
+            projectedGraph: projectedState.graph,
+            currentConflicts: currentState.changeSet.conflicts,
+            projectedConflicts: projectedState.changeSet.conflicts,
+            affectedBindingIDs: Set(bindings.map(\.id)),
+            affectedSkillIDs: changedSkillIDs,
+            candidateLedgerIDs: Set(candidateLedgerIDs),
+            ledgers: currentState.ledgerRecords
+        )
+        let executionProjection = ProjectBindingIntentProjection(
+            collectionMemberChanges: [memberChange],
+            operationLinkPaths: paths,
+            affectedProjectIDs: affectedProjectIDs
+        )
+        let finalState = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: executionProjection,
+            gitExcludeMode: .planned
+        )
+        return ProjectCollectionMemberChangePreview(
+            collectionID: collectionID,
+            expectedMemberSkillIDs: collection.memberSkillIDs,
+            desiredMemberSkillIDs: desiredMembers,
+            affectedBindings: bindings.sorted { $0.id.uuidString < $1.id.uuidString },
+            affectedProjectIDs: affectedProjectIDs,
+            executionProjection: executionProjection,
+            changeSet: finalState.changeSet
+        )
+    }
+
+    @MainActor
+    static func confirmCollectionMemberChange(
+        _ preview: ProjectCollectionMemberChangePreview,
+        choice: ProjectCollectionMemberChangeChoice,
+        modelContext: ModelContext,
+        skills: @escaping () -> [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default,
+        hooks: ProjectBindingExecutionHooks = ProjectBindingExecutionHooks()
+    ) throws -> ProjectCollectionMemberChangeResult {
+        let collections = try modelContext.fetch(FetchDescriptor<CollectionRecord>())
+        guard let collection = collections.first(where: { $0.id == preview.collectionID }) else {
+            throw ProjectBindingExecutionError.collectionNotFound(preview.collectionID)
+        }
+        guard collection.memberSkillIDs == preview.expectedMemberSkillIDs else {
+            throw ProjectBindingExecutionError.collectionMembersChanged(preview.collectionID)
+        }
+        let currentBindings = try modelContext.fetch(
+            FetchDescriptor<ProjectCollectionBindingRecord>()
+        ).filter { $0.collectionID == preview.collectionID }
+            .map(ProjectBindingIntentSnapshot.init)
+            .sorted { $0.id.uuidString < $1.id.uuidString }
+        guard currentBindings == preview.affectedBindings else {
+            throw ProjectBindingExecutionError.bindingSetChanged
+        }
+        collection.memberSkillIDs = preview.desiredMemberSkillIDs
+        do {
+            try hooks.saveModelContext(modelContext, .collectionMembers(preview.collectionID))
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
+        guard choice == .apply else {
+            return ProjectCollectionMemberChangeResult(saved: true, executionReport: nil)
+        }
+        let report = execute(
+            preview.changeSet,
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: preview.executionProjection,
+            hooks: hooks
+        )
+        return ProjectCollectionMemberChangeResult(saved: true, executionReport: report)
+    }
+
+    @MainActor
+    static func bindingRemovalPreview(
+        bindingIDs: [UUID],
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) throws -> ProjectBindingRemovalPreview {
+        let requestedIDs = Set(bindingIDs)
+        let bindingRecords = try modelContext.fetch(
+            FetchDescriptor<ProjectCollectionBindingRecord>()
+        )
+        let bindings = bindingRecords.filter { requestedIDs.contains($0.id) }
+            .map(ProjectBindingIntentSnapshot.init)
+            .sorted { $0.id.uuidString < $1.id.uuidString }
+        guard bindings.count == requestedIDs.count else {
+            throw ProjectBindingExecutionError.bindingSetChanged
+        }
+        let projects = Array(Set(bindings.map(\.projectID))).sorted(by: uuidLess)
+        let collections = try modelContext.fetch(FetchDescriptor<CollectionRecord>())
+        let currentState = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: .current
+        )
+        let unscopedProjection = ProjectBindingIntentProjection(
+            excludedBindings: bindings,
+            affectedProjectIDs: projects
+        )
+        let projectedState = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: unscopedProjection
+        )
+        let candidateLedgerIDs = lifecycleCandidateLedgerIDs(
+            bindings: bindings,
+            collections: collections,
+            ledgers: currentState.ledgerRecords,
+            projectedGraph: projectedState.graph,
+            remainingBindings: bindingRecords.filter {
+                !requestedIDs.contains($0.id)
+            }.map(ProjectBindingIntentSnapshot.init),
+            projectedCollections: collections.map(ProjectBindingCollectionSnapshot.init)
+        )
+        let paths = lifecycleOperationPaths(
+            currentGraph: currentState.graph,
+            projectedGraph: projectedState.graph,
+            currentConflicts: currentState.changeSet.conflicts,
+            projectedConflicts: projectedState.changeSet.conflicts,
+            affectedBindingIDs: Set(bindings.map(\.id)),
+            affectedSkillIDs: [],
+            candidateLedgerIDs: Set(candidateLedgerIDs),
+            ledgers: currentState.ledgerRecords
+        )
+        let executionProjection = ProjectBindingIntentProjection(
+            excludedBindings: bindings,
+            operationLinkPaths: paths,
+            affectedProjectIDs: projects
+        )
+        let finalState = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: executionProjection,
+            gitExcludeMode: .planned
+        )
+        let lifecycleLedgerIDs = Array(Set(
+            candidateLedgerIDs + finalState.changeSet.linksToRetarget.map(\.ledgerID)
+        )).sorted(by: uuidLess)
+        return ProjectBindingRemovalPreview(
+            bindings: bindings,
+            affectedProjectIDs: projects,
+            candidateLedgerIDs: lifecycleLedgerIDs,
+            executionProjection: executionProjection,
+            changeSet: finalState.changeSet
+        )
+    }
+
+    @MainActor
+    static func collectionDeletionPreview(
+        collectionID: UUID,
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) throws -> ProjectCollectionDeletionPreview {
+        let collections = try modelContext.fetch(FetchDescriptor<CollectionRecord>())
+        guard let collection = collections.first(where: { $0.id == collectionID }) else {
+            throw ProjectBindingExecutionError.collectionNotFound(collectionID)
+        }
+        let bindingIDs = try modelContext.fetch(
+            FetchDescriptor<ProjectCollectionBindingRecord>()
+        ).filter { $0.collectionID == collectionID }.map(\.id)
+        let removal = try bindingRemovalPreview(
+            bindingIDs: bindingIDs,
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager
+        )
+        return ProjectCollectionDeletionPreview(
+            collectionID: collection.id,
+            expectedName: collection.name,
+            expectedMemberSkillIDs: collection.memberSkillIDs,
+            expectedMountedAgentIDs: collection.mountedAgentIDs,
+            removal: removal
+        )
+    }
+
+    @MainActor
+    static func confirmBindingRemoval(
+        _ preview: ProjectBindingRemovalPreview,
+        modelContext: ModelContext,
+        skills: @escaping () -> [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default,
+        hooks: ProjectBindingExecutionHooks = ProjectBindingExecutionHooks()
+    ) throws -> ProjectBindingLifecycleResult {
+        try requireExactBindingIntents(preview.bindings, modelContext: modelContext)
+        let report = execute(
+            preview.changeSet,
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: preview.executionProjection,
+            hooks: hooks
+        )
+        guard lifecycleCleanupCompleted(report) else {
+            return ProjectBindingLifecycleResult(
+                finalization: .blocked,
+                executionReport: report
+            )
+        }
+        try deleteExactBindingIntents(
+            preview.bindings,
+            modelContext: modelContext,
+            hooks: hooks,
+            save: false
+        )
+        _ = try pruneEmptyProjects(
+            projectIDs: Set(preview.affectedProjectIDs),
+            excludingBindingIDs: Set(preview.bindings.map(\.id)),
+            excludingLedgerIDs: [],
+            modelContext: modelContext
+        )
+        do {
+            try hooks.saveModelContext(
+                modelContext,
+                .removeBindingIntents(preview.bindings.map(\.id))
+            )
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
+        return ProjectBindingLifecycleResult(
+            finalization: .finalized,
+            executionReport: report
+        )
+    }
+
+    @MainActor
+    static func confirmCollectionDeletion(
+        _ preview: ProjectCollectionDeletionPreview,
+        modelContext: ModelContext,
+        skills: @escaping () -> [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default,
+        hooks: ProjectBindingExecutionHooks = ProjectBindingExecutionHooks()
+    ) throws -> ProjectBindingLifecycleResult {
+        let collectionsBeforeCleanup = try modelContext.fetch(
+            FetchDescriptor<CollectionRecord>()
+        )
+        guard let collectionBeforeCleanup = collectionsBeforeCleanup.first(where: {
+            $0.id == preview.collectionID
+        }),
+        collectionBeforeCleanup.name == preview.expectedName,
+        collectionBeforeCleanup.memberSkillIDs == preview.expectedMemberSkillIDs,
+        collectionBeforeCleanup.mountedAgentIDs == preview.expectedMountedAgentIDs
+        else {
+            throw ProjectBindingExecutionError.collectionChanged(preview.collectionID)
+        }
+        try requireExactBindingIntents(
+            preview.removal.bindings,
+            modelContext: modelContext
+        )
+        try requireExactCollectionBindingSet(
+            collectionID: preview.collectionID,
+            snapshots: preview.removal.bindings,
+            modelContext: modelContext
+        )
+        let report = execute(
+            preview.removal.changeSet,
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: preview.removal.executionProjection,
+            hooks: hooks
+        )
+        guard lifecycleCleanupCompleted(report) else {
+            return ProjectBindingLifecycleResult(
+                finalization: .blocked,
+                executionReport: report
+            )
+        }
+        try requireExactCollectionBindingSet(
+            collectionID: preview.collectionID,
+            snapshots: preview.removal.bindings,
+            modelContext: modelContext
+        )
+        let collections = try modelContext.fetch(FetchDescriptor<CollectionRecord>())
+        guard let collection = collections.first(where: { $0.id == preview.collectionID }) else {
+            throw ProjectBindingExecutionError.collectionNotFound(preview.collectionID)
+        }
+        guard collection.name == preview.expectedName,
+              collection.memberSkillIDs == preview.expectedMemberSkillIDs,
+              collection.mountedAgentIDs == preview.expectedMountedAgentIDs
+        else {
+            throw ProjectBindingExecutionError.collectionChanged(preview.collectionID)
+        }
+        try deleteExactBindingIntents(
+            preview.removal.bindings,
+            modelContext: modelContext,
+            hooks: hooks,
+            save: false
+        )
+        modelContext.delete(collection)
+        _ = try pruneEmptyProjects(
+            projectIDs: Set(preview.removal.affectedProjectIDs),
+            excludingBindingIDs: Set(preview.removal.bindings.map(\.id)),
+            excludingLedgerIDs: [],
+            modelContext: modelContext
+        )
+        do {
+            try hooks.saveModelContext(modelContext, .deleteCollection(preview.collectionID))
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
+        return ProjectBindingLifecycleResult(
+            finalization: .finalized,
+            executionReport: report
+        )
+    }
+
+    @MainActor
+    static func forceForgetBindings(
+        _ preview: ProjectBindingRemovalPreview,
+        deletingCollection collectionPreview: ProjectCollectionDeletionPreview? = nil,
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default,
+        hooks: ProjectBindingExecutionHooks = ProjectBindingExecutionHooks()
+    ) throws {
+        let fresh = try bindingRemovalPreview(
+            bindingIDs: preview.bindings.map(\.id),
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager
+        )
+        guard fresh.bindings == preview.bindings,
+              fresh.candidateLedgerIDs == preview.candidateLedgerIDs
+        else {
+            throw ProjectBindingExecutionError.bindingSetChanged
+        }
+        var collectionToDelete: CollectionRecord?
+        if let collectionPreview {
+            guard collectionPreview.removal.bindings == preview.bindings else {
+                throw ProjectBindingExecutionError.bindingSetChanged
+            }
+            let collections = try modelContext.fetch(FetchDescriptor<CollectionRecord>())
+            guard let collection = collections.first(where: {
+                $0.id == collectionPreview.collectionID
+            }),
+            collection.name == collectionPreview.expectedName,
+            collection.memberSkillIDs == collectionPreview.expectedMemberSkillIDs,
+            collection.mountedAgentIDs == collectionPreview.expectedMountedAgentIDs
+            else {
+                throw ProjectBindingExecutionError.collectionChanged(
+                    collectionPreview.collectionID
+                )
+            }
+            try requireExactCollectionBindingSet(
+                collectionID: collectionPreview.collectionID,
+                snapshots: collectionPreview.removal.bindings,
+                modelContext: modelContext
+            )
+            collectionToDelete = collection
+        }
+        do {
+            let ledgers = try modelContext.fetch(FetchDescriptor<ManagedProjectLinkRecord>())
+            let candidateIDs = Set(fresh.candidateLedgerIDs)
+            for ledger in ledgers where candidateIDs.contains(ledger.id) {
+                ledger.cleanupState = ManagedProjectLinkCleanupState.unresolved.rawValue
+            }
+            try deleteExactBindingIntents(
+                fresh.bindings,
+                modelContext: modelContext,
+                hooks: hooks,
+                save: false
+            )
+            if let collectionToDelete {
+                modelContext.delete(collectionToDelete)
+            }
+            _ = try pruneEmptyProjects(
+                projectIDs: Set(fresh.affectedProjectIDs),
+                excludingBindingIDs: Set(fresh.bindings.map(\.id)),
+                excludingLedgerIDs: [],
+                modelContext: modelContext
+            )
+            try hooks.saveModelContext(
+                modelContext,
+                .forceForget(fresh.bindings.map(\.id))
+            )
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
+    }
+
+    @MainActor
+    static func librarySkillDeletionPreview(
+        skill: Skill,
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) throws -> ProjectLibrarySkillDeletionPreview {
+        let collections = try modelContext.fetch(FetchDescriptor<CollectionRecord>())
+        let affectedCollections = collections.filter { collection in
+            collection.memberSkillIDs.contains {
+                CollectionSupport.memberID($0, matches: skill, skills: skills)
+            }
+        }
+        let affectedCollectionIDs = Set(affectedCollections.map(\.id))
+        let expectedMembers = Dictionary(uniqueKeysWithValues: affectedCollections.map {
+            ($0.id, $0.memberSkillIDs)
+        })
+        let desiredMembers = Dictionary(uniqueKeysWithValues: affectedCollections.map {
+            collection in
+            (
+                collection.id,
+                collection.memberSkillIDs.filter {
+                    !CollectionSupport.memberID($0, matches: skill, skills: skills)
+                }
+            )
+        })
+        let changes = affectedCollections.map { collection in
+            ProjectCollectionMemberProjection(
+                collectionID: collection.id,
+                expectedMemberSkillIDs: collection.memberSkillIDs,
+                desiredMemberSkillIDs: desiredMembers[collection.id] ?? []
+            )
+        }
+        let allBindings = try modelContext.fetch(
+            FetchDescriptor<ProjectCollectionBindingRecord>()
+        ).map(ProjectBindingIntentSnapshot.init)
+        let bindings = allBindings.filter {
+            affectedCollectionIDs.contains($0.collectionID)
+        }
+        let affectedSkillIDs = Set([skill.persistenceID, skill.id])
+        let currentState = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: .current
+        )
+        let affectedLedgers = currentState.ledgerRecords.filter {
+            affectedSkillIDs.contains($0.skillID)
+        }
+        let projects = Array(Set(
+            bindings.map(\.projectID) + affectedLedgers.map(\.projectID)
+        )).sorted(by: uuidLess)
+        let unscopedProjection = ProjectBindingIntentProjection(
+            collectionMemberChanges: changes,
+            affectedProjectIDs: projects
+        )
+        let projectedState = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: unscopedProjection
+        )
+        let candidateLedgerIDs = lifecycleCandidateLedgerIDs(
+            bindings: bindings,
+            collections: affectedCollections,
+            ledgers: currentState.ledgerRecords,
+            projectedGraph: projectedState.graph,
+            restrictingSkillIDs: affectedSkillIDs,
+            remainingBindings: allBindings,
+            projectedCollections: collections.map { current in
+                ProjectBindingCollectionSnapshot(
+                    id: current.id,
+                    memberSkillIDs: desiredMembers[current.id] ?? current.memberSkillIDs
+                )
+            }
+        )
+        let paths = lifecycleOperationPaths(
+            currentGraph: currentState.graph,
+            projectedGraph: projectedState.graph,
+            currentConflicts: currentState.changeSet.conflicts,
+            projectedConflicts: projectedState.changeSet.conflicts,
+            affectedBindingIDs: Set(bindings.map(\.id)),
+            affectedSkillIDs: affectedSkillIDs,
+            candidateLedgerIDs: Set(candidateLedgerIDs),
+            ledgers: currentState.ledgerRecords
+        )
+        let executionProjection = ProjectBindingIntentProjection(
+            collectionMemberChanges: changes,
+            operationLinkPaths: paths,
+            affectedProjectIDs: projects
+        )
+        let finalState = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: executionProjection,
+            gitExcludeMode: .planned
+        )
+        let lifecycleLedgerIDs = Array(Set(
+            candidateLedgerIDs + finalState.changeSet.linksToRetarget.map(\.ledgerID)
+        )).sorted(by: uuidLess)
+        return ProjectLibrarySkillDeletionPreview(
+            skillID: skill.persistenceID,
+            legacySkillID: skill.id,
+            affectedCollectionIDs: affectedCollectionIDs.sorted(by: uuidLess),
+            affectedProjectIDs: projects,
+            affectedBindings: bindings.sorted { $0.id.uuidString < $1.id.uuidString },
+            expectedMembersByCollection: expectedMembers,
+            desiredMembersByCollection: desiredMembers,
+            executionProjection: executionProjection,
+            candidateLedgerIDs: lifecycleLedgerIDs,
+            candidateLedgers: currentState.ledgerRecords.filter {
+                lifecycleLedgerIDs.contains($0.id)
+            }.map(ManagedProjectLinkSnapshot.init).sorted {
+                $0.id.uuidString < $1.id.uuidString
+            },
+            affectedLedgers: affectedLedgers.map(ManagedProjectLinkSnapshot.init).sorted {
+                $0.id.uuidString < $1.id.uuidString
+            },
+            changeSet: finalState.changeSet
+        )
+    }
+
+    @MainActor
+    static func confirmLibrarySkillProjectCleanup(
+        _ preview: ProjectLibrarySkillDeletionPreview,
+        modelContext: ModelContext,
+        skills: @escaping () -> [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default,
+        hooks: ProjectBindingExecutionHooks = ProjectBindingExecutionHooks()
+    ) throws -> ProjectBindingLifecycleResult {
+        try requireCurrentLibrarySkillPreview(preview, modelContext: modelContext)
+        let report = execute(
+            preview.changeSet,
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: preview.executionProjection,
+            hooks: hooks
+        )
+        return ProjectBindingLifecycleResult(
+            finalization: lifecycleCleanupCompleted(report) ? .finalized : .blocked,
+            executionReport: report
+        )
+    }
+
+    @MainActor
+    @discardableResult
+    static func commitLibrarySkillDeletionMembership(
+        _ preview: ProjectLibrarySkillDeletionPreview,
+        leavingUnresolvedLinks: Bool,
+        modelContext: ModelContext,
+        hooks: ProjectBindingExecutionHooks = ProjectBindingExecutionHooks()
+    ) throws -> [UUID] {
+        try requireCurrentLibrarySkillPreview(
+            preview,
+            modelContext: modelContext,
+            allowingCleanupProgress: true
+        )
+        let collections = try modelContext.fetch(FetchDescriptor<CollectionRecord>())
+        let affectedCollections = try preview.affectedCollectionIDs.map { collectionID in
+            guard let collection = collections.first(where: { $0.id == collectionID }) else {
+                throw ProjectBindingExecutionError.collectionNotFound(collectionID)
+            }
+            return collection
+        }
+        let ledgers = leavingUnresolvedLinks
+            ? try modelContext.fetch(FetchDescriptor<ManagedProjectLinkRecord>())
+            : []
+        var changedLedgerIDs: [UUID] = []
+        do {
+            for collection in affectedCollections {
+                collection.memberSkillIDs = preview.desiredMembersByCollection[collection.id] ?? []
+            }
+            let candidateIDs = Set(preview.candidateLedgerIDs)
+            let candidateSnapshots = firstValues(
+                preview.candidateLedgers,
+                identifiedBy: \.id
+            )
+            for ledger in ledgers where candidateIDs.contains(ledger.id) {
+                guard let snapshot = candidateSnapshots[ledger.id],
+                      ledger.projectID == snapshot.projectID,
+                      ledger.destinationID == snapshot.destinationID,
+                      ledger.skillID == snapshot.skillID,
+                      standardizedPath(ledger.linkPath)
+                        == standardizedPath(snapshot.linkPath),
+                      ledger.lastWrittenTargetPath == snapshot.lastWrittenTargetPath
+                else { continue }
+                if ledger.typedCleanupState == .active {
+                    ledger.cleanupState = ManagedProjectLinkCleanupState.unresolved.rawValue
+                    changedLedgerIDs.append(ledger.id)
+                }
+            }
+            try hooks.saveModelContext(
+                modelContext,
+                .librarySkillMembership(preview.skillID)
+            )
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
+        return changedLedgerIDs.sorted(by: uuidLess)
+    }
+
+    @MainActor
+    static func restoreLibrarySkillDeletionMembership(
+        _ preview: ProjectLibrarySkillDeletionPreview,
+        restoringLedgerIDs: [UUID] = [],
+        modelContext: ModelContext,
+        hooks: ProjectBindingExecutionHooks = ProjectBindingExecutionHooks()
+    ) throws {
+        let collections = try modelContext.fetch(FetchDescriptor<CollectionRecord>())
+        let affectedCollections = try preview.affectedCollectionIDs.map { collectionID in
+            guard let collection = collections.first(where: { $0.id == collectionID }),
+                  collection.memberSkillIDs
+                    == preview.desiredMembersByCollection[collectionID]
+            else {
+                throw ProjectBindingExecutionError.collectionMembersChanged(collectionID)
+            }
+            return collection
+        }
+        let ledgers = try modelContext.fetch(FetchDescriptor<ManagedProjectLinkRecord>())
+        let restoringIDs = Set(restoringLedgerIDs)
+        let restorableSnapshots = preview.candidateLedgers.filter {
+            restoringIDs.contains($0.id)
+                && $0.cleanupState == ManagedProjectLinkCleanupState.active.rawValue
+        }
+        guard Set(restorableSnapshots.map(\.id)) == restoringIDs else {
+            throw ProjectBindingExecutionError.debtSetChanged
+        }
+        let ledgerRestorations = try restorableSnapshots.map { snapshot in
+            guard let ledger = ledgers.first(where: { $0.id == snapshot.id }) else {
+                throw ProjectBindingExecutionError.debtSetChanged
+            }
+            guard ledger.projectID == snapshot.projectID,
+                  ledger.destinationID == snapshot.destinationID,
+                  ledger.skillID == snapshot.skillID,
+                  standardizedPath(ledger.linkPath) == standardizedPath(snapshot.linkPath),
+                  ledger.lastWrittenTargetPath == snapshot.lastWrittenTargetPath,
+                  ledger.typedCleanupState == .unresolved
+            else {
+                throw ProjectBindingExecutionError.debtSetChanged
+            }
+            return ledger
+        }
+        do {
+            for collection in affectedCollections {
+                collection.memberSkillIDs = preview.expectedMembersByCollection[collection.id] ?? []
+            }
+            for ledger in ledgerRestorations {
+                ledger.cleanupState = ManagedProjectLinkCleanupState.active.rawValue
+            }
+            try hooks.saveModelContext(
+                modelContext,
+                .librarySkillMembership(preview.skillID)
+            )
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
+    }
+
+    @MainActor
+    static func reapplyAllPreview(
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) throws -> ProjectBindingBatchPreview {
+        let projection = ProjectBindingIntentProjection(
+            operationSelection: .reapplyOnly
+        )
+        let changeSet = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: projection,
+            gitExcludeMode: .planned
+        ).changeSet
+        return ProjectBindingBatchPreview(
+            executionProjection: projection,
+            changeSet: changeSet
+        )
+    }
+
+    @MainActor
+    static func cleanStaleLinksPreview(
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) throws -> ProjectBindingBatchPreview {
+        let state = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: .current
+        )
+        let removalPaths = state.changeSet.linksToRemove.map(\.linkPath)
+        let projectIDs = Array(Set(state.changeSet.linksToRemove.map(\.projectID)))
+            .sorted(by: uuidLess)
+        let projection = ProjectBindingIntentProjection(
+            operationLinkPaths: removalPaths,
+            affectedProjectIDs: projectIDs,
+            operationSelection: .removalsOnly
+        )
+        let preview = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: projection,
+            gitExcludeMode: .planned
+        ).changeSet
+        return ProjectBindingBatchPreview(
+            executionProjection: projection,
+            changeSet: preview
+        )
+    }
+
+    @MainActor
+    static func executeBatchLifecycle(
+        _ preview: ProjectBindingBatchPreview,
+        modelContext: ModelContext,
+        skills: @escaping () -> [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default,
+        hooks: ProjectBindingExecutionHooks = ProjectBindingExecutionHooks()
+    ) throws -> ProjectBindingLifecycleResult {
+        let report = execute(
+            preview.changeSet,
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: preview.executionProjection,
+            hooks: hooks
+        )
+        let completed = lifecycleCleanupCompleted(report)
+        if completed {
+            let projectIDs = Set(
+                preview.changeSet.linksToRemove.map(\.projectID)
+                    + preview.changeSet.linksToCreate.map(\.key.projectID)
+                    + preview.changeSet.linksToRetarget.map(\.key.projectID)
+            )
+            let removed = try pruneEmptyProjects(
+                projectIDs: projectIDs,
+                excludingBindingIDs: [],
+                excludingLedgerIDs: [],
+                modelContext: modelContext
+            )
+            if !removed.isEmpty {
+                do {
+                    try hooks.saveModelContext(modelContext, .pruneProjects(removed))
+                } catch {
+                    modelContext.rollback()
+                    throw error
+                }
+            }
+        }
+        return ProjectBindingLifecycleResult(
+            finalization: completed ? .finalized : .blocked,
+            executionReport: report
+        )
+    }
+
+    @MainActor
+    static func unresolvedDebtPreview(
+        ledgerIDs: [UUID],
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) throws -> ProjectBindingDebtPreview {
+        let requestedIDs = Set(ledgerIDs)
+        let records = try modelContext.fetch(FetchDescriptor<ManagedProjectLinkRecord>())
+        let ledgers = records.filter {
+            requestedIDs.contains($0.id)
+                && $0.typedCleanupState == .unresolved
+        }.map(ManagedProjectLinkSnapshot.init).sorted {
+            $0.id.uuidString < $1.id.uuidString
+        }
+        guard ledgers.count == requestedIDs.count else {
+            throw ProjectBindingExecutionError.debtSetChanged
+        }
+        let stateChanges = ledgers.map { ledger in
+            ProjectManagedLinkStateProjection(
+                ledgerID: ledger.id,
+                expectedCleanupState: ManagedProjectLinkCleanupState.unresolved.rawValue,
+                desiredCleanupState: ManagedProjectLinkCleanupState.active.rawValue
+            )
+        }
+        let projection = ProjectBindingIntentProjection(
+            managedLinkStateChanges: stateChanges,
+            operationLinkPaths: ledgers.map(\.linkPath),
+            affectedProjectIDs: Array(Set(ledgers.map(\.projectID)))
+        )
+        let state = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: projection,
+            gitExcludeMode: .planned
+        )
+        return ProjectBindingDebtPreview(
+            ledgers: ledgers,
+            executionProjection: projection,
+            changeSet: state.changeSet
+        )
+    }
+
+    @MainActor
+    static func retryUnresolvedDebt(
+        _ preview: ProjectBindingDebtPreview,
+        modelContext: ModelContext,
+        skills: @escaping () -> [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default,
+        hooks: ProjectBindingExecutionHooks = ProjectBindingExecutionHooks()
+    ) throws -> ProjectBindingLifecycleResult {
+        let records = try modelContext.fetch(FetchDescriptor<ManagedProjectLinkRecord>())
+        for snapshot in preview.ledgers {
+            guard let record = records.first(where: { $0.id == snapshot.id }),
+                  ManagedProjectLinkSnapshot(record) == snapshot,
+                  record.typedCleanupState == .unresolved
+            else {
+                throw ProjectBindingExecutionError.debtSetChanged
+            }
+        }
+        let report = execute(
+            preview.changeSet,
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: preview.executionProjection,
+            hooks: hooks
+        )
+        guard lifecycleCleanupCompleted(report) else {
+            return ProjectBindingLifecycleResult(
+                finalization: .blocked,
+                executionReport: report
+            )
+        }
+        let remainingRecords = try modelContext.fetch(
+            FetchDescriptor<ManagedProjectLinkRecord>()
+        )
+        let selectedIDs = Set(preview.ledgers.map(\.id))
+        let resolvedRecords = remainingRecords.filter {
+            selectedIDs.contains($0.id) && $0.typedCleanupState == .unresolved
+        }
+        for record in resolvedRecords {
+            record.cleanupState = ManagedProjectLinkCleanupState.active.rawValue
+        }
+        if !resolvedRecords.isEmpty {
+            do {
+                try hooks.saveModelContext(
+                    modelContext,
+                    .retryDebt(preview.ledgers.map(\.id))
+                )
+            } catch {
+                modelContext.rollback()
+                throw error
+            }
+        }
+        let removedProjects = try pruneEmptyProjects(
+            projectIDs: Set(preview.ledgers.map(\.projectID)),
+            excludingBindingIDs: [],
+            excludingLedgerIDs: [],
+            modelContext: modelContext
+        )
+        if !removedProjects.isEmpty {
+            do {
+                try hooks.saveModelContext(
+                    modelContext,
+                    .pruneProjects(removedProjects)
+                )
+            } catch {
+                modelContext.rollback()
+                throw error
+            }
+        }
+        return ProjectBindingLifecycleResult(
+            finalization: .finalized,
+            executionReport: report
+        )
+    }
+
+    @MainActor
+    static func dismissUnresolvedDebt(
+        _ preview: ProjectBindingDebtPreview,
+        modelContext: ModelContext,
+        hooks: ProjectBindingExecutionHooks = ProjectBindingExecutionHooks()
+    ) throws {
+        let records = try modelContext.fetch(FetchDescriptor<ManagedProjectLinkRecord>())
+        let selectedRecords = try preview.ledgers.map { snapshot in
+            guard let record = records.first(where: { $0.id == snapshot.id }),
+                  ManagedProjectLinkSnapshot(record) == snapshot,
+                  record.typedCleanupState == .unresolved
+            else {
+                throw ProjectBindingExecutionError.debtSetChanged
+            }
+            return record
+        }
+        do {
+            for record in selectedRecords {
+                modelContext.delete(record)
+            }
+            _ = try pruneEmptyProjects(
+                projectIDs: Set(preview.ledgers.map(\.projectID)),
+                excludingBindingIDs: [],
+                excludingLedgerIDs: Set(preview.ledgers.map(\.id)),
+                modelContext: modelContext
+            )
+            try hooks.saveModelContext(
+                modelContext,
+                .dismissDebt(preview.ledgers.map(\.id))
+            )
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
     }
 
     @MainActor
@@ -1827,6 +3079,21 @@ enum ProjectBindingService {
             !currentBindingsByID.keys.contains(proposed.id)
         }
 
+        let currentCollections = collectionRecords.map(ProjectBindingCollectionSnapshot.init)
+        let collectionChangesByID = firstValues(
+            intentProjection.collectionMemberChanges,
+            identifiedBy: \.collectionID
+        )
+        let projectedCollections = currentCollections.map { collection in
+            guard let change = collectionChangesByID[collection.id],
+                  collection.memberSkillIDs == change.expectedMemberSkillIDs
+            else { return collection }
+            return ProjectBindingCollectionSnapshot(
+                id: collection.id,
+                memberSkillIDs: change.desiredMemberSkillIDs
+            )
+        }
+
         let graph = buildExpectedGraph(ProjectBindingGraphInput(
             projects: projectRecords.map { record in
                 let availability: ProjectBindingProjectAvailability
@@ -1845,30 +3112,56 @@ enum ProjectBindingService {
                 )
             },
             bindings: projectedBindings,
-            collections: collectionRecords.map(ProjectBindingCollectionSnapshot.init),
+            collections: projectedCollections,
             skills: skills,
             compatibility: compatibility,
             canonicalLibraryURL: canonicalLibraryURL,
             homeURL: homeURL
         ))
-        let managedLinks = ledgerRecords.map(ManagedProjectLinkSnapshot.init)
+        let managedLinkChangesByID = firstValues(
+            intentProjection.managedLinkStateChanges,
+            identifiedBy: \.ledgerID
+        )
+        let managedLinks = ledgerRecords.map { record in
+            let current = ManagedProjectLinkSnapshot(record)
+            guard let change = managedLinkChangesByID[current.id],
+                  current.cleanupState == change.expectedCleanupState
+            else { return current }
+            return ManagedProjectLinkSnapshot(
+                id: current.id,
+                projectID: current.projectID,
+                destinationID: current.destinationID,
+                skillID: current.skillID,
+                linkPath: current.linkPath,
+                lastWrittenTargetPath: current.lastWrittenTargetPath,
+                cleanupState: change.desiredCleanupState
+            )
+        }
         let disk = ProjectBindingDiskSnapshot.capture(
             graph: graph,
             managedLinks: managedLinks,
             fileManager: fileManager
         )
-        let baseChangeSet = plan(ProjectBindingPlannerInput(
+        let unscopedChangeSet = plan(ProjectBindingPlannerInput(
             graph: graph,
             disk: disk,
             managedLinks: managedLinks
         ))
+        let baseChangeSet = scopedChangeSet(
+            unscopedChangeSet,
+            projection: intentProjection
+        )
         let changeSet: ProjectBindingChangeSet
         switch gitExcludeMode {
         case .none:
             changeSet = baseChangeSet
         case .planned, .actual:
+            let projectsForGitExclude = intentProjection.affectedProjectIDs.map { ids in
+                let included = Set(ids)
+                return projectRecords.filter { included.contains($0.id) }
+            } ?? projectRecords
             let probes = gitExcludeProbes(
-                projects: projectRecords,
+                projects: projectsForGitExclude,
                 projectValidations: projectValidations,
                 disk: disk,
                 managedLinks: managedLinks,
@@ -1902,6 +3195,70 @@ enum ProjectBindingService {
             projectValidations: projectValidations,
             ledgerRecords: ledgerRecords,
             disk: disk
+        )
+    }
+
+    private static func scopedChangeSet(
+        _ changeSet: ProjectBindingChangeSet,
+        projection: ProjectBindingIntentProjection
+    ) -> ProjectBindingChangeSet {
+        let allowedPaths = projection.operationLinkPaths.map(Set.init)
+        let affectedProjects = projection.affectedProjectIDs.map(Set.init)
+        func includes(projectID: UUID, path: String) -> Bool {
+            (affectedProjects?.contains(projectID) ?? true)
+                && (allowedPaths?.contains(standardizedPath(path)) ?? true)
+        }
+
+        let creates: [ProjectLinkCreate]
+        let retargets: [ProjectLinkRetarget]
+        switch projection.operationSelection {
+        case .all, .reapplyOnly:
+            creates = changeSet.linksToCreate.filter {
+                includes(projectID: $0.key.projectID, path: $0.linkPath)
+            }
+            retargets = changeSet.linksToRetarget.filter {
+                includes(projectID: $0.key.projectID, path: $0.linkPath)
+            }
+        case .removalsOnly:
+            creates = []
+            retargets = []
+        }
+        let removes = projection.operationSelection == .reapplyOnly
+            ? []
+            : changeSet.linksToRemove.filter {
+                includes(projectID: $0.projectID, path: $0.linkPath)
+            }
+        let conflicts = changeSet.conflicts.filter { conflict in
+            if let affectedProjects {
+                guard let projectID = conflict.projectID,
+                      affectedProjects.contains(projectID)
+                else { return false }
+            }
+            guard let path = conflict.linkPath else { return true }
+            return allowedPaths?.contains(standardizedPath(path)) ?? true
+        }
+        let unavailable = changeSet.unavailableProjects.filter {
+            affectedProjects?.contains($0.projectID) ?? true
+        }
+        let unresolved = changeSet.unresolvedOwnedLinks.filter {
+            includes(projectID: $0.projectID, path: $0.linkPath)
+        }
+        let readerOutcomes = changeSet.readerOutcomes.filter { outcome in
+            let path = URL(fileURLWithPath: outcome.key.physicalDestinationPath)
+                .appendingPathComponent(outcome.key.linkName).standardizedFileURL.path
+            return includes(projectID: outcome.key.projectID, path: path)
+        }
+        return ProjectBindingChangeSet(
+            linksToCreate: creates,
+            linksToRemove: removes,
+            linksToRetarget: retargets,
+            excludeEntriesToAdd: [],
+            excludeEntriesToRemove: [],
+            conflicts: conflicts,
+            unavailableProjects: unavailable,
+            unresolvedOwnedLinks: unresolved,
+            readerOutcomes: readerOutcomes,
+            gitExcludeProbes: []
         )
     }
 
@@ -2132,6 +3489,7 @@ enum ProjectBindingService {
         projectSnapshot: BoundProjectSnapshot,
         modelContext: ModelContext,
         fileManager: FileManager,
+        authorizedUnresolvedLedgerIDs: Set<UUID>,
         hooks: ProjectBindingExecutionHooks
     ) throws -> ProjectBindingApplicationResult {
         switch operation {
@@ -2142,6 +3500,7 @@ enum ProjectBindingService {
                 projectSnapshot: projectSnapshot,
                 modelContext: modelContext,
                 fileManager: fileManager,
+                authorizedUnresolvedLedgerIDs: authorizedUnresolvedLedgerIDs,
                 hooks: hooks
             )
         case let .remove(remove):
@@ -2150,6 +3509,7 @@ enum ProjectBindingService {
                 state: state,
                 projectSnapshot: projectSnapshot,
                 modelContext: modelContext,
+                authorizedUnresolvedLedgerIDs: authorizedUnresolvedLedgerIDs,
                 hooks: hooks
             )
         case let .retarget(retarget):
@@ -2159,6 +3519,7 @@ enum ProjectBindingService {
                 projectSnapshot: projectSnapshot,
                 modelContext: modelContext,
                 fileManager: fileManager,
+                authorizedUnresolvedLedgerIDs: authorizedUnresolvedLedgerIDs,
                 hooks: hooks
             )
         }
@@ -2171,13 +3532,17 @@ enum ProjectBindingService {
         projectSnapshot: BoundProjectSnapshot,
         modelContext: ModelContext,
         fileManager: FileManager,
+        authorizedUnresolvedLedgerIDs: Set<UUID>,
         hooks: ProjectBindingExecutionHooks
     ) throws -> ProjectBindingApplicationResult {
         let ledger: ManagedProjectLinkRecord?
         if let ledgerID = operation.existingLedgerID {
             guard let existing = state.ledgerRecords.first(where: { $0.id == ledgerID }),
                   existing.projectID == operation.key.projectID,
-                  standardizedPath(existing.linkPath) == standardizedPath(operation.linkPath)
+                  standardizedPath(existing.linkPath) == standardizedPath(operation.linkPath),
+                  existing.typedCleanupState == .active
+                    || (existing.typedCleanupState == .unresolved
+                        && authorizedUnresolvedLedgerIDs.contains(existing.id))
             else { return .skipped(.ledgerChanged) }
             ledger = existing
         } else {
@@ -2260,6 +3625,7 @@ enum ProjectBindingService {
         state: ProjectBindingCurrentExecutionState,
         projectSnapshot: BoundProjectSnapshot,
         modelContext: ModelContext,
+        authorizedUnresolvedLedgerIDs: Set<UUID>,
         hooks: ProjectBindingExecutionHooks
     ) throws -> ProjectBindingApplicationResult {
         guard let ledger = state.ledgerRecords.first(where: { $0.id == operation.ledgerID }),
@@ -2269,6 +3635,8 @@ enum ProjectBindingService {
               standardizedPath(ledger.linkPath) == standardizedPath(operation.linkPath),
               ledger.lastWrittenTargetPath == operation.expectedRawTargetPath,
               ledger.typedCleanupState == .active
+                || (ledger.typedCleanupState == .unresolved
+                    && authorizedUnresolvedLedgerIDs.contains(ledger.id))
         else { return .skipped(.ledgerChanged) }
 
         let debt = ManagedProjectLinkDebtDraft(
@@ -2351,6 +3719,7 @@ enum ProjectBindingService {
         projectSnapshot: BoundProjectSnapshot,
         modelContext: ModelContext,
         fileManager: FileManager,
+        authorizedUnresolvedLedgerIDs: Set<UUID>,
         hooks: ProjectBindingExecutionHooks
     ) throws -> ProjectBindingApplicationResult {
         guard let ledger = state.ledgerRecords.first(where: { $0.id == operation.ledgerID }),
@@ -2360,6 +3729,8 @@ enum ProjectBindingService {
               standardizedPath(ledger.linkPath) == standardizedPath(operation.linkPath),
               ledger.lastWrittenTargetPath == operation.oldRawTargetPath,
               ledger.typedCleanupState == .active
+                || (ledger.typedCleanupState == .unresolved
+                    && authorizedUnresolvedLedgerIDs.contains(ledger.id))
         else { return .skipped(.ledgerChanged) }
         guard ProjectBindingDiskSnapshot.inspectCanonicalSource(
             at: URL(fileURLWithPath: operation.newTargetPath),
@@ -2926,6 +4297,309 @@ enum ProjectBindingService {
             linkPath: standardizedPath(ledger.linkPath),
             reason: reason
         )
+    }
+
+    private static func uniqueStrings(_ values: [String]) -> [String] {
+        var seen = Set<String>()
+        return values.filter { seen.insert($0).inserted }
+    }
+
+    private static func lifecycleOperationPaths(
+        currentGraph: ExpectedProjectGraph,
+        projectedGraph: ExpectedProjectGraph,
+        currentConflicts: [ProjectBindingConflict],
+        projectedConflicts: [ProjectBindingConflict],
+        affectedBindingIDs: Set<UUID>,
+        affectedSkillIDs: Set<String>,
+        candidateLedgerIDs: Set<UUID>,
+        ledgers: [ManagedProjectLinkRecord]
+    ) -> [String] {
+        let graphPaths = (currentGraph.links + projectedGraph.links).compactMap { link -> String? in
+            let bindingMatches = !affectedBindingIDs.isDisjoint(with: link.bindingIDs)
+            let skillMatches = !affectedSkillIDs.isDisjoint(with: link.skillIDs)
+            guard bindingMatches || skillMatches else { return nil }
+            return standardizedPath(link.linkURL.path)
+        }
+        let ledgerPaths = ledgers.compactMap { ledger in
+            candidateLedgerIDs.contains(ledger.id)
+                ? standardizedPath(ledger.linkPath)
+                : nil
+        }
+        let conflictPaths = (currentConflicts + projectedConflicts).compactMap {
+            conflict -> String? in
+            let bindingMatches = !affectedBindingIDs.isDisjoint(with: conflict.bindingIDs)
+            let skillMatches = !affectedSkillIDs.isDisjoint(with: conflict.skillIDs)
+            guard bindingMatches || skillMatches,
+                  let path = conflict.linkPath
+            else { return nil }
+            return standardizedPath(path)
+        }
+        return Array(Set(graphPaths + ledgerPaths + conflictPaths)).sorted()
+    }
+
+    private static func lifecycleCandidateLedgerIDs(
+        bindings: [ProjectBindingIntentSnapshot],
+        collections: [CollectionRecord],
+        ledgers: [ManagedProjectLinkRecord],
+        projectedGraph: ExpectedProjectGraph,
+        restrictingSkillIDs: Set<String> = [],
+        remainingBindings: [ProjectBindingIntentSnapshot],
+        projectedCollections: [ProjectBindingCollectionSnapshot]
+    ) -> [UUID] {
+        let collectionsByID = firstValues(collections, identifiedBy: \.id)
+        let projectedCollectionsByID = firstValues(
+            projectedCollections,
+            identifiedBy: \.id
+        )
+        let expectedPaths = Set(projectedGraph.links.map { link in
+            LedgerPathKey(
+                projectID: link.key.projectID,
+                path: standardizedPath(link.linkURL.path)
+            )
+        })
+        let unavailableProjectIDs = Set(projectedGraph.unavailableProjects.map(\.projectID))
+
+        return ledgers.compactMap { ledger -> UUID? in
+            let directlyMatchesRestrictedSkill = restrictingSkillIDs.contains(ledger.skillID)
+            let isInAffectedBinding = bindings.contains { binding in
+                guard binding.projectID == ledger.projectID,
+                      binding.destinationIDs.contains(ledger.destinationID),
+                      let collection = collectionsByID[binding.collectionID]
+                else { return false }
+                return collection.memberSkillIDs.contains(ledger.skillID)
+                    || restrictingSkillIDs.contains(ledger.skillID)
+            }
+            guard isInAffectedBinding || directlyMatchesRestrictedSkill else { return nil }
+            let key = LedgerPathKey(
+                projectID: ledger.projectID,
+                path: standardizedPath(ledger.linkPath)
+            )
+            guard !expectedPaths.contains(key) else { return nil }
+
+            if unavailableProjectIDs.contains(ledger.projectID) {
+                let mayStillBeReferenced = remainingBindings.contains { binding in
+                    guard binding.projectID == ledger.projectID,
+                          let collection = projectedCollectionsByID[binding.collectionID]
+                    else { return false }
+                    return collection.memberSkillIDs.contains(ledger.skillID)
+                }
+                guard !mayStillBeReferenced else { return nil }
+            }
+            return ledger.id
+        }.sorted(by: uuidLess)
+    }
+
+    @MainActor
+    private static func requireExactBindingIntents(
+        _ snapshots: [ProjectBindingIntentSnapshot],
+        modelContext: ModelContext
+    ) throws {
+        let records = try modelContext.fetch(FetchDescriptor<ProjectCollectionBindingRecord>())
+        let currentByID = firstValues(
+            records.map(ProjectBindingIntentSnapshot.init),
+            identifiedBy: \.id
+        )
+        guard snapshots.allSatisfy({ currentByID[$0.id] == $0 }) else {
+            throw ProjectBindingExecutionError.bindingSetChanged
+        }
+    }
+
+    @MainActor
+    private static func requireExactCollectionBindingSet(
+        collectionID: UUID,
+        snapshots: [ProjectBindingIntentSnapshot],
+        modelContext: ModelContext
+    ) throws {
+        let current = try modelContext.fetch(
+            FetchDescriptor<ProjectCollectionBindingRecord>()
+        ).filter { $0.collectionID == collectionID }
+            .map(ProjectBindingIntentSnapshot.init)
+            .sorted { $0.id.uuidString < $1.id.uuidString }
+        let expected = snapshots.sorted { $0.id.uuidString < $1.id.uuidString }
+        guard current == expected else {
+            throw ProjectBindingExecutionError.bindingSetChanged
+        }
+    }
+
+    @MainActor
+    private static func requireCurrentLibrarySkillPreview(
+        _ preview: ProjectLibrarySkillDeletionPreview,
+        modelContext: ModelContext,
+        allowingCleanupProgress: Bool = false
+    ) throws {
+        let collections = try modelContext.fetch(FetchDescriptor<CollectionRecord>())
+        let affectedIDs = Set(preview.affectedCollectionIDs)
+        let currentlyReferencing = Set(collections.compactMap { collection -> UUID? in
+            collection.memberSkillIDs.contains(preview.skillID)
+                || collection.memberSkillIDs.contains(preview.legacySkillID)
+                ? collection.id
+                : nil
+        })
+        if let unexpected = currentlyReferencing.subtracting(affectedIDs).first {
+            throw ProjectBindingExecutionError.collectionChanged(unexpected)
+        }
+        for collectionID in preview.affectedCollectionIDs {
+            guard let collection = collections.first(where: { $0.id == collectionID }),
+                  collection.memberSkillIDs
+                    == preview.expectedMembersByCollection[collectionID]
+            else {
+                throw ProjectBindingExecutionError.collectionMembersChanged(collectionID)
+            }
+        }
+        let affectedCollectionIDs = Set(preview.affectedCollectionIDs)
+        let currentBindings = try modelContext.fetch(
+            FetchDescriptor<ProjectCollectionBindingRecord>()
+        ).filter { affectedCollectionIDs.contains($0.collectionID) }
+            .map(ProjectBindingIntentSnapshot.init)
+            .sorted { $0.id.uuidString < $1.id.uuidString }
+        guard currentBindings == preview.affectedBindings else {
+            throw ProjectBindingExecutionError.bindingSetChanged
+        }
+        let affectedSkillIDs = Set([preview.skillID, preview.legacySkillID])
+        let allCurrentLedgers = try modelContext.fetch(
+            FetchDescriptor<ManagedProjectLinkRecord>()
+        ).map(ManagedProjectLinkSnapshot.init)
+            .sorted { $0.id.uuidString < $1.id.uuidString }
+        if allowingCleanupProgress {
+            let expectedByID = firstValues(preview.affectedLedgers, identifiedBy: \.id)
+            let candidateIDs = Set(preview.candidateLedgerIDs)
+            let currentByID = firstValues(allCurrentLedgers, identifiedBy: \.id)
+            let retargetsByLedgerID = firstValues(
+                preview.changeSet.linksToRetarget,
+                identifiedBy: \.ledgerID
+            )
+            guard allCurrentLedgers.allSatisfy({ current in
+                !affectedSkillIDs.contains(current.skillID)
+                    || expectedByID[current.id] != nil
+            }) else {
+                throw ProjectBindingExecutionError.debtSetChanged
+            }
+            for expected in preview.affectedLedgers {
+                guard let current = currentByID[expected.id] else {
+                    guard candidateIDs.contains(expected.id) else {
+                        throw ProjectBindingExecutionError.debtSetChanged
+                    }
+                    continue
+                }
+                if current == expected { continue }
+                let unresolvedOriginal = candidateIDs.contains(current.id)
+                    && current.projectID == expected.projectID
+                        && current.destinationID == expected.destinationID
+                        && current.skillID == expected.skillID
+                        && standardizedPath(current.linkPath)
+                            == standardizedPath(expected.linkPath)
+                        && current.lastWrittenTargetPath == expected.lastWrittenTargetPath
+                        && current.cleanupState
+                            == ManagedProjectLinkCleanupState.unresolved.rawValue
+                if unresolvedOriginal { continue }
+                if let retarget = retargetsByLedgerID[current.id],
+                   let destinationID = retarget.destinationIDs.first,
+                   let skillID = retarget.skillIDs.first,
+                   current.projectID == retarget.key.projectID,
+                   current.destinationID == destinationID,
+                   current.skillID == skillID,
+                   standardizedPath(current.linkPath)
+                    == standardizedPath(retarget.linkPath),
+                   current.lastWrittenTargetPath == retarget.newTargetPath,
+                   current.cleanupState == ManagedProjectLinkCleanupState.active.rawValue {
+                    continue
+                }
+                throw ProjectBindingExecutionError.debtSetChanged
+            }
+        } else if allCurrentLedgers.filter({
+            affectedSkillIDs.contains($0.skillID)
+        }) != preview.affectedLedgers {
+            throw ProjectBindingExecutionError.debtSetChanged
+        }
+    }
+
+    @MainActor
+    private static func deleteExactBindingIntents(
+        _ snapshots: [ProjectBindingIntentSnapshot],
+        modelContext: ModelContext,
+        hooks: ProjectBindingExecutionHooks,
+        save: Bool = true
+    ) throws {
+        let records = try modelContext.fetch(FetchDescriptor<ProjectCollectionBindingRecord>())
+        for snapshot in snapshots {
+            guard let record = records.first(where: { $0.id == snapshot.id }),
+                  ProjectBindingIntentSnapshot(record) == snapshot
+            else {
+                throw ProjectBindingExecutionError.bindingSetChanged
+            }
+            modelContext.delete(record)
+        }
+        guard save else { return }
+        do {
+            try hooks.saveModelContext(
+                modelContext,
+                .removeBindingIntents(snapshots.map(\.id))
+            )
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
+    }
+
+    @MainActor
+    @discardableResult
+    private static func pruneEmptyProjects(
+        projectIDs: Set<UUID>,
+        excludingBindingIDs: Set<UUID>,
+        excludingLedgerIDs: Set<UUID>,
+        modelContext: ModelContext
+    ) throws -> [UUID] {
+        let projects = try modelContext.fetch(FetchDescriptor<BoundProjectRecord>())
+        let bindings = try modelContext.fetch(FetchDescriptor<ProjectCollectionBindingRecord>())
+            .filter { !excludingBindingIDs.contains($0.id) }
+        let ledgers = try modelContext.fetch(FetchDescriptor<ManagedProjectLinkRecord>())
+            .filter { !excludingLedgerIDs.contains($0.id) }
+        let referencedProjectIDs = Set(bindings.map(\.projectID) + ledgers.map(\.projectID))
+        let removedIDs = projects.compactMap { project -> UUID? in
+            guard projectIDs.contains(project.id),
+                  !referencedProjectIDs.contains(project.id)
+            else { return nil }
+            modelContext.delete(project)
+            return project.id
+        }
+        return removedIDs.sorted(by: uuidLess)
+    }
+
+    static func lifecycleExecutionNeedsAttention(
+        _ report: ProjectBindingExecutionReport
+    ) -> Bool {
+        guard report.postExecutionProbeFailure == nil,
+              let remaining = report.postExecutionChangeSet,
+              remaining.linksToCreate.isEmpty,
+              remaining.linksToRemove.isEmpty,
+              remaining.linksToRetarget.isEmpty,
+              remaining.conflicts.isEmpty,
+              remaining.unavailableProjects.isEmpty,
+              remaining.unresolvedOwnedLinks.isEmpty,
+              remaining.gitExcludeProbes.allSatisfy({
+                  !gitExcludeNeedsAttention($0.state)
+              })
+        else { return true }
+        return false
+    }
+
+    static func gitExcludeNeedsAttention(_ state: GitExcludeState) -> Bool {
+        switch state {
+        case .off, .notGitRepository, .inSync:
+            false
+        case .needsApply,
+             .markerModifiedExternally,
+             .sharedWorktreePolicyBlocked,
+             .accessDenied,
+             .gitUnavailable:
+            true
+        }
+    }
+
+    private static func lifecycleCleanupCompleted(
+        _ report: ProjectBindingExecutionReport
+    ) -> Bool {
+        !lifecycleExecutionNeedsAttention(report)
     }
 
     private static func standardizedPath(_ path: String) -> String {

@@ -4,6 +4,20 @@ import Foundation
 import Observation
 import CryptoKit
 
+enum SkillStoreRemovalError: Error, LocalizedError {
+    case requiresLibraryUninstall
+    case missing(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .requiresLibraryUninstall:
+            "This skill is managed by Skills Manager and should be uninstalled instead."
+        case let .missing(path):
+            "The skill no longer exists at \(path)."
+        }
+    }
+}
+
 enum DescriptionTranslationSkipReason: String, CaseIterable, Equatable, Sendable {
     case alreadyTranslated
     case missingBaseDescription
@@ -645,11 +659,17 @@ final class SkillStore {
     /// Removing collection mounts is intentionally handled by ActivationService.
     func removeSkillFromLibrary(_ skill: Skill) async {
         do {
-            try await lifecycleService.removeFromLibrary(skill, appendLog: { _ in })
-            await reloadSkills()
+            try await deleteSkillFromLibrary(skill)
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// Throwing primitive used by the explicit Project Binding lifecycle.
+    /// The caller must persist member removal or unresolved cleanup debt before invoking it.
+    func deleteSkillFromLibrary(_ skill: Skill) async throws {
+        try await lifecycleService.removeFromLibrary(skill, appendLog: { _ in })
+        await reloadSkills()
     }
 
     func updateSkill(_ skill: Skill, confirmedOverwrite: Bool = false) async {
@@ -676,23 +696,31 @@ final class SkillStore {
             try FileManager.default.trashItem(at: url, resultingItemURL: &resultingURL)
         }
     ) async {
+        do {
+            try await moveSkillToTrashThrowing(skill, trashItem: trashItem)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func moveSkillToTrashThrowing(
+        _ skill: Skill,
+        trashItem: (URL) throws -> Void = { url in
+            var resultingURL: NSURL?
+            try FileManager.default.trashItem(at: url, resultingItemURL: &resultingURL)
+        }
+    ) async throws {
         guard skill.canMoveToTrash else {
-            errorMessage = "This skill is managed by Skills Manager and should be uninstalled instead."
-            return
+            throw SkillStoreRemovalError.requiresLibraryUninstall
         }
 
         let target = skill.trashTargetURL
         guard FileManager.default.fileExists(atPath: target.path) else {
-            errorMessage = "The skill no longer exists at \(target.path)."
-            return
+            throw SkillStoreRemovalError.missing(target.path)
         }
 
-        do {
-            try trashItem(target)
-            removeSkillFromState(skill)
-        } catch {
-            errorMessage = error.localizedDescription
-        }
+        try trashItem(target)
+        removeSkillFromState(skill)
     }
 
     private func removeSkillFromState(_ skill: Skill) {

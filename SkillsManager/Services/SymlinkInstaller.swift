@@ -14,6 +14,11 @@ enum SymlinkInstallerError: LocalizedError {
     }
 }
 
+struct SymlinkInstallerRemovalHooks {
+    var beforeRemoveLink: (URL) throws -> Void = { _ in }
+    var beforeRemoveCanonical: (URL) throws -> Void = { _ in }
+}
+
 /// Writes a skill to the canonical ~/.config/agents/skills/<name>/ directory
 /// and creates symlinks in each target agent's globalSkillsDir.
 enum SymlinkInstaller {
@@ -193,7 +198,8 @@ enum SymlinkInstaller {
     static func removeFromLibrary(
         skillName: String,
         canonicalSkillsDirectory: URL = AgentRegistry.canonicalGlobalSkillsDir,
-        importedPaths: [String: String] = AgentRegistry.storedImportedAgentFolders()
+        importedPaths: [String: String] = AgentRegistry.storedImportedAgentFolders(),
+        hooks: SymlinkInstallerRemovalHooks = SymlinkInstallerRemovalHooks()
     ) throws {
         let fm = FileManager.default
         let safe = sanitize(skillName)
@@ -210,14 +216,39 @@ enum SymlinkInstaller {
             else { return nil }
             return link
         })
-
-        // Remove canonical dir (all symlinks to it become dangling, then we clean them)
-        if fm.fileExists(atPath: canonicalDir.path) {
-            try fm.removeItem(at: canonicalDir)
+        let linkSnapshots = try links.sorted { $0.path < $1.path }.map { link in
+            (
+                url: link,
+                rawTarget: try fm.destinationOfSymbolicLink(atPath: link.path)
+            )
         }
-
-        for link in links {
-            try fm.removeItem(at: link)
+        var removedSnapshots: [(url: URL, rawTarget: String)] = []
+        do {
+            for snapshot in linkSnapshots {
+                try hooks.beforeRemoveLink(snapshot.url)
+                guard (try? fm.destinationOfSymbolicLink(atPath: snapshot.url.path))
+                    == snapshot.rawTarget
+                else {
+                    throw SymlinkInstallerError.destinationConflict(snapshot.url)
+                }
+                try fm.removeItem(at: snapshot.url)
+                removedSnapshots.append(snapshot)
+            }
+            try hooks.beforeRemoveCanonical(canonicalDir)
+            if fm.fileExists(atPath: canonicalDir.path) {
+                try fm.removeItem(at: canonicalDir)
+            }
+        } catch {
+            for snapshot in removedSnapshots.reversed() {
+                guard (try? fm.destinationOfSymbolicLink(atPath: snapshot.url.path)) == nil,
+                      (try? fm.attributesOfItem(atPath: snapshot.url.path)) == nil
+                else { continue }
+                try? fm.createSymbolicLink(
+                    atPath: snapshot.url.path,
+                    withDestinationPath: snapshot.rawTarget
+                )
+            }
+            throw error
         }
     }
 

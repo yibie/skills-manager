@@ -200,6 +200,41 @@ struct SymlinkInstallerTests {
     }
 
     @Test
+    func uninstallRestoresGlobalLinksWhenCanonicalRemovalFails() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("uninstall-rollback-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let canonical = root.appendingPathComponent("canonical")
+        let imported = root.appendingPathComponent("opencode")
+        let importedPaths = ["opencode": imported.path]
+        try SymlinkInstaller.install(
+            content: "---\nname: rollback\n---\n",
+            skillName: "rollback",
+            agentIDs: ["opencode"],
+            canonicalSkillsDirectory: canonical,
+            importedPaths: importedPaths
+        )
+        let canonicalSkill = canonical.appendingPathComponent("rollback")
+        let link = imported.appendingPathComponent("rollback")
+        var hooks = SymlinkInstallerRemovalHooks()
+        hooks.beforeRemoveCanonical = { _ in throw CocoaError(.fileWriteNoPermission) }
+
+        #expect(throws: CocoaError.self) {
+            try SymlinkInstaller.removeFromLibrary(
+                skillName: "rollback",
+                canonicalSkillsDirectory: canonical,
+                importedPaths: importedPaths,
+                hooks: hooks
+            )
+        }
+        #expect(FileManager.default.fileExists(atPath: canonicalSkill.path))
+        #expect(
+            try FileManager.default.destinationOfSymbolicLink(atPath: link.path)
+                == canonicalSkill.path
+        )
+    }
+
+    @Test
     func doesNotReplaceCanonicalDirectoryWithASelfLink() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("install-self-link-\(UUID().uuidString)")
