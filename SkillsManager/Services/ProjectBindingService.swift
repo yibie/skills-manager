@@ -503,11 +503,66 @@ struct ProjectBindingChangeSet: Equatable, Sendable {
     let unavailableProjects: [ProjectBindingUnavailableProject]
     let unresolvedOwnedLinks: [UnresolvedOwnedProjectLink]
     let readerOutcomes: [ProjectBindingReaderOutcome]
+    let gitExcludeProbes: [GitExcludeProbe]
 }
 
 struct ProjectBindingConfirmationPreview: Equatable, Sendable {
     let intent: ProjectBindingIntentSnapshot
     let changeSet: ProjectBindingChangeSet
+    let projectPolicyChange: ProjectGitExcludePolicyChange?
+
+    init(
+        intent: ProjectBindingIntentSnapshot,
+        changeSet: ProjectBindingChangeSet,
+        projectPolicyChange: ProjectGitExcludePolicyChange? = nil
+    ) {
+        self.intent = intent
+        self.changeSet = changeSet
+        self.projectPolicyChange = projectPolicyChange
+    }
+}
+
+struct ProjectGitExcludePolicyChange: Equatable, Sendable {
+    let projectID: UUID
+    let expectedEnabled: Bool
+    let desiredEnabled: Bool
+    let affectedProjectIDs: [UUID]
+    let affectedBindingIDs: [UUID]
+    let affectedWorktreePaths: [String]
+    let expectedPoliciesByProject: [UUID: Bool]
+
+    init(
+        projectID: UUID,
+        expectedEnabled: Bool,
+        desiredEnabled: Bool,
+        affectedBindingIDs: [UUID],
+        affectedProjectIDs: [UUID]? = nil,
+        affectedWorktreePaths: [String] = [],
+        expectedPoliciesByProject: [UUID: Bool]? = nil
+    ) {
+        let projectIDs = Array(Set(affectedProjectIDs ?? [projectID])).sorted(by: {
+            $0.uuidString < $1.uuidString
+        })
+        self.projectID = projectID
+        self.expectedEnabled = expectedEnabled
+        self.desiredEnabled = desiredEnabled
+        self.affectedProjectIDs = projectIDs
+        self.affectedBindingIDs = Array(Set(affectedBindingIDs)).sorted(by: {
+            $0.uuidString < $1.uuidString
+        })
+        self.affectedWorktreePaths = Array(Set(affectedWorktreePaths.map {
+            URL(fileURLWithPath: $0).standardizedFileURL.path
+        })).sorted()
+        self.expectedPoliciesByProject = expectedPoliciesByProject
+            ?? Dictionary(uniqueKeysWithValues: projectIDs.map { id in
+                (id, expectedEnabled)
+            })
+    }
+}
+
+struct ProjectGitExcludePolicyPreview: Equatable, Sendable {
+    let change: ProjectGitExcludePolicyChange
+    let probe: GitExcludeProbe
 }
 
 enum ProjectBindingExecutionOperation: Equatable, Sendable {
@@ -562,10 +617,17 @@ struct ProjectBindingExecutionFailure: Equatable, Sendable {
     let recovery: ProjectBindingFailureRecovery
 }
 
+struct ProjectGitExcludeExecution: Equatable, Sendable {
+    let projectID: UUID
+    let edit: GitExcludeEdit?
+    let result: GitExcludeExecutionResult
+}
+
 struct ProjectBindingExecutionReport: Equatable, Sendable {
     let succeeded: [ProjectBindingExecutionOperation]
     let skipped: [ProjectBindingExecutionSkip]
     let failed: [ProjectBindingExecutionFailure]
+    let gitExcludeResults: [ProjectGitExcludeExecution]
     let postExecutionChangeSet: ProjectBindingChangeSet?
     let postExecutionProbeFailure: String?
 }
@@ -575,6 +637,8 @@ struct ProjectBindingExecutionHooks {
     var beforeFilesystemMutation: (ProjectBindingExecutionOperation) -> Void = { _ in }
     var beforeUnownedFilesystemMutation: (ProjectUnownedLinkRemovalPreview) -> Void = { _ in }
     var beforeCompensation: (ProjectBindingExecutionOperation) throws -> Void = { _ in }
+    var beforeGitExcludeRevalidation: (GitExcludeEdit) -> Void = { _ in }
+    var gitExcludeHooks = GitExcludeServiceHooks()
     var saveModelContext: (ModelContext, ProjectBindingSavePoint) throws -> Void = { context, _ in
         try context.save()
     }
@@ -586,6 +650,7 @@ enum ProjectBindingSavePoint: Equatable, Sendable {
     case removeLedger(UUID)
     case retargetLedger(UUID)
     case unresolvedDebt(UUID)
+    case projectGitExcludePolicy(UUID)
 }
 
 struct ProjectBindingIntentProjection: Equatable, Sendable {
@@ -613,11 +678,20 @@ enum ProjectUnownedLinkRemovalResult: Equatable, Sendable {
 
 enum ProjectBindingExecutionError: Error, Equatable, LocalizedError {
     case bindingAlreadyExists(UUID)
+    case projectNotFound(UUID)
+    case gitExcludePolicyChanged(UUID)
+    case gitExcludePolicyMustBeChangedAtProjectLevel(UUID)
 
     var errorDescription: String? {
         switch self {
         case let .bindingAlreadyExists(id):
             "Project Binding \(id.uuidString) is already persisted."
+        case let .projectNotFound(id):
+            "Project \(id.uuidString) is no longer persisted."
+        case let .gitExcludePolicyChanged(id):
+            "Project \(id.uuidString) Git exclude policy changed after preview."
+        case let .gitExcludePolicyMustBeChangedAtProjectLevel(id):
+            "Project \(id.uuidString) already has Bindings; change Git exclusions at Project level."
         }
     }
 }
@@ -641,7 +715,15 @@ private struct ProjectBindingCurrentExecutionState {
     let graph: ExpectedProjectGraph
     let changeSet: ProjectBindingChangeSet
     let projectRecords: [BoundProjectRecord]
+    let projectValidations: [UUID: Result<BoundProjectSnapshot, BoundProjectIssue>]
     let ledgerRecords: [ManagedProjectLinkRecord]
+    let disk: ProjectBindingDiskSnapshot
+}
+
+private enum ProjectGitExcludeDesiredMode {
+    case none
+    case planned
+    case actual
 }
 
 private enum ProjectBindingApplicationResult {
@@ -1061,7 +1143,8 @@ enum ProjectBindingService {
             conflicts: conflicts.sorted(by: conflictLess),
             unavailableProjects: input.graph.unavailableProjects,
             unresolvedOwnedLinks: unresolved.sorted(by: unresolvedLess),
-            readerOutcomes: input.readerOutcomes.sorted(by: readerOutcomeLess)
+            readerOutcomes: input.readerOutcomes.sorted(by: readerOutcomeLess),
+            gitExcludeProbes: []
         )
     }
 
@@ -1079,6 +1162,30 @@ enum ProjectBindingService {
         let records = try modelContext.fetch(FetchDescriptor<ProjectCollectionBindingRecord>())
         guard !records.contains(where: { $0.id == preview.intent.id }) else {
             throw ProjectBindingExecutionError.bindingAlreadyExists(preview.intent.id)
+        }
+
+        if let change = preview.projectPolicyChange {
+            let projects = try modelContext.fetch(FetchDescriptor<BoundProjectRecord>())
+            guard let project = projects.first(where: { $0.id == change.projectID }) else {
+                throw ProjectBindingExecutionError.projectNotFound(change.projectID)
+            }
+            let currentBindingIDs = records.filter { $0.projectID == change.projectID }
+                .map(\.id)
+                .sorted(by: uuidLess)
+            let expectedExistingIDs = change.affectedBindingIDs
+                .filter { $0 != preview.intent.id }
+                .sorted(by: uuidLess)
+            guard project.manageGitExclude == change.expectedEnabled,
+                  currentBindingIDs == expectedExistingIDs,
+                  change.projectID == preview.intent.projectID,
+                  change.affectedProjectIDs == [project.id],
+                  change.expectedPoliciesByProject == [
+                      project.id: change.expectedEnabled,
+                  ]
+            else {
+                throw ProjectBindingExecutionError.gitExcludePolicyChanged(change.projectID)
+            }
+            project.manageGitExclude = change.desiredEnabled
         }
 
         let binding = preview.intent.makeRecord()
@@ -1121,6 +1228,7 @@ enum ProjectBindingService {
         var succeeded: [ProjectBindingExecutionOperation] = []
         var skipped: [ProjectBindingExecutionSkip] = []
         var failed: [ProjectBindingExecutionFailure] = []
+        var gitExcludeResults: [ProjectGitExcludeExecution] = []
 
         for operation in operations {
             hooks.beforeRevalidation(operation)
@@ -1210,6 +1318,60 @@ enum ProjectBindingService {
             }
         }
 
+        for previewProbe in preview.gitExcludeProbes where gitExcludeProbeRequiresReport(
+            previewProbe
+        ) {
+            if let edit = previewProbe.edit {
+                hooks.beforeGitExcludeRevalidation(edit)
+            }
+            let result: GitExcludeExecutionResult
+            do {
+                let state = try currentExecutionState(
+                    modelContext: modelContext,
+                    skills: skills(),
+                    compatibility: compatibility,
+                    canonicalLibraryURL: canonicalLibraryURL,
+                    homeURL: homeURL,
+                    fileManager: fileManager,
+                    intentProjection: intentProjection,
+                    gitExcludeMode: .actual
+                )
+                guard let freshProbe = state.changeSet.gitExcludeProbes.first(where: {
+                    $0.projectID == previewProbe.projectID
+                }) else {
+                    result = .skipped(.gitUnavailable("Project Git exclude state is unavailable."))
+                    gitExcludeResults.append(.init(
+                        projectID: previewProbe.projectID,
+                        edit: previewProbe.edit,
+                        result: result
+                    ))
+                    continue
+                }
+                if freshProbe.state == .inSync {
+                    result = .applied
+                } else if let freshEdit = freshProbe.edit,
+                          let previewEdit = previewProbe.edit,
+                          gitExcludeEdit(freshEdit, isAuthorizedBy: previewEdit) {
+                    result = GitExcludeService.execute(
+                        freshEdit,
+                        projectValidation: state.projectValidations[freshEdit.projectID]
+                            ?? .failure(.projectUnavailable),
+                        fileManager: fileManager,
+                        hooks: hooks.gitExcludeHooks
+                    )
+                } else {
+                    result = .skipped(freshProbe.state)
+                }
+            } catch {
+                result = .failed(error.localizedDescription)
+            }
+            gitExcludeResults.append(.init(
+                projectID: previewProbe.projectID,
+                edit: previewProbe.edit,
+                result: result
+            ))
+        }
+
         let postExecutionChangeSet: ProjectBindingChangeSet?
         let postExecutionProbeFailure: String?
         do {
@@ -1220,7 +1382,8 @@ enum ProjectBindingService {
                 canonicalLibraryURL: canonicalLibraryURL,
                 homeURL: homeURL,
                 fileManager: fileManager,
-                intentProjection: intentProjection
+                intentProjection: intentProjection,
+                gitExcludeMode: .actual
             )
             postExecutionChangeSet = state.changeSet
             postExecutionProbeFailure = nil
@@ -1233,6 +1396,7 @@ enum ProjectBindingService {
             succeeded: succeeded,
             skipped: skipped,
             failed: failed,
+            gitExcludeResults: gitExcludeResults,
             postExecutionChangeSet: postExecutionChangeSet,
             postExecutionProbeFailure: postExecutionProbeFailure
         )
@@ -1345,6 +1509,286 @@ enum ProjectBindingService {
     }
 
     @MainActor
+    static func bindingConfirmationPreview(
+        intent: ProjectBindingIntentSnapshot,
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        manageGitExclude: Bool? = nil,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) throws -> ProjectBindingConfirmationPreview {
+        let existing = try modelContext.fetch(FetchDescriptor<ProjectCollectionBindingRecord>())
+        guard !existing.contains(where: { $0.id == intent.id }) else {
+            throw ProjectBindingExecutionError.bindingAlreadyExists(intent.id)
+        }
+        let projects = try modelContext.fetch(FetchDescriptor<BoundProjectRecord>())
+        guard let project = projects.first(where: { $0.id == intent.projectID }) else {
+            throw ProjectBindingExecutionError.projectNotFound(intent.projectID)
+        }
+        let projectBindings = existing.filter { $0.projectID == intent.projectID }
+        if !projectBindings.isEmpty,
+           let manageGitExclude,
+           manageGitExclude != project.manageGitExclude {
+            throw ProjectBindingExecutionError.gitExcludePolicyMustBeChangedAtProjectLevel(
+                intent.projectID
+            )
+        }
+        let desiredPolicy = projectBindings.isEmpty
+            ? manageGitExclude ?? project.manageGitExclude
+            : project.manageGitExclude
+        let policyChange: ProjectGitExcludePolicyChange?
+        if desiredPolicy != project.manageGitExclude {
+            policyChange = ProjectGitExcludePolicyChange(
+                projectID: project.id,
+                expectedEnabled: project.manageGitExclude,
+                desiredEnabled: desiredPolicy,
+                affectedBindingIDs: [intent.id]
+            )
+        } else {
+            policyChange = nil
+        }
+        let state = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: .current,
+            gitExcludeMode: .planned,
+            additionalBindings: [intent],
+            projectPolicyOverrides: [project.id: desiredPolicy]
+        )
+        return ProjectBindingConfirmationPreview(
+            intent: intent,
+            changeSet: state.changeSet,
+            projectPolicyChange: policyChange
+        )
+    }
+
+    @MainActor
+    static func currentBindingChangeSet(
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default,
+        intentProjection: ProjectBindingIntentProjection = .current
+    ) throws -> ProjectBindingChangeSet {
+        try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: intentProjection,
+            gitExcludeMode: .planned
+        ).changeSet
+    }
+
+    @MainActor
+    static func gitExcludePolicyPreview(
+        projectID: UUID,
+        enabled: Bool,
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) throws -> ProjectGitExcludePolicyPreview {
+        let projects = try modelContext.fetch(FetchDescriptor<BoundProjectRecord>())
+        guard let project = projects.first(where: { $0.id == projectID }) else {
+            throw ProjectBindingExecutionError.projectNotFound(projectID)
+        }
+        let allBindings = try modelContext.fetch(
+            FetchDescriptor<ProjectCollectionBindingRecord>()
+        )
+        let state = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: .current,
+            gitExcludeMode: .actual
+        )
+        let validation = state.projectValidations[projectID] ?? .failure(.projectUnavailable)
+        let currentProbe = state.changeSet.gitExcludeProbes.first(where: {
+            $0.projectID == projectID
+        }) ?? GitExcludeProbe(
+            projectID: projectID,
+            state: .gitUnavailable("Project Git exclude state is unavailable."),
+            currentEntries: [],
+            desiredEntries: [],
+            edit: nil
+        )
+        let affectedProjects: [BoundProjectRecord]
+        if !enabled,
+           case let .success(selectedSnapshot) = validation,
+           let selectedTopology = selectedSnapshot.gitTopology {
+            let commonDirectoryPath = URL(
+                fileURLWithPath: selectedTopology.commonDirectoryPath
+            ).standardizedFileURL.path
+            let registeredWorktreePaths = Set(
+                selectedTopology.registeredWorktreePaths.map(standardizedPath)
+            )
+            affectedProjects = projects.filter { candidate in
+                if case let .success(snapshot) = state.projectValidations[candidate.id] {
+                    guard let topology = snapshot.gitTopology else { return false }
+                    return URL(fileURLWithPath: topology.commonDirectoryPath)
+                        .standardizedFileURL.path == commonDirectoryPath
+                }
+                let locatorPath = standardizedPath(candidate.path)
+                let resolvedLocatorPath = URL(fileURLWithPath: candidate.path)
+                    .resolvingSymlinksInPath().standardizedFileURL.path
+                return registeredWorktreePaths.contains(locatorPath)
+                    || registeredWorktreePaths.contains(resolvedLocatorPath)
+            }
+        } else {
+            affectedProjects = [project]
+        }
+        let affectedProjectIDs = affectedProjects.map(\.id).sorted(by: uuidLess)
+        let affectedProjectIDSet = Set(affectedProjectIDs)
+        let affectedBindings = allBindings.filter {
+            affectedProjectIDSet.contains($0.projectID)
+        }
+        let affectedBindingIDs = affectedBindings.map(\.id).sorted(by: uuidLess)
+        let expectedPolicies = Dictionary(uniqueKeysWithValues: affectedProjects.map {
+            ($0.id, $0.manageGitExclude)
+        })
+        let affectedWorktreePaths: [String]
+        if case let .success(snapshot) = validation,
+           let topology = snapshot.gitTopology {
+            affectedWorktreePaths = topology.registeredWorktreePaths.sorted()
+        } else {
+            affectedWorktreePaths = []
+        }
+        let probe: GitExcludeProbe
+        if enabled {
+            probe = GitExcludeService.probe(
+                projectID: projectID,
+                manageGitExclude: true,
+                projectValidation: validation,
+                desiredEntries: currentProbe.desiredEntries,
+                affectedProjectIDs: affectedProjectIDs,
+                affectedBindingIDs: affectedBindingIDs,
+                fileManager: fileManager
+            )
+        } else {
+            probe = GitExcludeService.repositoryWideRemovalProbe(
+                projectID: projectID,
+                projectValidation: validation,
+                affectedProjectIDs: affectedProjectIDs,
+                affectedBindingIDs: affectedBindingIDs,
+                fileManager: fileManager
+            )
+        }
+        return ProjectGitExcludePolicyPreview(
+            change: ProjectGitExcludePolicyChange(
+                projectID: projectID,
+                expectedEnabled: project.manageGitExclude,
+                desiredEnabled: enabled,
+                affectedBindingIDs: affectedBindingIDs,
+                affectedProjectIDs: affectedProjectIDs,
+                affectedWorktreePaths: affectedWorktreePaths,
+                expectedPoliciesByProject: expectedPolicies
+            ),
+            probe: probe
+        )
+    }
+
+    @MainActor
+    static func confirmGitExcludePolicyChange(
+        _ preview: ProjectGitExcludePolicyPreview,
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default,
+        hooks: ProjectBindingExecutionHooks = ProjectBindingExecutionHooks()
+    ) -> GitExcludeExecutionResult {
+        do {
+            if let edit = preview.probe.edit {
+                hooks.beforeGitExcludeRevalidation(edit)
+            }
+            let fresh = try gitExcludePolicyPreview(
+                projectID: preview.change.projectID,
+                enabled: preview.change.desiredEnabled,
+                modelContext: modelContext,
+                skills: skills,
+                compatibility: compatibility,
+                canonicalLibraryURL: canonicalLibraryURL,
+                homeURL: homeURL,
+                fileManager: fileManager
+            )
+            guard fresh.change == preview.change else {
+                return .skipped(.needsApply)
+            }
+
+            let repositoryResult: GitExcludeExecutionResult
+            if fresh.probe.state == .inSync
+                || fresh.probe.state == .off
+                || (!fresh.change.desiredEnabled && fresh.probe.state == .notGitRepository) {
+                repositoryResult = .applied
+            } else if let freshEdit = fresh.probe.edit,
+                      let previewEdit = preview.probe.edit,
+                      gitExcludeEdit(freshEdit, isAuthorizedBy: previewEdit) {
+                let projects = try modelContext.fetch(FetchDescriptor<BoundProjectRecord>())
+                let validations = Dictionary(uniqueKeysWithValues: projects.map { project in
+                    (
+                        project.id,
+                        BoundProjectSupport.validate(project, otherProjects: projects)
+                    )
+                })
+                repositoryResult = GitExcludeService.execute(
+                    freshEdit,
+                    projectValidation: validations[freshEdit.projectID]
+                        ?? .failure(.projectUnavailable),
+                    fileManager: fileManager,
+                    hooks: hooks.gitExcludeHooks
+                )
+            } else {
+                repositoryResult = .skipped(fresh.probe.state)
+            }
+            guard repositoryResult == .applied else { return repositoryResult }
+
+            let projects = try modelContext.fetch(FetchDescriptor<BoundProjectRecord>())
+            let affectedProjects = projects.filter {
+                preview.change.affectedProjectIDs.contains($0.id)
+            }
+            guard affectedProjects.count == preview.change.affectedProjectIDs.count,
+                  affectedProjects.allSatisfy({ project in
+                      preview.change.expectedPoliciesByProject[project.id]
+                          == project.manageGitExclude
+                  }) else {
+                return .skipped(.needsApply)
+            }
+            for project in affectedProjects {
+                project.manageGitExclude = preview.change.desiredEnabled
+            }
+            do {
+                try hooks.saveModelContext(
+                    modelContext,
+                    .projectGitExcludePolicy(preview.change.projectID)
+                )
+                return .applied
+            } catch {
+                modelContext.rollback()
+                return .failed(error.localizedDescription)
+            }
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    @MainActor
     private static func currentExecutionState(
         modelContext: ModelContext,
         skills: [Skill],
@@ -1352,7 +1796,10 @@ enum ProjectBindingService {
         canonicalLibraryURL: URL,
         homeURL: URL,
         fileManager: FileManager,
-        intentProjection: ProjectBindingIntentProjection
+        intentProjection: ProjectBindingIntentProjection,
+        gitExcludeMode: ProjectGitExcludeDesiredMode = .none,
+        additionalBindings: [ProjectBindingIntentSnapshot] = [],
+        projectPolicyOverrides: [UUID: Bool] = [:]
     ) throws -> ProjectBindingCurrentExecutionState {
         let projectRecords = try modelContext.fetch(FetchDescriptor<BoundProjectRecord>())
         let bindingRecords = try modelContext.fetch(FetchDescriptor<ProjectCollectionBindingRecord>())
@@ -1374,15 +1821,31 @@ enum ProjectBindingService {
             }
             return current == excluded ? excluded.id : nil
         })
-        let projectedBindingRecords = bindingRecords.filter {
+        let projectedBindings = currentBindings.filter {
             !excludedBindingIDs.contains($0.id)
+        } + additionalBindings.filter { proposed in
+            !currentBindingsByID.keys.contains(proposed.id)
         }
 
         let graph = buildExpectedGraph(ProjectBindingGraphInput(
-            projectRecords: projectRecords,
-            projectValidations: projectValidations,
-            bindingRecords: projectedBindingRecords,
-            collectionRecords: collectionRecords,
+            projects: projectRecords.map { record in
+                let availability: ProjectBindingProjectAvailability
+                switch projectValidations[record.id] {
+                case let .success(snapshot):
+                    availability = .available(snapshot)
+                case let .failure(issue):
+                    availability = .unavailable(issue)
+                case nil:
+                    availability = .unavailable(.projectUnavailable)
+                }
+                return ProjectBindingProjectSnapshot(
+                    id: record.id,
+                    locatorPath: record.path,
+                    availability: availability
+                )
+            },
+            bindings: projectedBindings,
+            collections: collectionRecords.map(ProjectBindingCollectionSnapshot.init),
             skills: skills,
             compatibility: compatibility,
             canonicalLibraryURL: canonicalLibraryURL,
@@ -1394,17 +1857,151 @@ enum ProjectBindingService {
             managedLinks: managedLinks,
             fileManager: fileManager
         )
-        let changeSet = plan(ProjectBindingPlannerInput(
+        let baseChangeSet = plan(ProjectBindingPlannerInput(
             graph: graph,
             disk: disk,
             managedLinks: managedLinks
         ))
+        let changeSet: ProjectBindingChangeSet
+        switch gitExcludeMode {
+        case .none:
+            changeSet = baseChangeSet
+        case .planned, .actual:
+            let probes = gitExcludeProbes(
+                projects: projectRecords,
+                projectValidations: projectValidations,
+                disk: disk,
+                managedLinks: managedLinks,
+                bindings: projectedBindings,
+                changeSet: baseChangeSet,
+                mode: gitExcludeMode,
+                projectPolicyOverrides: projectPolicyOverrides,
+                fileManager: fileManager
+            )
+            changeSet = ProjectBindingChangeSet(
+                linksToCreate: baseChangeSet.linksToCreate,
+                linksToRemove: baseChangeSet.linksToRemove,
+                linksToRetarget: baseChangeSet.linksToRetarget,
+                excludeEntriesToAdd: Array(Set(probes.flatMap { probe in
+                    Set(probe.desiredEntries).subtracting(probe.currentEntries)
+                })).sorted(),
+                excludeEntriesToRemove: Array(Set(probes.flatMap { probe in
+                    Set(probe.currentEntries).subtracting(probe.desiredEntries)
+                })).sorted(),
+                conflicts: baseChangeSet.conflicts,
+                unavailableProjects: baseChangeSet.unavailableProjects,
+                unresolvedOwnedLinks: baseChangeSet.unresolvedOwnedLinks,
+                readerOutcomes: baseChangeSet.readerOutcomes,
+                gitExcludeProbes: probes
+            )
+        }
         return ProjectBindingCurrentExecutionState(
             graph: graph,
             changeSet: changeSet,
             projectRecords: projectRecords,
-            ledgerRecords: ledgerRecords
+            projectValidations: projectValidations,
+            ledgerRecords: ledgerRecords,
+            disk: disk
         )
+    }
+
+    private static func gitExcludeProbes(
+        projects: [BoundProjectRecord],
+        projectValidations: [UUID: Result<BoundProjectSnapshot, BoundProjectIssue>],
+        disk: ProjectBindingDiskSnapshot,
+        managedLinks: [ManagedProjectLinkSnapshot],
+        bindings: [ProjectBindingIntentSnapshot],
+        changeSet: ProjectBindingChangeSet,
+        mode: ProjectGitExcludeDesiredMode,
+        projectPolicyOverrides: [UUID: Bool],
+        fileManager: FileManager
+    ) -> [GitExcludeProbe] {
+        var ownedPathsByProject: [UUID: Set<String>] = [:]
+        for ledger in managedLinks {
+            guard ManagedProjectLinkCleanupState(rawValue: ledger.cleanupState) != nil,
+                  disk.exactObjects[standardizedPath(ledger.linkPath)]
+                    == .symbolicLink(rawTargetPath: ledger.lastWrittenTargetPath)
+            else { continue }
+            ownedPathsByProject[ledger.projectID, default: []]
+                .insert(standardizedPath(ledger.linkPath))
+        }
+        if mode == .planned {
+            for create in changeSet.linksToCreate {
+                ownedPathsByProject[create.key.projectID, default: []]
+                    .insert(standardizedPath(create.linkPath))
+            }
+            for remove in changeSet.linksToRemove {
+                ownedPathsByProject[remove.projectID, default: []]
+                    .remove(standardizedPath(remove.linkPath))
+            }
+        }
+
+        return projects.map { project in
+            let validation = projectValidations[project.id] ?? .failure(.projectUnavailable)
+            let projectRoot: String
+            if case let .success(snapshot) = validation {
+                projectRoot = snapshot.resolvedPath
+            } else {
+                projectRoot = project.path
+            }
+            let entries = ownedPathsByProject[project.id, default: []].compactMap { path in
+                GitExcludeService.exclusionEntry(
+                    forLinkPath: path,
+                    projectRootPath: projectRoot
+                )
+            }
+            return GitExcludeService.probe(
+                projectID: project.id,
+                manageGitExclude: projectPolicyOverrides[project.id] ?? project.manageGitExclude,
+                projectValidation: validation,
+                desiredEntries: entries,
+                affectedProjectIDs: [project.id],
+                affectedBindingIDs: bindings.filter { $0.projectID == project.id }.map(\.id),
+                fileManager: fileManager
+            )
+        }.sorted { $0.projectID.uuidString < $1.projectID.uuidString }
+    }
+
+    private static func gitExcludeEdit(
+        _ fresh: GitExcludeEdit,
+        isAuthorizedBy preview: GitExcludeEdit
+    ) -> Bool {
+        guard fresh.projectID == preview.projectID,
+              fresh.kind == preview.kind,
+              fresh.repositoryTopLevelPath == preview.repositoryTopLevelPath,
+              fresh.commonDirectoryPath == preview.commonDirectoryPath,
+              fresh.excludeFilePath == preview.excludeFilePath,
+              fresh.affectedProjectIDs == preview.affectedProjectIDs,
+              fresh.affectedBindingIDs == preview.affectedBindingIDs,
+              fresh.affectedWorktreePaths == preview.affectedWorktreePaths
+        else { return false }
+        let previewCurrent = Set(markerEntries(preview.expectedMarker))
+        let previewDesired = Set(preview.desiredEntries)
+        let freshCurrent = Set(markerEntries(fresh.expectedMarker))
+        let freshDesired = Set(fresh.desiredEntries)
+        let previewAdds = previewDesired.subtracting(previewCurrent)
+        let previewRemoves = previewCurrent.subtracting(previewDesired)
+        let freshAdds = freshDesired.subtracting(freshCurrent)
+        let freshRemoves = freshCurrent.subtracting(freshDesired)
+        return freshAdds.isSubset(of: previewAdds)
+            && freshRemoves.isSubset(of: previewRemoves)
+    }
+
+    private static func gitExcludeProbeRequiresReport(_ probe: GitExcludeProbe) -> Bool {
+        switch probe.state {
+        case .off, .inSync:
+            false
+        case .notGitRepository, .needsApply, .markerModifiedExternally,
+             .sharedWorktreePolicyBlocked, .accessDenied, .gitUnavailable:
+            true
+        }
+    }
+
+    private static func markerEntries(_ marker: GitExcludeMarkerSnapshot) -> [String] {
+        switch marker {
+        case .absent: []
+        case let .managed(entries): entries
+        }
     }
 
     private static func currentProjectValidation(

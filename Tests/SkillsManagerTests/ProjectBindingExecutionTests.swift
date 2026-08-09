@@ -110,6 +110,30 @@ private final class ProjectBindingExecutionFixture {
         )
     }
 
+    func enableGitExclude() throws -> BoundProjectSnapshot {
+        try runGit(["init", projectRoot.path])
+        projectRecord.manageGitExclude = true
+        try context.save()
+        return try BoundProjectSupport.validate(projectRecord).get()
+    }
+
+    func runGit(_ arguments: [String]) throws {
+        let result = try BoundedProcessRunner(timeout: 5).run(
+            executableURL: URL(fileURLWithPath: "/usr/bin/git"),
+            arguments: arguments
+        )
+        guard result.terminationStatus == 0 else {
+            throw InjectedProjectBindingFailure(label: "git \(arguments.joined(separator: " "))")
+        }
+    }
+
+    func gitExcludeURL() throws -> URL {
+        let snapshot = try BoundProjectSupport.validate(projectRecord).get()
+        let topology = try #require(snapshot.gitTopology)
+        return URL(fileURLWithPath: topology.commonDirectoryPath)
+            .appendingPathComponent("info/exclude")
+    }
+
     func persistedBindingSnapshots() throws -> [ProjectBindingIntentSnapshot] {
         try context.fetch(FetchDescriptor<ProjectCollectionBindingRecord>())
             .map(ProjectBindingIntentSnapshot.init)
@@ -1250,5 +1274,609 @@ struct ProjectBindingExecutionTests {
         #expect(report.postExecutionChangeSet?.conflicts.contains {
             $0.kind == .unownedCanonicalLink
         } == true)
+    }
+
+    @Test @MainActor
+    func bindAppliesOnlyExclusionsForLinksActuallyCreatedAndReapplyCanBeExcludeOnly() throws {
+        let fixture = try ProjectBindingExecutionFixture()
+        defer { fixture.cleanup() }
+        _ = try fixture.enableGitExclude()
+        let blocked = try fixture.makeSkill(name: "Git blocked")
+        let safe = try fixture.makeSkill(name: "Git safe")
+        let collection = try fixture.makeCollection(skills: [blocked, safe])
+        let binding = fixture.makeBinding(collection: collection)
+        let intent = ProjectBindingIntentSnapshot(binding)
+        let preview = try ProjectBindingService.bindingConfirmationPreview(
+            intent: intent,
+            modelContext: fixture.context,
+            skills: [blocked, safe],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        #expect(Set(preview.changeSet.excludeEntriesToAdd) == Set([
+            "/.agents/skills/git-blocked",
+            "/.agents/skills/git-safe",
+        ]))
+        let blockedLink = try #require(preview.changeSet.linksToCreate.first {
+            $0.key.linkName == "git-blocked"
+        })
+        var injected = false
+        let hooks = ProjectBindingExecutionHooks(beforeFilesystemMutation: { operation in
+            guard !injected, operation.linkPath == blockedLink.linkPath else { return }
+            injected = true
+            let url = URL(fileURLWithPath: operation.linkPath)
+            try? FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try? FileManager.default.createSymbolicLink(
+                at: url,
+                withDestinationURL: URL(fileURLWithPath: blockedLink.targetPath)
+            )
+        })
+        let report = try ProjectBindingService.confirmBindingAndExecute(
+            preview,
+            modelContext: fixture.context,
+            skills: { [blocked, safe] },
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home"),
+            hooks: hooks
+        )
+        #expect(report.succeeded.count == 1)
+        #expect(report.skipped.count == 1)
+        #expect(report.gitExcludeResults.map(\.result) == [.applied])
+        let excludeURL = try fixture.gitExcludeURL()
+        let afterBind = try String(contentsOf: excludeURL, encoding: .utf8)
+        #expect(afterBind.contains("/.agents/skills/git-safe\n"))
+        #expect(!afterBind.contains("/.agents/skills/git-blocked\n"))
+
+        let removal = GitExcludeService.repositoryWideRemovalProbe(
+            projectID: fixture.projectRecord.id,
+            projectValidation: BoundProjectSupport.validate(fixture.projectRecord),
+            affectedProjectIDs: [fixture.projectRecord.id],
+            affectedBindingIDs: [intent.id]
+        )
+        #expect(GitExcludeService.execute(
+            try #require(removal.edit),
+            projectValidation: BoundProjectSupport.validate(fixture.projectRecord)
+        ) == .applied)
+        let beforeProbe = try Data(contentsOf: excludeURL)
+        let excludeOnly = try ProjectBindingService.currentBindingChangeSet(
+            modelContext: fixture.context,
+            skills: [blocked, safe],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        #expect(excludeOnly.linksToCreate.isEmpty)
+        #expect(excludeOnly.linksToRemove.isEmpty)
+        #expect(excludeOnly.linksToRetarget.isEmpty)
+        #expect(excludeOnly.gitExcludeProbes.first?.state == .needsApply)
+        #expect(try Data(contentsOf: excludeURL) == beforeProbe)
+        let reapplied = fixture.execute(excludeOnly, skills: { [blocked, safe] })
+        #expect(reapplied.gitExcludeResults.map(\.result) == [.applied])
+        #expect(try String(contentsOf: excludeURL, encoding: .utf8)
+            .contains("/.agents/skills/git-safe\n"))
+    }
+
+    @Test @MainActor
+    func unbindingCollectionsRecomputesOneProjectMarkerWithoutChangingTheProjectPolicy() throws {
+        let fixture = try ProjectBindingExecutionFixture()
+        defer { fixture.cleanup() }
+        _ = try fixture.enableGitExclude()
+        let firstSkill = try fixture.makeSkill(name: "First collection")
+        let secondSkill = try fixture.makeSkill(name: "Second collection")
+        let firstCollection = try fixture.makeCollection(skills: [firstSkill], name: "First")
+        let secondCollection = try fixture.makeCollection(skills: [secondSkill], name: "Second")
+        let firstBinding = fixture.makeBinding(collection: firstCollection)
+        let secondBinding = fixture.makeBinding(collection: secondCollection)
+        let firstIntent = ProjectBindingIntentSnapshot(firstBinding)
+        let secondIntent = ProjectBindingIntentSnapshot(secondBinding)
+
+        let firstPreview = try ProjectBindingService.bindingConfirmationPreview(
+            intent: firstIntent,
+            modelContext: fixture.context,
+            skills: [firstSkill, secondSkill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        _ = try ProjectBindingService.confirmBindingAndExecute(
+            firstPreview,
+            modelContext: fixture.context,
+            skills: { [firstSkill, secondSkill] },
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        let secondPreview = try ProjectBindingService.bindingConfirmationPreview(
+            intent: secondIntent,
+            modelContext: fixture.context,
+            skills: [firstSkill, secondSkill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        _ = try ProjectBindingService.confirmBindingAndExecute(
+            secondPreview,
+            modelContext: fixture.context,
+            skills: { [firstSkill, secondSkill] },
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+
+        let unbindFirst = try ProjectBindingService.currentBindingChangeSet(
+            modelContext: fixture.context,
+            skills: [firstSkill, secondSkill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home"),
+            intentProjection: .init(excludedBindings: [firstIntent])
+        )
+        #expect(unbindFirst.excludeEntriesToRemove == ["/.agents/skills/first-collection"])
+        let report = fixture.execute(
+            unbindFirst,
+            skills: { [firstSkill, secondSkill] },
+            projection: .init(excludedBindings: [firstIntent])
+        )
+        #expect(report.succeeded.count == 1)
+        #expect(report.gitExcludeResults.map(\.result) == [.applied])
+        #expect(fixture.projectRecord.manageGitExclude)
+        let marker = try String(contentsOf: fixture.gitExcludeURL(), encoding: .utf8)
+        #expect(!marker.contains("/.agents/skills/first-collection\n"))
+        #expect(marker.contains("/.agents/skills/second-collection\n"))
+
+        let unbindSecond = try ProjectBindingService.currentBindingChangeSet(
+            modelContext: fixture.context,
+            skills: [firstSkill, secondSkill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home"),
+            intentProjection: .init(excludedBindings: [firstIntent, secondIntent])
+        )
+        #expect(unbindSecond.excludeEntriesToRemove == [
+            "/.agents/skills/second-collection",
+        ])
+        let finalReport = fixture.execute(
+            unbindSecond,
+            skills: { [firstSkill, secondSkill] },
+            projection: .init(excludedBindings: [firstIntent, secondIntent])
+        )
+        #expect(finalReport.succeeded.count == 1)
+        #expect(finalReport.gitExcludeResults.map(\.result) == [.applied])
+        #expect(fixture.projectRecord.manageGitExclude)
+        let markerAfterFinalUnbind = try String(
+            contentsOf: fixture.gitExcludeURL(),
+            encoding: .utf8
+        )
+        #expect(!markerAfterFinalUnbind.contains(GitExcludeService.beginMarker))
+    }
+
+    @Test @MainActor
+    func firstBindOwnsTheVisibleProjectPolicyAndLaterChangesAreProjectLevelAndFailureSafe() throws {
+        let fixture = try ProjectBindingExecutionFixture()
+        defer { fixture.cleanup() }
+        _ = try fixture.enableGitExclude()
+        fixture.projectRecord.manageGitExclude = false
+        try fixture.context.save()
+        let skill = try fixture.makeSkill(name: "Policy skill")
+        let collection = try fixture.makeCollection(skills: [skill])
+        let binding = fixture.makeBinding(collection: collection)
+        let intent = ProjectBindingIntentSnapshot(binding)
+        let firstPreview = try ProjectBindingService.bindingConfirmationPreview(
+            intent: intent,
+            modelContext: fixture.context,
+            skills: [skill],
+            compatibility: fixture.compatibility,
+            manageGitExclude: true,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        #expect(firstPreview.projectPolicyChange == ProjectGitExcludePolicyChange(
+            projectID: fixture.projectRecord.id,
+            expectedEnabled: false,
+            desiredEnabled: true,
+            affectedBindingIDs: [intent.id]
+        ))
+        let firstReport = try ProjectBindingService.confirmBindingAndExecute(
+            firstPreview,
+            modelContext: fixture.context,
+            skills: { [skill] },
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        #expect(firstReport.gitExcludeResults.map(\.result) == [.applied])
+        #expect(fixture.projectRecord.manageGitExclude)
+
+        let laterCollection = try fixture.makeCollection(skills: [skill], name: "Later")
+        let laterBinding = fixture.makeBinding(collection: laterCollection)
+        do {
+            _ = try ProjectBindingService.bindingConfirmationPreview(
+                intent: ProjectBindingIntentSnapshot(laterBinding),
+                modelContext: fixture.context,
+                skills: [skill],
+                compatibility: fixture.compatibility,
+                manageGitExclude: false,
+                canonicalLibraryURL: fixture.libraryRoot,
+                homeURL: fixture.root.appendingPathComponent("home")
+            )
+            Issue.record("A later Bind must not override the Project policy")
+        } catch let error as ProjectBindingExecutionError {
+            #expect(error == .gitExcludePolicyMustBeChangedAtProjectLevel(
+                fixture.projectRecord.id
+            ))
+        }
+
+        let disablePreview = try ProjectBindingService.gitExcludePolicyPreview(
+            projectID: fixture.projectRecord.id,
+            enabled: false,
+            modelContext: fixture.context,
+            skills: [skill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        #expect(disablePreview.change.affectedBindingIDs == [intent.id])
+        let failedDisable = ProjectBindingService.confirmGitExcludePolicyChange(
+            disablePreview,
+            modelContext: fixture.context,
+            skills: [skill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home"),
+            hooks: ProjectBindingExecutionHooks(
+                gitExcludeHooks: GitExcludeServiceHooks(beforeAtomicRename: { _, _ in
+                    throw InjectedProjectBindingFailure(label: "exclude removal")
+                })
+            )
+        )
+        guard case .failed = failedDisable else {
+            Issue.record("Expected atomic marker removal failure")
+            return
+        }
+        #expect(fixture.projectRecord.manageGitExclude)
+
+        let successfulDisable = ProjectBindingService.confirmGitExcludePolicyChange(
+            disablePreview,
+            modelContext: fixture.context,
+            skills: [skill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        #expect(successfulDisable == .applied)
+        #expect(!fixture.projectRecord.manageGitExclude)
+        let disabledMarker = try String(
+            contentsOf: fixture.gitExcludeURL(),
+            encoding: .utf8
+        )
+        #expect(!disabledMarker.contains(GitExcludeService.beginMarker))
+    }
+
+    @Test @MainActor
+    func repositoryWideRemovalCoversEveryStoredProjectSharingTheCommonDirectory() throws {
+        let fixture = try ProjectBindingExecutionFixture()
+        defer { fixture.cleanup() }
+        _ = try fixture.enableGitExclude()
+        try fixture.runGit([
+            "-C", fixture.projectRoot.path, "config", "user.name", "Skills Manager Tests",
+        ])
+        try fixture.runGit([
+            "-C", fixture.projectRoot.path, "config", "user.email", "tests@example.invalid",
+        ])
+        try fixture.runGit([
+            "-C", fixture.projectRoot.path, "commit", "--allow-empty", "-m", "fixture",
+        ])
+
+        let skill = try fixture.makeSkill(name: "Shared worktree skill")
+        let collection = try fixture.makeCollection(skills: [skill])
+        let mainBinding = fixture.makeBinding(collection: collection)
+        let mainIntent = ProjectBindingIntentSnapshot(mainBinding)
+        let mainPreview = try ProjectBindingService.bindingConfirmationPreview(
+            intent: mainIntent,
+            modelContext: fixture.context,
+            skills: [skill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        _ = try ProjectBindingService.confirmBindingAndExecute(
+            mainPreview,
+            modelContext: fixture.context,
+            skills: { [skill] },
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+
+        let linkedRoot = fixture.root.appendingPathComponent("linked")
+        try fixture.runGit([
+            "-C", fixture.projectRoot.path,
+            "worktree", "add", "-b", "linked-fixture", linkedRoot.path,
+        ])
+        let linkedSnapshot = try BoundProjectSupport.inspectNewRoot(
+            at: linkedRoot,
+            existingProjects: [fixture.projectRecord]
+        ).get()
+        let linkedProject = linkedSnapshot.makeRecord(manageGitExclude: true)
+        let linkedBinding = ProjectCollectionBindingRecord(
+            projectID: linkedProject.id,
+            collectionID: collection.id,
+            destinationIDs: [fixture.destinationID]
+        )
+        fixture.context.insert(linkedProject)
+        fixture.context.insert(linkedBinding)
+        try fixture.context.save()
+
+        let preview = try ProjectBindingService.gitExcludePolicyPreview(
+            projectID: fixture.projectRecord.id,
+            enabled: false,
+            modelContext: fixture.context,
+            skills: [skill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        #expect(Set(preview.change.affectedProjectIDs) == Set([
+            fixture.projectRecord.id,
+            linkedProject.id,
+        ]))
+        #expect(Set(preview.change.affectedBindingIDs) == Set([
+            mainIntent.id,
+            linkedBinding.id,
+        ]))
+        #expect(Set(preview.change.affectedWorktreePaths) == Set([
+            fixture.projectRoot.path,
+            linkedRoot.path,
+        ]))
+        #expect(Set(try #require(preview.probe.edit).affectedWorktreePaths) == Set([
+            fixture.projectRoot.path,
+            linkedRoot.path,
+        ]))
+
+        let failed = ProjectBindingService.confirmGitExcludePolicyChange(
+            preview,
+            modelContext: fixture.context,
+            skills: [skill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home"),
+            hooks: ProjectBindingExecutionHooks(
+                gitExcludeHooks: GitExcludeServiceHooks(beforeAtomicRename: { _, _ in
+                    throw InjectedProjectBindingFailure(label: "shared marker removal")
+                })
+            )
+        )
+        guard case .failed = failed else {
+            Issue.record("The injected repository-wide removal must fail")
+            return
+        }
+        #expect(fixture.projectRecord.manageGitExclude)
+        #expect(linkedProject.manageGitExclude)
+
+        #expect(ProjectBindingService.confirmGitExcludePolicyChange(
+            preview,
+            modelContext: fixture.context,
+            skills: [skill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        ) == .applied)
+        #expect(!fixture.projectRecord.manageGitExclude)
+        #expect(!linkedProject.manageGitExclude)
+        let markerAfterRemoval = try String(
+            contentsOf: fixture.gitExcludeURL(),
+            encoding: .utf8
+        )
+        #expect(!markerAfterRemoval.contains(GitExcludeService.beginMarker))
+    }
+
+    @Test @MainActor
+    func repositoryWideRemovalFailsClosedWhenARegisteredProjectCannotBeValidated() throws {
+        let fixture = try ProjectBindingExecutionFixture()
+        defer { fixture.cleanup() }
+        _ = try fixture.enableGitExclude()
+        try fixture.runGit([
+            "-C", fixture.projectRoot.path, "config", "user.name", "Skills Manager Tests",
+        ])
+        try fixture.runGit([
+            "-C", fixture.projectRoot.path, "config", "user.email", "tests@example.invalid",
+        ])
+        try fixture.runGit([
+            "-C", fixture.projectRoot.path, "commit", "--allow-empty", "-m", "fixture",
+        ])
+        let skill = try fixture.makeSkill(name: "Unavailable worktree")
+        let collection = try fixture.makeCollection(skills: [skill])
+        let mainBinding = fixture.makeBinding(collection: collection)
+        let mainPreview = try ProjectBindingService.bindingConfirmationPreview(
+            intent: ProjectBindingIntentSnapshot(mainBinding),
+            modelContext: fixture.context,
+            skills: [skill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        _ = try ProjectBindingService.confirmBindingAndExecute(
+            mainPreview,
+            modelContext: fixture.context,
+            skills: { [skill] },
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+
+        let linkedRoot = fixture.root.appendingPathComponent("unavailable-linked")
+        try fixture.runGit([
+            "-C", fixture.projectRoot.path,
+            "worktree", "add", "-b", "unavailable-linked-fixture", linkedRoot.path,
+        ])
+        let linkedSnapshot = try BoundProjectSupport.inspectNewRoot(
+            at: linkedRoot,
+            existingProjects: [fixture.projectRecord]
+        ).get()
+        let linkedProject = linkedSnapshot.makeRecord(manageGitExclude: true)
+        let linkedBinding = ProjectCollectionBindingRecord(
+            projectID: linkedProject.id,
+            collectionID: collection.id,
+            destinationIDs: [fixture.destinationID]
+        )
+        fixture.context.insert(linkedProject)
+        fixture.context.insert(linkedBinding)
+        try fixture.context.save()
+        try FileManager.default.removeItem(at: linkedRoot)
+
+        let preview = try ProjectBindingService.gitExcludePolicyPreview(
+            projectID: fixture.projectRecord.id,
+            enabled: false,
+            modelContext: fixture.context,
+            skills: [skill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        guard case .gitUnavailable = preview.probe.state else {
+            Issue.record("An incomplete repository scope must block marker removal")
+            return
+        }
+        let result = ProjectBindingService.confirmGitExcludePolicyChange(
+            preview,
+            modelContext: fixture.context,
+            skills: [skill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        guard case .skipped(.gitUnavailable) = result else {
+            Issue.record("An inaccessible registered Project must fail closed")
+            return
+        }
+        #expect(fixture.projectRecord.manageGitExclude)
+        #expect(linkedProject.manageGitExclude)
+        let marker = try String(contentsOf: fixture.gitExcludeURL(), encoding: .utf8)
+        #expect(marker.contains(GitExcludeService.beginMarker))
+    }
+
+    @Test @MainActor
+    func repositoryWideRemovalRejectsAWorktreeSetChangedAfterPreview() throws {
+        let fixture = try ProjectBindingExecutionFixture()
+        defer { fixture.cleanup() }
+        _ = try fixture.enableGitExclude()
+        try fixture.runGit([
+            "-C", fixture.projectRoot.path, "config", "user.name", "Skills Manager Tests",
+        ])
+        try fixture.runGit([
+            "-C", fixture.projectRoot.path, "config", "user.email", "tests@example.invalid",
+        ])
+        try fixture.runGit([
+            "-C", fixture.projectRoot.path, "commit", "--allow-empty", "-m", "fixture",
+        ])
+        let skill = try fixture.makeSkill(name: "Worktree race")
+        let collection = try fixture.makeCollection(skills: [skill])
+        let binding = fixture.makeBinding(collection: collection)
+        let intent = ProjectBindingIntentSnapshot(binding)
+        let bindPreview = try ProjectBindingService.bindingConfirmationPreview(
+            intent: intent,
+            modelContext: fixture.context,
+            skills: [skill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        _ = try ProjectBindingService.confirmBindingAndExecute(
+            bindPreview,
+            modelContext: fixture.context,
+            skills: { [skill] },
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        let policyPreview = try ProjectBindingService.gitExcludePolicyPreview(
+            projectID: fixture.projectRecord.id,
+            enabled: false,
+            modelContext: fixture.context,
+            skills: [skill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        let linkedRoot = fixture.root.appendingPathComponent("late-linked")
+        var hookError: Error?
+        let result = ProjectBindingService.confirmGitExcludePolicyChange(
+            policyPreview,
+            modelContext: fixture.context,
+            skills: [skill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home"),
+            hooks: ProjectBindingExecutionHooks(beforeGitExcludeRevalidation: { _ in
+                do {
+                    try fixture.runGit([
+                        "-C", fixture.projectRoot.path,
+                        "worktree", "add", "-b", "late-linked-fixture", linkedRoot.path,
+                    ])
+                } catch {
+                    hookError = error
+                }
+            })
+        )
+        #expect(hookError == nil)
+        #expect(result == .skipped(.needsApply))
+        #expect(fixture.projectRecord.manageGitExclude)
+        let markerAfterRace = try String(
+            contentsOf: fixture.gitExcludeURL(),
+            encoding: .utf8
+        )
+        #expect(markerAfterRace.contains(GitExcludeService.beginMarker))
+
+        let blockedReapply = try ProjectBindingService.currentBindingChangeSet(
+            modelContext: fixture.context,
+            skills: [skill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        guard case let .sharedWorktreePolicyBlocked(paths) = blockedReapply
+            .gitExcludeProbes.first?.state else {
+            Issue.record("Reapply must retain the blocked shared-worktree probe")
+            return
+        }
+        let blockedReport = fixture.execute(blockedReapply, skills: { [skill] })
+        #expect(blockedReport.gitExcludeResults.count == 1)
+        #expect(blockedReport.gitExcludeResults.first?.edit == nil)
+        #expect(blockedReport.gitExcludeResults.first?.result == .skipped(
+            .sharedWorktreePolicyBlocked(paths)
+        ))
+    }
+
+    @Test @MainActor
+    func turningOffProjectPolicyDoesNotRequireARepositoryToExistYet() throws {
+        let fixture = try ProjectBindingExecutionFixture()
+        defer { fixture.cleanup() }
+        fixture.projectRecord.manageGitExclude = true
+        try fixture.context.save()
+
+        let preview = try ProjectBindingService.gitExcludePolicyPreview(
+            projectID: fixture.projectRecord.id,
+            enabled: false,
+            modelContext: fixture.context,
+            skills: [],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        #expect(preview.probe.state == .notGitRepository)
+        #expect(ProjectBindingService.confirmGitExcludePolicyChange(
+            preview,
+            modelContext: fixture.context,
+            skills: [],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        ) == .applied)
+        #expect(!fixture.projectRecord.manageGitExclude)
     }
 }
