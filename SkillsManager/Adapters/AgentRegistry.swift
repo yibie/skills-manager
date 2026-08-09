@@ -51,6 +51,20 @@ struct SkillDestinationDefinition: Equatable, Sendable {
     let stableEligible: Bool
 }
 
+struct GlobalSkillReaderDefinition: Equatable, Hashable, Sendable {
+    let id: String
+    let displayName: String
+}
+
+struct GlobalSkillDestinationDefinition: Equatable, Sendable {
+    let id: String
+    let location: SkillDestinationLocation
+
+    func resolve(homeURL: URL) -> URL {
+        location.resolve(projectURL: homeURL, homeURL: homeURL)
+    }
+}
+
 enum ReaderScopeLocation: Equatable, Sendable {
     case homeRelative(String)
     case absolute(String)
@@ -131,6 +145,17 @@ enum AgentRegistry {
         xdgConfig.appendingPathComponent("agents/skills")
     }
 
+    /// Physical migration roots only. Their Reader inventories live in the versioned
+    /// compatibility evidence so product write targets cannot become compatibility claims.
+    static let codexLegacyGlobalDestination = GlobalSkillDestinationDefinition(
+        id: "codex-legacy-user-skills",
+        location: .homeRelative(".codex/skills")
+    )
+    static let codexCanonicalGlobalDestination = GlobalSkillDestinationDefinition(
+        id: "agents-user-skills",
+        location: .homeRelative(".agents/skills")
+    )
+
     /// Physical destinations are product definitions. Compatibility evidence only decides
     /// which Reader × Destination edges may expose them in Stable UI.
     static let skillDestinations: [SkillDestinationDefinition] = [
@@ -182,6 +207,12 @@ enum AgentRegistry {
             readerSurfaceIDs: ["codex-cli"],
             stableEligible: false
         ),
+        .init(
+            id: "agents-user-skills",
+            location: .homeRelative(".agents/skills"),
+            readerSurfaceIDs: ["codex-cli"],
+            stableEligible: false
+        ),
     ]
 
     static let projectReaderSurfaces: [ProjectReaderSurfaceDefinition] = [
@@ -225,6 +256,9 @@ enum AgentRegistry {
         // Universal agents — use canonical dir as their global skills dir too
         .init(id: "amp",            displayName: "Amp",             icon: "bolt",             globalSkillsDir: xdgConfig.appendingPathComponent("agents/skills"),          detectPath: ".config/amp"),
         .init(id: "cline",          displayName: "Cline",           icon: "terminal",         globalSkillsDir: home.appendingPathComponent(".agents/skills"),               detectPath: ".cline"),
+        // Keep the 2.0 destination until both Phase 0 Stable gates pass. Task 9's explicit
+        // migration service targets `codexCanonicalGlobalDestination`; this default flips
+        // only after the still-blocked Claude Canary is committed as passing evidence.
         .init(id: "codex",          displayName: "Codex",           icon: "chevron.left.forwardslash.chevron.right", globalSkillsDir: home.appendingPathComponent(".codex/skills"),  detectPath: ".codex", cliCommands: ["codex"], appBundleNames: ["Codex.app"]),
         .init(id: "cursor",         displayName: "Cursor",          icon: "cursorarrow",      globalSkillsDir: home.appendingPathComponent(".cursor/skills"),               detectPath: ".cursor", appBundleNames: ["Cursor.app"]),
         .init(id: "deepagents",     displayName: "Deep Agents",     icon: "brain",            globalSkillsDir: home.appendingPathComponent(".deepagents/agent/skills"),     detectPath: ".deepagents"),

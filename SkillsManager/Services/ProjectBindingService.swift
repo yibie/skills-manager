@@ -493,6 +493,48 @@ struct ProjectBindingReaderOutcome: Equatable, Sendable {
     let diagnostics: [ReaderDiagnostic]
 }
 
+struct ProjectBindingReaderOutcomeChange: Equatable, Sendable {
+    let key: ExpectedProjectLinkKey
+    let bindingIDs: [UUID]
+    let destinationID: String
+    let surfaceID: String
+    let before: [ReaderDiagnostic]
+    let after: [ReaderDiagnostic]
+}
+
+struct GlobalMountReaderImpactPreview: Equatable, Identifiable, Sendable {
+    let collectionID: UUID
+    let agentID: String
+    let desiredMounted: Bool
+    let expectedMemberSkillIDs: [String]
+    let expectedMountedAgentIDs: [String]
+    let previouslyRemovedAgentIDs: [String]
+    let resolvedGlobalDestinationPath: String
+    let protectedProjectMemberSkillIDs: Set<String>
+    let readerOutcomeChanges: [ProjectBindingReaderOutcomeChange]
+
+    var id: String {
+        "\(collectionID.uuidString)|\(agentID)|\(desiredMounted)"
+    }
+}
+
+enum GlobalMountReaderImpactError: Error, Equatable, LocalizedError {
+    case collectionNotFound(UUID)
+    case agentNotFound(String)
+    case readerImpactUnverified(surfaceID: String, destinationID: String, reason: String)
+
+    var errorDescription: String? {
+        switch self {
+        case let .collectionNotFound(id):
+            "Collection \(id.uuidString) no longer exists."
+        case let .agentNotFound(id):
+            "Agent \(id) is no longer registered."
+        case let .readerImpactUnverified(surfaceID, destinationID, reason):
+            "Reader impact for \(surfaceID) at \(destinationID) could not be verified: \(reason)"
+        }
+    }
+}
+
 struct ProjectBindingChangeSet: Equatable, Sendable {
     let linksToCreate: [ProjectLinkCreate]
     let linksToRemove: [ProjectLinkRemove]
@@ -745,6 +787,7 @@ struct ProjectCollectionDeletionPreview: Equatable, Sendable {
     let expectedName: String
     let expectedMemberSkillIDs: [String]
     let expectedMountedAgentIDs: [String]
+    let globalMountReaderImpacts: [GlobalMountReaderImpactPreview]
     let removal: ProjectBindingRemovalPreview
 }
 
@@ -2022,6 +2065,7 @@ enum ProjectBindingService {
         compatibility: ProjectBindingCompatibility,
         canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
         homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        importedPaths: [String: String] = AgentRegistry.storedImportedAgentFolders(),
         fileManager: FileManager = .default
     ) throws -> ProjectCollectionDeletionPreview {
         let collections = try modelContext.fetch(FetchDescriptor<CollectionRecord>())
@@ -2040,11 +2084,30 @@ enum ProjectBindingService {
             homeURL: homeURL,
             fileManager: fileManager
         )
+        var previouslyRemovedAgentIDs = Set<String>()
+        var globalMountReaderImpacts: [GlobalMountReaderImpactPreview] = []
+        for agentID in collection.mountedAgentIDs.sorted() {
+            globalMountReaderImpacts.append(try globalMountReaderImpactPreview(
+                collectionID: collection.id,
+                agentID: agentID,
+                desiredMounted: false,
+                modelContext: modelContext,
+                skills: skills,
+                compatibility: compatibility,
+                canonicalLibraryURL: canonicalLibraryURL,
+                homeURL: homeURL,
+                importedPaths: importedPaths,
+                previouslyRemovedAgentIDs: previouslyRemovedAgentIDs,
+                fileManager: fileManager
+            ))
+            previouslyRemovedAgentIDs.insert(agentID)
+        }
         return ProjectCollectionDeletionPreview(
             collectionID: collection.id,
             expectedName: collection.name,
             expectedMemberSkillIDs: collection.memberSkillIDs,
             expectedMountedAgentIDs: collection.mountedAgentIDs,
+            globalMountReaderImpacts: globalMountReaderImpacts,
             removal: removal
         )
     }
@@ -3142,10 +3205,16 @@ enum ProjectBindingService {
             managedLinks: managedLinks,
             fileManager: fileManager
         )
+        let readerOutcomes = try assessReaderOutcomes(
+            graph: graph,
+            compatibility: compatibility,
+            homeURL: homeURL
+        )
         let unscopedChangeSet = plan(ProjectBindingPlannerInput(
             graph: graph,
             disk: disk,
-            managedLinks: managedLinks
+            managedLinks: managedLinks,
+            readerOutcomes: readerOutcomes
         ))
         let baseChangeSet = scopedChangeSet(
             unscopedChangeSet,
@@ -4171,6 +4240,96 @@ enum ProjectBindingService {
         POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO).localizedDescription
     }
 
+    @MainActor
+    static func globalMountReaderImpactPreview(
+        collectionID: UUID,
+        agentID: String,
+        desiredMounted: Bool,
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        importedPaths: [String: String] = AgentRegistry.storedImportedAgentFolders(),
+        previouslyRemovedAgentIDs: Set<String> = [],
+        installedCodexVersion: InstalledReaderVersion? = nil,
+        fileManager: FileManager = .default
+    ) throws -> GlobalMountReaderImpactPreview {
+        let collections = try modelContext.fetch(FetchDescriptor<CollectionRecord>())
+        guard let collection = collections.first(where: { $0.id == collectionID }) else {
+            throw GlobalMountReaderImpactError.collectionNotFound(collectionID)
+        }
+        guard let agent = AgentRegistry.agent(id: agentID) else {
+            throw GlobalMountReaderImpactError.agentNotFound(agentID)
+        }
+
+        let current = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: .current
+        )
+        let globalDestination = AgentRegistry.resolvedSkillsDir(
+            for: agent,
+            importedPaths: importedPaths
+        )
+        let physicalGlobalDestination = resolvingExistingAncestors(globalDestination)
+        let protectedPaths = Set(current.graph.links.map {
+            physicalLinkPath($0.linkURL)
+        }).union(current.ledgerRecords.map {
+            physicalLinkPath(URL(fileURLWithPath: $0.linkPath))
+        })
+        let projectProtectedIDs = CollectionSupport.protectedProjectMemberIDs(
+            collection: collection,
+            skills: skills,
+            agentSkillsDir: physicalGlobalDestination,
+            protectedLinkPaths: protectedPaths
+        )
+        let excludedEdges = Set(previouslyRemovedAgentIDs.map {
+            CollectionMountIntentEdge(collectionID: collection.id, agentID: $0)
+        }).union([CollectionMountIntentEdge(
+            collectionID: collection.id,
+            agentID: agentID
+        )])
+        let otherGlobalIntentProtectedIDs = CollectionSupport.protectedMountedMemberIDs(
+            atDestinationOf: agentID,
+            excluding: excludedEdges,
+            collections: collections,
+            skills: skills,
+            importedPaths: importedPaths
+        )
+        let protectedIDs = projectProtectedIDs.union(otherGlobalIntentProtectedIDs)
+        let changes = try projectedGlobalReaderOutcomeChanges(
+            collection: collection,
+            desiredMounted: desiredMounted,
+            protectedMemberSkillIDs: protectedIDs,
+            skills: skills,
+            graph: current.graph,
+            compatibility: compatibility,
+            globalDestinationURL: physicalGlobalDestination,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            installedCodexVersion: installedCodexVersion,
+            fileManager: fileManager
+        )
+        return GlobalMountReaderImpactPreview(
+            collectionID: collection.id,
+            agentID: agentID,
+            desiredMounted: desiredMounted,
+            expectedMemberSkillIDs: collection.memberSkillIDs,
+            expectedMountedAgentIDs: collection.mountedAgentIDs.filter {
+                !previouslyRemovedAgentIDs.contains($0)
+            }.sorted(),
+            previouslyRemovedAgentIDs: previouslyRemovedAgentIDs.sorted(),
+            resolvedGlobalDestinationPath: physicalGlobalDestination.standardizedFileURL.path,
+            protectedProjectMemberSkillIDs: projectProtectedIDs,
+            readerOutcomeChanges: changes
+        )
+    }
+
     static func assessReaderOutcomes(
         graph: ExpectedProjectGraph,
         compatibility: ProjectBindingCompatibility,
@@ -4200,6 +4359,171 @@ enum ProjectBindingService {
             }
         }
         return outcomes.sorted(by: readerOutcomeLess)
+    }
+
+    private static func projectedGlobalReaderOutcomeChanges(
+        collection: CollectionRecord,
+        desiredMounted: Bool,
+        protectedMemberSkillIDs: Set<String>,
+        skills: [Skill],
+        graph: ExpectedProjectGraph,
+        compatibility: ProjectBindingCompatibility,
+        globalDestinationURL: URL,
+        canonicalLibraryURL: URL,
+        homeURL: URL,
+        installedCodexVersion: InstalledReaderVersion?,
+        fileManager: FileManager
+    ) throws -> [ProjectBindingReaderOutcomeChange] {
+        let resolution = CollectionSupport.resolveMemberIDs(
+            collection.memberSkillIDs,
+            skills: skills
+        )
+        var projectedSourcesByLinkName: [String: URL] = [:]
+        for skill in resolution.members {
+            let linkName = SymlinkInstaller.sanitize(skill.name)
+            guard projectedSourcesByLinkName[linkName] == nil else { continue }
+            let canonicalSource = ActivationService.canonicalPath(
+                for: skill,
+                canonicalDir: canonicalLibraryURL
+            ).standardizedFileURL
+            let linkURL = globalDestinationURL.appendingPathComponent(linkName)
+            let observation = ProjectBindingDiskSnapshot.inspectObject(
+                at: linkURL,
+                fileManager: fileManager
+            )
+            if desiredMounted {
+                guard observation == .missing else { continue }
+            } else {
+                guard !protectedMemberSkillIDs.contains(skill.persistenceID),
+                      case let .symbolicLink(rawTargetPath) = observation,
+                      resolvedRawTarget(
+                        rawTargetPath,
+                        at: linkURL,
+                        pointsTo: canonicalSource
+                      )
+                else { continue }
+            }
+            projectedSourcesByLinkName[linkName] = canonicalSource
+        }
+        guard !projectedSourcesByLinkName.isEmpty else { return [] }
+        guard graph.links.contains(where: {
+            projectedSourcesByLinkName[$0.key.linkName] != nil
+        }) else { return [] }
+
+        var readerSurfaces = AgentRegistry.projectReaderSurfaces
+        let legacyCodexDestination = resolvingExistingAncestors(
+            AgentRegistry.codexLegacyGlobalDestination.resolve(homeURL: homeURL)
+        )
+        if globalDestinationURL.standardizedFileURL.path
+            == legacyCodexDestination.standardizedFileURL.path {
+            let installedVersion = try installedCodexVersion
+                ?? ReaderAssessmentService().detectInstalledVersion(
+                    surfaceID: "codex-cli",
+                    homeURL: homeURL
+                )
+            switch compatibility.migrationImpactAssessment(
+                surfaceID: "codex-cli",
+                destinationID: AgentRegistry.codexLegacyGlobalDestination.id,
+                installedVersion: installedVersion
+            ) {
+            case .observed:
+                let legacyScope = ReaderScopeDefinition(
+                    id: "codex-legacy-user",
+                    kind: .user,
+                    location: .homeRelative(".codex/skills")
+                )
+                readerSurfaces = readerSurfaces.map { surface in
+                    guard surface.id == "codex-cli" else { return surface }
+                    return ProjectReaderSurfaceDefinition(
+                        id: surface.id,
+                        readerID: surface.readerID,
+                        executableName: surface.executableName,
+                        versionArguments: surface.versionArguments,
+                        scopes: surface.scopes + [legacyScope]
+                    )
+                }
+            case .legacyNotDiscovered:
+                break
+            case let .unknown(reason):
+                throw GlobalMountReaderImpactError.readerImpactUnverified(
+                    surfaceID: "codex-cli",
+                    destinationID: AgentRegistry.codexLegacyGlobalDestination.id,
+                    reason: reason
+                )
+            }
+        }
+        let matchingScopes = readerSurfaces.compactMap {
+            surface -> (ProjectReaderSurfaceDefinition, [ReaderScopeDefinition])? in
+            let scopes = surface.scopes.filter { scope in
+                guard let scopeURL = scope.location.resolve(homeURL: homeURL) else {
+                    return false
+                }
+                return resolvingExistingAncestors(scopeURL).standardizedFileURL.path
+                    == globalDestinationURL.standardizedFileURL.path
+            }
+            return scopes.isEmpty ? nil : (surface, scopes)
+        }
+        guard !matchingScopes.isEmpty else { return [] }
+        let service = ReaderAssessmentService(readerSurfaces: readerSurfaces)
+
+        var changes: [ProjectBindingReaderOutcomeChange] = []
+        for link in graph.links where projectedSourcesByLinkName[link.key.linkName] != nil {
+            let projectedSource = projectedSourcesByLinkName[link.key.linkName]!
+            for destinationID in link.destinationIDs.sorted() {
+                for (surface, scopes) in matchingScopes {
+                    guard compatibility.stableEdges.contains(where: {
+                        $0.surfaceID == surface.id && $0.destinationID == destinationID
+                    }) else { continue }
+                    let baseRequest = ReaderAssessmentRequest(
+                        surfaceID: surface.id,
+                        destinationID: destinationID,
+                        projectURL: link.projectRootURL,
+                        invocationName: link.key.linkName,
+                        canonicalSourceURL: link.canonicalSourceURL,
+                        homeURL: homeURL
+                    )
+                    let before = try service.assess(baseRequest)
+                    let override: ReaderScopeEntryOverride = desiredMounted
+                        ? .definition(sourceURL: projectedSource)
+                        : .absent
+                    let after = try service.assess(ReaderAssessmentRequest(
+                        surfaceID: surface.id,
+                        destinationID: destinationID,
+                        projectURL: link.projectRootURL,
+                        invocationName: link.key.linkName,
+                        canonicalSourceURL: link.canonicalSourceURL,
+                        homeURL: homeURL,
+                        scopeEntryOverrides: Dictionary(
+                            uniqueKeysWithValues: scopes.map { ($0.id, override) }
+                        )
+                    ))
+                    guard before != after else { continue }
+                    changes.append(ProjectBindingReaderOutcomeChange(
+                        key: link.key,
+                        bindingIDs: link.bindingIDs,
+                        destinationID: destinationID,
+                        surfaceID: surface.id,
+                        before: before,
+                        after: after
+                    ))
+                }
+            }
+        }
+        return changes.sorted { lhs, rhs in
+            if lhs.key != rhs.key { return lhs.key < rhs.key }
+            if lhs.destinationID != rhs.destinationID {
+                return lhs.destinationID < rhs.destinationID
+            }
+            return lhs.surfaceID < rhs.surfaceID
+        }
+    }
+
+    private static func physicalLinkPath(_ linkURL: URL) -> String {
+        linkURL.deletingLastPathComponent()
+            .standardizedFileURL
+            .resolvingSymlinksInPath()
+            .appendingPathComponent(linkURL.lastPathComponent)
+            .standardizedFileURL.path
     }
 
     private static func observation(
@@ -4243,6 +4567,24 @@ enum ProjectBindingService {
             target = linkURL.deletingLastPathComponent().appendingPathComponent(rawTargetPath)
         }
         return target.standardizedFileURL.path == expectedURL.standardizedFileURL.path
+    }
+
+    /// Global Mount uses resolved target equivalence when deciding whether it owns a link.
+    /// Its Reader-impact projection must use the same rule or a relative/aliased symlink
+    /// could be removed without the preview reporting the resulting Reader change.
+    private static func resolvedRawTarget(
+        _ rawTargetPath: String,
+        at linkURL: URL,
+        pointsTo expectedURL: URL
+    ) -> Bool {
+        let target: URL
+        if rawTargetPath.hasPrefix("/") {
+            target = URL(fileURLWithPath: rawTargetPath)
+        } else {
+            target = linkURL.deletingLastPathComponent().appendingPathComponent(rawTargetPath)
+        }
+        return target.resolvingSymlinksInPath().standardizedFileURL.path
+            == expectedURL.resolvingSymlinksInPath().standardizedFileURL.path
     }
 
     private static func createOperation(

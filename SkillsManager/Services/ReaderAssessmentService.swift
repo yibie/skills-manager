@@ -26,6 +26,12 @@ struct ReaderDiagnostic: Equatable, Sendable {
     let relatedPath: URL?
 }
 
+enum ReaderScopeEntryOverride: Equatable, Sendable {
+    case absent
+    case definition(sourceURL: URL)
+    case unavailable(reason: String)
+}
+
 struct ReaderAssessmentRequest: Sendable {
     let surfaceID: String
     let destinationID: String
@@ -33,6 +39,25 @@ struct ReaderAssessmentRequest: Sendable {
     let invocationName: String
     let canonicalSourceURL: URL
     let homeURL: URL
+    let scopeEntryOverrides: [String: ReaderScopeEntryOverride]
+
+    init(
+        surfaceID: String,
+        destinationID: String,
+        projectURL: URL,
+        invocationName: String,
+        canonicalSourceURL: URL,
+        homeURL: URL,
+        scopeEntryOverrides: [String: ReaderScopeEntryOverride] = [:]
+    ) {
+        self.surfaceID = surfaceID
+        self.destinationID = destinationID
+        self.projectURL = projectURL
+        self.invocationName = invocationName
+        self.canonicalSourceURL = canonicalSourceURL
+        self.homeURL = homeURL
+        self.scopeEntryOverrides = scopeEntryOverrides
+    }
 }
 
 enum ReaderAssessmentError: Error, Equatable, LocalizedError {
@@ -276,6 +301,18 @@ struct ReaderAssessmentService {
         scope: ReaderScopeDefinition,
         request: ReaderAssessmentRequest
     ) -> ScopeEntryInspection {
+        if let override = request.scopeEntryOverrides[scope.id] {
+            let path = scope.location.resolve(homeURL: request.homeURL)?
+                .appendingPathComponent(request.invocationName)
+            switch override {
+            case .absent:
+                return .absent
+            case let .definition(sourceURL):
+                return .definition(path: path ?? sourceURL, sourceURL: sourceURL)
+            case let .unavailable(reason):
+                return .unavailable(path: path, reason: reason)
+            }
+        }
         switch scope.location {
         case let .unavailable(reason):
             return .unavailable(path: nil, reason: reason)

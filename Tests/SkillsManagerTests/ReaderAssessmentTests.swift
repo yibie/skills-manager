@@ -287,6 +287,66 @@ struct ReaderAssessmentTests {
         }
     }
 
+    @Test
+    func projectedScopeDefinitionUsesReaderSpecificRulesWithoutWritingDisk() throws {
+        try withFixture { fixture in
+            let scope = ReaderScopeDefinition(
+                id: "codex-user",
+                kind: .user,
+                location: .homeRelative(".agents/skills")
+            )
+            let request = ReaderAssessmentRequest(
+                surfaceID: "codex-cli",
+                destinationID: "agents-project-skills",
+                projectURL: fixture.project,
+                invocationName: "review",
+                canonicalSourceURL: fixture.canonical,
+                homeURL: fixture.home,
+                scopeEntryOverrides: [
+                    scope.id: .definition(sourceURL: fixture.canonical),
+                ]
+            )
+
+            let diagnostics = try codexService(scopes: [scope]).assess(request)
+
+            #expect(diagnostics.map(\.kind) == [
+                .codexCoexistingDuplicate(scope: .user),
+                .invocationSelectionUnverified(scope: .user),
+            ])
+            #expect(!FileManager.default.fileExists(
+                atPath: fixture.home.appendingPathComponent(".agents/skills/review").path
+            ))
+        }
+    }
+
+    @Test
+    func projectedAbsenceMasksAnExistingScopeEntry() throws {
+        try withFixture { fixture in
+            let scope = ReaderScopeDefinition(
+                id: "claude-personal",
+                kind: .personal,
+                location: .homeRelative(".claude/skills")
+            )
+            try fixture.link(
+                scopeRoot: fixture.home.appendingPathComponent(".claude/skills"),
+                to: fixture.canonical
+            )
+            let request = ReaderAssessmentRequest(
+                surfaceID: "claude-code-cli",
+                destinationID: "claude-project-skills",
+                projectURL: fixture.project,
+                invocationName: "review",
+                canonicalSourceURL: fixture.canonical,
+                homeURL: fixture.home,
+                scopeEntryOverrides: [scope.id: .absent]
+            )
+
+            #expect(try claudeService(scopes: [scope]).assess(request).map(\.kind) == [
+                .noKnownConflict,
+            ])
+        }
+    }
+
     private func claudeService(scopes: [ReaderScopeDefinition]) -> ReaderAssessmentService {
         ReaderAssessmentService(readerSurfaces: [
             .init(

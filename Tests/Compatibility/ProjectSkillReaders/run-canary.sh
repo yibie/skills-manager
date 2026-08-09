@@ -50,7 +50,29 @@ for edge in matrix["edges"]:
         if edge["status"] == "validated":
             assert validation["result"] == "passed"
             assert stable_scenarios <= scenario_ids
-print(f"validated {len(matrix['edges'])} compatibility edges")
+inventories = matrix.get("migrationReaderInventories", [])
+assert inventories
+assert len({item["destinationID"] for item in inventories}) == len(inventories)
+for inventory in inventories:
+    assert inventory["readers"]
+    assert len({item["readerID"] for item in inventory["readers"]}) == len(inventory["readers"])
+    for reader in inventory["readers"]:
+        assert reader["displayName"]
+        assert reader["evidenceKind"] in {"documented", "versionedCanary"}
+        if reader["evidenceKind"] == "documented":
+            documentation = reader["documentation"]
+            assert documentation is not None
+            assert {"sourceURL", "section", "verifiedAt", "verbatimEvidence", "minimumCapabilityVersion"} <= documentation.keys()
+        else:
+            assert reader["surfaceID"]
+            assert any(
+                edge["readerID"] == reader["readerID"]
+                and edge["surfaceID"] == reader["surfaceID"]
+                and edge["destinationID"] == inventory["destinationID"]
+                and edge["purpose"] == "migrationImpact"
+                for edge in matrix["edges"]
+            )
+print(f"validated {len(matrix['edges'])} compatibility edges and {len(inventories)} migration Reader inventories")
 PY
   exit
 fi

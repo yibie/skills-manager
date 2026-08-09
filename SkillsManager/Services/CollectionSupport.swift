@@ -1,5 +1,10 @@
 import Foundation
 
+struct CollectionMountIntentEdge: Hashable, Sendable {
+    let collectionID: UUID
+    let agentID: String
+}
+
 /// 组成员 id 维护。新写入使用 Skill.persistenceID;读取兼容旧 skill.id。
 /// 仅兼容早期 Universal path-keyed 迁移: `universal:/path/to/review`
 /// 可重写到精确的 `universal:review`。其他旧 path/source id 保持缺失。
@@ -46,6 +51,25 @@ enum CollectionSupport {
         skills: [Skill],
         importedPaths: [String: String] = AgentRegistry.storedImportedAgentFolders()
     ) -> Set<String> {
+        protectedMountedMemberIDs(
+            atDestinationOf: agentID,
+            excluding: [CollectionMountIntentEdge(
+                collectionID: collection.id,
+                agentID: agentID
+            )],
+            collections: collections,
+            skills: skills,
+            importedPaths: importedPaths
+        )
+    }
+
+    static func protectedMountedMemberIDs(
+        atDestinationOf agentID: String,
+        excluding excludedEdges: Set<CollectionMountIntentEdge>,
+        collections: [CollectionRecord],
+        skills: [Skill],
+        importedPaths: [String: String] = AgentRegistry.storedImportedAgentFolders()
+    ) -> Set<String> {
         guard let currentAgent = AgentRegistry.agent(id: agentID) else { return [] }
         let currentDestination = AgentRegistry.resolvedSkillsDir(
             for: currentAgent,
@@ -55,7 +79,10 @@ enum CollectionSupport {
         // ponytail: O(n²) collection/member scan; add a per-agent index only if real collection scale makes this measurable.
         return Set(collections.flatMap { candidate in
             candidate.mountedAgentIDs.flatMap { candidateAgentID -> [Skill] in
-                guard !(candidate.id == collection.id && candidateAgentID == agentID),
+                guard !excludedEdges.contains(CollectionMountIntentEdge(
+                          collectionID: candidate.id,
+                          agentID: candidateAgentID
+                      )),
                       let candidateAgent = AgentRegistry.agent(id: candidateAgentID),
                       AgentRegistry.resolvedSkillsDir(
                         for: candidateAgent,
@@ -65,6 +92,27 @@ enum CollectionSupport {
                 return resolveMemberIDs(candidate.memberSkillIDs, skills: skills).members
             }
         }.map(\.persistenceID))
+    }
+
+    /// Project Bindings and their ledgers own paths independently of global Mount intent.
+    /// A global Unmount must never pass a member at one of those exact physical paths to
+    /// ActivationService, even when an imported Agent folder aliases the Project directory.
+    static func protectedProjectMemberIDs(
+        collection: CollectionRecord,
+        skills: [Skill],
+        agentSkillsDir: URL,
+        protectedLinkPaths: Set<String>
+    ) -> Set<String> {
+        let physicalDirectory = agentSkillsDir
+            .standardizedFileURL
+            .resolvingSymlinksInPath()
+        return Set(resolveMemberIDs(collection.memberSkillIDs, skills: skills).members.compactMap {
+            skill in
+            let linkPath = physicalDirectory
+                .appendingPathComponent(SymlinkInstaller.sanitize(skill.name))
+                .standardizedFileURL.path
+            return protectedLinkPaths.contains(linkPath) ? skill.persistenceID : nil
+        })
     }
 
     private static func resolveMemberID(_ id: String, skills: [Skill]) -> Skill? {

@@ -41,7 +41,8 @@ enum ActivationService {
     static let missingAgentLinkReason = "agent link missing"
     static let wrongSymlinkDestinationReason = "wrong symlink destination"
     static let conflictingRealFileReason = "real file or directory exists"
-    static let sharedCollectionReferenceReason = "referenced by another Collection mounted to this agent"
+    static let sharedCollectionReferenceReason = "referenced by another Collection at the same target directory"
+    static let projectBindingReferenceReason = "referenced by a Project Binding"
 
     /// 状态灯纯函数:意图 + 磁盘事实 → 卡片/开关状态。
     static func status(intentMounted: Bool, linkedCount: Int, memberCount: Int) -> MountStatus {

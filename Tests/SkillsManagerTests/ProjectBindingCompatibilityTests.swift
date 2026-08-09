@@ -28,6 +28,47 @@ struct ProjectBindingCompatibilityTests {
     }
 
     @Test
+    func migrationReaderInventoriesAreEvidenceBackedAndExcludeUndocumentedReaders() throws {
+        let compatibility = try ProjectBindingCompatibility.loadBundled()
+        let version = InstalledReaderVersion.detected(
+            rawOutput: "codex-cli 0.147.0",
+            version: try #require(SemanticReaderVersion.parse(from: "0.147.0"))
+        )
+        let installed = ["codex-cli": version]
+        let legacy = compatibility.migrationReaderSetAssessment(
+            destinationID: "codex-legacy-user-skills",
+            installedVersions: installed
+        )
+        let official = compatibility.migrationReaderSetAssessment(
+            destinationID: "agents-user-skills",
+            installedVersions: installed
+        )
+
+        #expect(legacy.cleanupEvidenceComplete)
+        #expect(official.cleanupEvidenceComplete)
+        #expect(Set(legacy.evidenceByReader.keys.map(\.displayName)) == [
+            "Codex CLI", "Cursor", "Warp",
+        ])
+        #expect(Set(official.evidenceByReader.keys.map(\.displayName)) == [
+            "Codex CLI", "Cursor", "Warp",
+        ])
+        #expect(!legacy.evidenceByReader.keys.contains { $0.displayName == "Cline" })
+        #expect(!official.evidenceByReader.keys.contains { $0.displayName == "Cline" })
+    }
+
+    @Test
+    func missingMigrationReaderInventoryFailsClosed() throws {
+        let compatibility = try ProjectBindingCompatibility(data: jsonData(validMatrix()))
+        let assessment = compatibility.migrationReaderSetAssessment(
+            destinationID: "codex-legacy-user-skills",
+            installedVersions: [:]
+        )
+
+        #expect(!assessment.cleanupEvidenceComplete)
+        #expect(assessment.inventoryError != nil)
+    }
+
+    @Test
     func strictSchemaRejectsUnknownKeysAndEnums() throws {
         var root = validMatrix()
         root["unexpected"] = true
@@ -101,6 +142,17 @@ struct ProjectBindingCompatibilityTests {
         migration["status"] = "observed"
         migration["documentation"] = NSNull()
         migration["evidenceReason"] = "Migration observation only"
+        migration["validations"] = [[
+            "readerVersion": "codex-cli 0.147.0",
+            "testedAt": "2026-08-09T03:12:26Z",
+            "result": "passed",
+            "evidenceFiles": ["legacy.json", "same.json", "different.json"],
+            "scenarios": [
+                scenario("legacy-only"),
+                scenario("canonical-legacy-same"),
+                scenario("canonical-legacy-different"),
+            ],
+        ]]
 
         let compatibility = try ProjectBindingCompatibility(
             data: jsonData([
@@ -215,6 +267,44 @@ struct ProjectBindingCompatibilityTests {
                 executableResolver: { _, _, _ in nil }
             ) == .notInstalled
         )
+    }
+
+    @Test
+    func legacyMigrationEvidenceRequiresAnExactInstalledVersionAndAllThreeScenarios() throws {
+        let compatibility = try ProjectBindingCompatibility.loadBundled()
+        let validatedVersion = try #require(SemanticReaderVersion.parse(from: "0.147.0"))
+
+        let assessment = compatibility.migrationImpactAssessment(
+            surfaceID: "codex-cli",
+            destinationID: "codex-legacy-user-skills",
+            installedVersion: .detected(
+                rawOutput: "codex-cli 0.147.0",
+                version: validatedVersion
+            )
+        )
+        guard case let .observed(evidence) = assessment else {
+            Issue.record("Expected committed migration evidence, got \(assessment)")
+            return
+        }
+        #expect(Set(evidence.scenarios.map(\.scenarioID)) == [
+            "legacy-only",
+            "canonical-legacy-same",
+            "canonical-legacy-different",
+        ])
+        #expect(evidence.scenario("legacy-only")?.discoveryBehavior == "discoveredAndInvoked")
+
+        let unvalidatedVersion = try #require(SemanticReaderVersion.parse(from: "0.146.0"))
+        guard case .unknown = compatibility.migrationImpactAssessment(
+            surfaceID: "codex-cli",
+            destinationID: "codex-legacy-user-skills",
+            installedVersion: .detected(
+                rawOutput: "codex-cli 0.146.0",
+                version: unvalidatedVersion
+            )
+        ) else {
+            Issue.record("Unvalidated versions must preserve legacy links.")
+            return
+        }
     }
 
     private func validMatrix() -> [String: Any] {

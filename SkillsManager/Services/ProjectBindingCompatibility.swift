@@ -15,6 +15,7 @@ enum CompatibilityValidationResult: String, Decodable, Sendable {
     case passed
     case failed
     case notRun
+    case legacyNotDiscovered
 }
 
 struct CompatibilityDocumentation: Decodable, Equatable, Sendable {
@@ -64,10 +65,30 @@ struct CompatibilityEdge: Decodable, Equatable, Sendable {
     let validations: [CompatibilityValidation]
 }
 
+enum MigrationReaderEvidenceKind: String, Decodable, Sendable {
+    case documented
+    case versionedCanary
+}
+
+struct MigrationReaderInventoryEntry: Decodable, Equatable, Sendable {
+    let readerID: String
+    let displayName: String
+    let evidenceKind: MigrationReaderEvidenceKind
+    let surfaceID: String?
+    let documentation: CompatibilityDocumentation?
+    let evidenceReason: String?
+}
+
+struct MigrationReaderInventory: Decodable, Equatable, Sendable {
+    let destinationID: String
+    let readers: [MigrationReaderInventoryEntry]
+}
+
 struct ProjectBindingCompatibilityMatrix: Decodable, Equatable, Sendable {
     let schemaVersion: Int
     let generatedAt: String
     let edges: [CompatibilityEdge]
+    let migrationReaderInventories: [MigrationReaderInventory]?
 }
 
 enum ProjectBindingCompatibilityError: Error, Equatable, LocalizedError {
@@ -183,11 +204,51 @@ enum ReaderVersionAssessment: Equatable, Sendable {
     }
 }
 
+struct MigrationImpactEvidence: Equatable, Sendable {
+    let readerVersion: SemanticReaderVersion
+    let testedAt: String
+    let scenarios: [CompatibilityScenario]
+
+    func scenario(_ id: String) -> CompatibilityScenario? {
+        scenarios.first { $0.scenarioID == id }
+    }
+}
+
+enum MigrationImpactAssessment: Equatable, Sendable {
+    case observed(MigrationImpactEvidence)
+    case legacyNotDiscovered(readerVersion: SemanticReaderVersion, testedAt: String)
+    case unknown(String)
+}
+
+enum MigrationReaderEvidenceAssessment: Equatable, Sendable {
+    case established(String)
+    case absent(String)
+    case unknown(String)
+}
+
+struct MigrationReaderSetAssessment: Equatable, Sendable {
+    let destinationID: String
+    let evidenceByReader: [GlobalSkillReaderDefinition: MigrationReaderEvidenceAssessment]
+    let inventoryError: String?
+
+    var cleanupEvidenceComplete: Bool {
+        inventoryError == nil && !evidenceByReader.values.contains {
+            if case .unknown = $0 { return true }
+            return false
+        }
+    }
+}
+
 struct ProjectBindingCompatibility: Sendable {
     private static let requiredStableScenarios: Set<String> = [
         "project-only",
         "user-project-same",
         "user-project-different",
+    ]
+    private static let requiredCodexLegacyScenarios: Set<String> = [
+        "legacy-only",
+        "canonical-legacy-same",
+        "canonical-legacy-different",
     ]
 
     let matrix: ProjectBindingCompatibilityMatrix
@@ -291,6 +352,120 @@ struct ProjectBindingCompatibility: Sendable {
         }
     }
 
+    func migrationImpactAssessment(
+        surfaceID: String,
+        destinationID: String,
+        installedVersion: InstalledReaderVersion
+    ) -> MigrationImpactAssessment {
+        guard let edge = edge(
+            surfaceID: surfaceID,
+            destinationID: destinationID,
+            purpose: .migrationImpact
+        ) else {
+            return .unknown("Migration-impact evidence is missing.")
+        }
+        guard case let .detected(_, installed) = installedVersion else {
+            switch installedVersion {
+            case .notInstalled:
+                return .unknown("The Reader is not installed.")
+            case .versionUnknown:
+                return .unknown("The installed Reader version could not be verified.")
+            case .detected:
+                preconditionFailure("handled above")
+            }
+        }
+        guard let validation = edge.validations.first(where: {
+            SemanticReaderVersion.parse(from: $0.readerVersion) == installed
+        }) else {
+            return .unknown("The installed Reader version has no committed migration Canary.")
+        }
+        switch validation.result {
+        case .legacyNotDiscovered:
+            return .legacyNotDiscovered(
+                readerVersion: installed,
+                testedAt: validation.testedAt
+            )
+        case .passed:
+            let scenarioIDs = Set(validation.scenarios.map(\.scenarioID))
+            guard Self.requiredCodexLegacyScenarios.isSubset(of: scenarioIDs),
+                  validation.scenarios.allSatisfy({ $0.result == .passed }),
+                  validation.scenarios.first(where: { $0.scenarioID == "legacy-only" })?
+                    .discoveryBehavior == "discoveredAndInvoked"
+            else {
+                return .unknown("The migration Canary is missing a required successful scenario.")
+            }
+            return .observed(MigrationImpactEvidence(
+                readerVersion: installed,
+                testedAt: validation.testedAt,
+                scenarios: validation.scenarios
+            ))
+        case .failed, .notRun:
+            return .unknown(validation.failureReason ?? "The migration Canary did not run successfully.")
+        }
+    }
+
+    func migrationReaderSetAssessment(
+        destinationID: String,
+        installedVersions: [String: InstalledReaderVersion]
+    ) -> MigrationReaderSetAssessment {
+        guard let inventory = matrix.migrationReaderInventories?.first(where: {
+            $0.destinationID == destinationID
+        }) else {
+            return MigrationReaderSetAssessment(
+                destinationID: destinationID,
+                evidenceByReader: [:],
+                inventoryError: "The migration Reader inventory is missing."
+            )
+        }
+
+        var evidenceByReader: [GlobalSkillReaderDefinition: MigrationReaderEvidenceAssessment] = [:]
+        for entry in inventory.readers {
+            let reader = GlobalSkillReaderDefinition(
+                id: entry.readerID,
+                displayName: entry.displayName
+            )
+            switch entry.evidenceKind {
+            case .documented:
+                guard let documentation = entry.documentation else {
+                    evidenceByReader[reader] = .unknown("Official documentation evidence is missing.")
+                    continue
+                }
+                evidenceByReader[reader] = .established(
+                    "Official docs · \(documentation.section) · verified \(documentation.verifiedAt)"
+                )
+            case .versionedCanary:
+                guard let surfaceID = entry.surfaceID,
+                      let installedVersion = installedVersions[surfaceID] else {
+                    evidenceByReader[reader] = .unknown(
+                        entry.evidenceReason ?? "The installed Reader version is unavailable."
+                    )
+                    continue
+                }
+                switch migrationImpactAssessment(
+                    surfaceID: surfaceID,
+                    destinationID: destinationID,
+                    installedVersion: installedVersion
+                ) {
+                case let .observed(evidence):
+                    evidenceByReader[reader] = .established(
+                        "Canary \(evidence.readerVersion) · tested \(evidence.testedAt)"
+                    )
+                case let .legacyNotDiscovered(version, testedAt):
+                    evidenceByReader[reader] = .absent(
+                        "Canary \(version) did not discover this root · tested \(testedAt)"
+                    )
+                case let .unknown(reason):
+                    evidenceByReader[reader] = .unknown(reason)
+                }
+            }
+        }
+        return MigrationReaderSetAssessment(
+            destinationID: destinationID,
+            evidenceByReader: evidenceByReader,
+            inventoryError: nil
+        )
+    }
+
     private func validateMatrix() throws {
         guard matrix.schemaVersion == 1 else {
             throw ProjectBindingCompatibilityError.unsupportedSchemaVersion(matrix.schemaVersion)
@@ -341,6 +516,19 @@ struct ProjectBindingCompatibility: Sendable {
                         "Migration-only edge \(edgeKey) cannot be validated for Stable"
                     )
                 }
+                if edge.destinationID == "codex-legacy-user-skills",
+                   edge.status == .observed,
+                   !edge.validations.contains(where: { validation in
+                       if validation.result == .legacyNotDiscovered { return true }
+                       guard validation.result == .passed else { return false }
+                       return Self.requiredCodexLegacyScenarios.isSubset(
+                           of: Set(validation.scenarios.map(\.scenarioID))
+                       )
+                   }) {
+                    throw ProjectBindingCompatibilityError.invalidMatrix(
+                        "Observed Codex legacy edge lacks the three migration scenarios"
+                    )
+                }
             }
 
             for validation in edge.validations {
@@ -373,6 +561,56 @@ struct ProjectBindingCompatibility: Sendable {
                     throw ProjectBindingCompatibilityError.invalidMatrix(
                         "Validated edge \(edgeKey) lacks the Stable three-scenario gate"
                     )
+                }
+            }
+        }
+
+        var inventoryDestinationIDs = Set<String>()
+        for inventory in matrix.migrationReaderInventories ?? [] {
+            guard inventoryDestinationIDs.insert(inventory.destinationID).inserted else {
+                throw ProjectBindingCompatibilityError.invalidMatrix(
+                    "duplicate migration Reader inventory \(inventory.destinationID)"
+                )
+            }
+            guard let destination = destinationsByID[inventory.destinationID],
+                  !destination.stableEligible,
+                  case .homeRelative = destination.location,
+                  !inventory.readers.isEmpty else {
+                throw ProjectBindingCompatibilityError.invalidMatrix(
+                    "invalid migration Reader inventory \(inventory.destinationID)"
+                )
+            }
+            var readerIDs = Set<String>()
+            for reader in inventory.readers {
+                let key = "\(inventory.destinationID)|\(reader.readerID)"
+                guard !reader.readerID.isEmpty,
+                      !reader.displayName.isEmpty,
+                      readerIDs.insert(reader.readerID).inserted else {
+                    throw ProjectBindingCompatibilityError.invalidMatrix(
+                        "duplicate or incomplete migration Reader \(key)"
+                    )
+                }
+                switch reader.evidenceKind {
+                case .documented:
+                    try validateDocumentation(reader.documentation, edgeKey: key)
+                    guard reader.surfaceID == nil else {
+                        throw ProjectBindingCompatibilityError.invalidMatrix(
+                            "documented migration Reader \(key) must not claim a Canary Surface"
+                        )
+                    }
+                case .versionedCanary:
+                    guard reader.documentation == nil,
+                          let surfaceID = reader.surfaceID,
+                          matrix.edges.contains(where: {
+                              $0.readerID == reader.readerID
+                                  && $0.surfaceID == surfaceID
+                                  && $0.destinationID == inventory.destinationID
+                                  && $0.purpose == .migrationImpact
+                          }) else {
+                        throw ProjectBindingCompatibilityError.invalidMatrix(
+                            "versioned migration Reader \(key) lacks its migration edge"
+                        )
+                    }
                 }
             }
         }
@@ -460,7 +698,11 @@ private enum CompatibilityJSONSchema {
         }
 
         let root = try object(value, context: "root")
-        try keys(root, allowed: ["schemaVersion", "generatedAt", "edges"], context: "root")
+        try keys(
+            root,
+            allowed: ["schemaVersion", "generatedAt", "edges", "migrationReaderInventories"],
+            context: "root"
+        )
         let edges = try array(root["edges"], context: "edges")
 
         for (edgeIndex, edgeValue) in edges.enumerated() {
@@ -512,6 +754,51 @@ private enum CompatibilityJSONSchema {
                         ],
                         context: scenarioContext
                     )
+                }
+            }
+        }
+
+
+        if let inventoryValue = root["migrationReaderInventories"] {
+            let inventories = try array(
+                inventoryValue,
+                context: "migrationReaderInventories"
+            )
+            for (inventoryIndex, inventoryValue) in inventories.enumerated() {
+                let context = "migrationReaderInventories[\(inventoryIndex)]"
+                let inventory = try object(inventoryValue, context: context)
+                try keys(
+                    inventory,
+                    allowed: ["destinationID", "readers"],
+                    context: context
+                )
+                let readers = try array(inventory["readers"], context: "\(context).readers")
+                for (readerIndex, readerValue) in readers.enumerated() {
+                    let readerContext = "\(context).readers[\(readerIndex)]"
+                    let reader = try object(readerValue, context: readerContext)
+                    try keys(
+                        reader,
+                        allowed: [
+                            "readerID", "displayName", "evidenceKind", "surfaceID",
+                            "documentation", "evidenceReason",
+                        ],
+                        context: readerContext
+                    )
+                    if let documentationValue = reader["documentation"],
+                       !(documentationValue is NSNull) {
+                        let documentation = try object(
+                            documentationValue,
+                            context: "\(readerContext).documentation"
+                        )
+                        try keys(
+                            documentation,
+                            allowed: [
+                                "sourceURL", "section", "verifiedAt", "verbatimEvidence",
+                                "minimumCapabilityVersion",
+                            ],
+                            context: "\(readerContext).documentation"
+                        )
+                    }
                 }
             }
         }

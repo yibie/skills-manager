@@ -60,6 +60,17 @@ private struct QueuedSkillDeletion {
     let useTrash: Bool
 }
 
+private struct PendingLegacyMountMigration: Identifiable {
+    let changeSet: LegacyMountMigrationChangeSet
+
+    var id: String {
+        switch changeSet.phase {
+        case .createOfficialLinks: "create-official-links"
+        case .cleanupLegacyLinks: "cleanup-legacy-links"
+        }
+    }
+}
+
 struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.locale) private var locale
@@ -85,6 +96,8 @@ struct ContentView: View {
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var isProjectPickerPresented = false
     @State private var pendingProjectLifecycle: PendingProjectLifecycleAction?
+    @State private var pendingGlobalMountReaderImpact: GlobalMountReaderImpactPreview?
+    @State private var pendingLegacyMountMigration: PendingLegacyMountMigration?
     @State private var queuedSkillDeletions: [QueuedSkillDeletion] = []
     @State private var isProcessingQueuedSkillDeletion = false
 
@@ -126,6 +139,16 @@ struct ContentView: View {
 
     private var unresolvedProjectLinks: [ManagedProjectLinkRecord] {
         managedProjectLinkRecords.filter { $0.typedCleanupState == .unresolved }
+    }
+
+    private var projectNames: [UUID: String] {
+        Dictionary(uniqueKeysWithValues: boundProjectRecords.map {
+            ($0.id, URL(fileURLWithPath: $0.path).lastPathComponent)
+        })
+    }
+
+    private var hasLegacyCodexMountIntent: Bool {
+        collectionRecords.contains { $0.mountedAgentIDs.contains("codex") }
     }
 
     private var usesUIStateMatrixFixture: Bool {
@@ -209,6 +232,22 @@ struct ContentView: View {
                 .help("Preview explicit Project Binding changes")
             }
 
+            if hasLegacyCodexMountIntent {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Button("Create Official Codex Links…") {
+                            prepareLegacyMountMigration(.createOfficialLinks)
+                        }
+                        Button("Clean Up Legacy Codex Links…", role: .destructive) {
+                            prepareLegacyMountMigration(.cleanupLegacyLinks)
+                        }
+                    } label: {
+                        Label("Codex Mount Migration", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .help("Preview migration from ~/.codex/skills to ~/.agents/skills")
+                }
+            }
+
         }
         .sheet(item: $pendingDiscoverInstallSkill) { skill in
             DiscoverInstallToAgentView(skill: skill) { agentIDs in
@@ -267,6 +306,19 @@ struct ContentView: View {
             presentNextQueuedSkillDeletion()
         }) { action in
             projectLifecyclePreviewSheet(action)
+        }
+        .sheet(item: $pendingGlobalMountReaderImpact) { preview in
+            GlobalMountReaderImpactSheet(
+                preview: preview,
+                projectNames: projectNames,
+                onConfirm: { confirmGlobalMountReaderImpact(preview) }
+            )
+        }
+        .sheet(item: $pendingLegacyMountMigration) { pending in
+            LegacyMountMigrationPreviewSheet(
+                changeSet: pending.changeSet,
+                onConfirm: { executeLegacyMountMigration(pending.changeSet) }
+            )
         }
         .task {
             #if DEBUG
@@ -365,9 +417,6 @@ struct ContentView: View {
     private func projectLifecyclePreviewSheet(
         _ action: PendingProjectLifecycleAction
     ) -> some View {
-        let projectNames = Dictionary(uniqueKeysWithValues: boundProjectRecords.map {
-            ($0.id, URL(fileURLWithPath: $0.path).lastPathComponent)
-        })
         switch action {
         case let .members(collectionName, preview):
             ProjectBindingLifecyclePreviewSheet(
@@ -405,6 +454,9 @@ struct ContentView: View {
                 message: "Deleting “\(collectionName)” removes only Skills Manager-owned Project links\(unmountFirst ? " and its current global Mount links" : ""). Any inaccessible or changed links keep the Collection by default.",
                 changeSet: preview.removal.changeSet,
                 projectNames: projectNames,
+                readerOutcomeChanges: unmountFirst
+                    ? preview.globalMountReaderImpacts.flatMap(\.readerOutcomeChanges)
+                    : [],
                 primaryTitle: "Clean Up and Delete",
                 secondaryTitle: preview.removal.candidateLedgerIDs.isEmpty
                     ? "Delete Anyway and Leave Files Unmanaged"
@@ -565,10 +617,10 @@ struct ContentView: View {
                 onOpen: { selectedFilter = .collection($0.id, name: $0.name) },
                 onCreate: { name in createCollection(name: name) },
                 onToggleAgent: { collection, agentID, mount in
-                    _ = setMounted(collection: collection, agentID: agentID, mount: mount)
+                    requestSetMounted(collection: collection, agentID: agentID, mount: mount)
                 },
                 onReapply: { collection, agentID in
-                    _ = setMounted(collection: collection, agentID: agentID, mount: true)
+                    requestSetMounted(collection: collection, agentID: agentID, mount: true)
                 },
                 onRename: { collection, name in
                     let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -637,10 +689,10 @@ struct ContentView: View {
                 reportFor: { store.mountReport(collectionID: id, agentID: $0) },
                 selectedSkill: $selectedSkill,
                 onToggleAgent: { agentID, mount in
-                    _ = setMounted(collection: collection, agentID: agentID, mount: mount)
+                    requestSetMounted(collection: collection, agentID: agentID, mount: mount)
                 },
                 onReapply: { agentID in
-                    _ = setMounted(collection: collection, agentID: agentID, mount: true)
+                    requestSetMounted(collection: collection, agentID: agentID, mount: true)
                 },
                 onAddMembers: { ids in
                     requestCollectionMemberChange(
@@ -958,9 +1010,26 @@ struct ContentView: View {
                 else {
                     throw ProjectBindingExecutionError.collectionChanged(preview.collectionID)
                 }
-                let allUnmounted = Array(collection.mountedAgentIDs)
+                let freshDeletionPreview = try ProjectBindingService.collectionDeletionPreview(
+                    collectionID: collection.id,
+                    modelContext: modelContext,
+                    skills: store.skills,
+                    compatibility: compatibility
+                )
+                guard freshDeletionPreview.globalMountReaderImpacts
+                        == preview.globalMountReaderImpacts else {
+                    throw ProjectBindingExecutionError.bindingSetChanged
+                }
+                let allUnmounted = collection.mountedAgentIDs.sorted()
                     .map { agentID in
-                        setMounted(collection: collection, agentID: agentID, mount: false)
+                        setMounted(
+                            collection: collection,
+                            agentID: agentID,
+                            mount: false,
+                            expectedReaderImpact: preview.globalMountReaderImpacts.first {
+                                $0.agentID == agentID
+                            }
+                        )
                     }
                     .allSatisfy { $0 }
                 guard allUnmounted else {
@@ -1375,12 +1444,119 @@ struct ContentView: View {
         refreshCollectionMountStatuses()
     }
 
+    private func requestSetMounted(
+        collection: CollectionRecord,
+        agentID: String,
+        mount: Bool
+    ) {
+        guard !usesUIStateMatrixFixture else {
+            _ = setMounted(collection: collection, agentID: agentID, mount: mount)
+            return
+        }
+        do {
+            let preview = try ProjectBindingService.globalMountReaderImpactPreview(
+                collectionID: collection.id,
+                agentID: agentID,
+                desiredMounted: mount,
+                modelContext: modelContext,
+                skills: store.skills,
+                compatibility: try projectBindingCompatibility()
+            )
+            if preview.readerOutcomeChanges.isEmpty {
+                _ = setMounted(
+                    collection: collection,
+                    agentID: agentID,
+                    mount: mount,
+                    expectedReaderImpact: preview
+                )
+            } else {
+                pendingGlobalMountReaderImpact = preview
+            }
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func prepareLegacyMountMigration(_ phase: LegacyMountMigrationPhase) {
+        do {
+            let changeSet = try LegacyMountMigrationService.preview(
+                phase: phase,
+                modelContext: modelContext,
+                skills: store.skills,
+                compatibility: try projectBindingCompatibility()
+            )
+            pendingLegacyMountMigration = PendingLegacyMountMigration(changeSet: changeSet)
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func executeLegacyMountMigration(_ preview: LegacyMountMigrationChangeSet) {
+        do {
+            let compatibility = try projectBindingCompatibility()
+            let report = LegacyMountMigrationService.execute(
+                preview,
+                modelContext: modelContext,
+                skills: { store.skills },
+                compatibility: compatibility
+            )
+            pendingLegacyMountMigration = nil
+            refreshCollectionMountStatuses()
+            if !report.skipped.isEmpty || !report.rollbackFailures.isEmpty {
+                let skipped = report.skipped.prefix(3).map {
+                    "\($0.linkPath): \(legacyMigrationSkipReasonText($0.reason))"
+                }
+                let rollbacks = report.rollbackFailures.prefix(3).map {
+                    "Rollback failed: \($0)"
+                }
+                store.errorMessage = ([
+                    "The Codex migration completed with items that need attention.",
+                ] + skipped + rollbacks).joined(separator: "\n")
+            }
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func confirmGlobalMountReaderImpact(
+        _ preview: GlobalMountReaderImpactPreview
+    ) {
+        do {
+            let fresh = try ProjectBindingService.globalMountReaderImpactPreview(
+                collectionID: preview.collectionID,
+                agentID: preview.agentID,
+                desiredMounted: preview.desiredMounted,
+                modelContext: modelContext,
+                skills: store.skills,
+                compatibility: try projectBindingCompatibility()
+            )
+            guard fresh == preview,
+                  let collection = collectionRecords.first(where: {
+                      $0.id == preview.collectionID
+                  }) else {
+                store.errorMessage = "The Agent Mount or Project Binding state changed. Review a fresh preview."
+                pendingGlobalMountReaderImpact = fresh
+                return
+            }
+            pendingGlobalMountReaderImpact = nil
+            _ = setMounted(
+                collection: collection,
+                agentID: preview.agentID,
+                mount: preview.desiredMounted,
+                expectedReaderImpact: preview
+            )
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
     /// 挂载/卸载 组→agent:先执行磁盘操作,再更新装载意图,最后刷新扫描与状态灯。
     @discardableResult
     private func setMounted(
         collection: CollectionRecord,
         agentID: String,
-        mount: Bool
+        mount: Bool,
+        expectedReaderImpact: GlobalMountReaderImpactPreview? = nil
     ) -> Bool {
         #if DEBUG
         if usesUIStateMatrixFixture {
@@ -1388,6 +1564,28 @@ struct ContentView: View {
             return true
         }
         #endif
+        if let expectedReaderImpact {
+            do {
+                let fresh = try ProjectBindingService.globalMountReaderImpactPreview(
+                    collectionID: collection.id,
+                    agentID: agentID,
+                    desiredMounted: mount,
+                    modelContext: modelContext,
+                    skills: store.skills,
+                    compatibility: try projectBindingCompatibility(),
+                    previouslyRemovedAgentIDs: Set(
+                        expectedReaderImpact.previouslyRemovedAgentIDs
+                    )
+                )
+                guard fresh == expectedReaderImpact else {
+                    store.errorMessage = "The Agent Mount or Project Binding state changed. Review a fresh preview."
+                    return false
+                }
+            } catch {
+                store.errorMessage = error.localizedDescription
+                return false
+            }
+        }
         guard let definition = AgentRegistry.agent(id: agentID) else { return false }
         let resolution = CollectionSupport.resolveMemberIDs(collection.memberSkillIDs, skills: store.skills)
         let dir = AgentRegistry.resolvedSkillsDir(for: definition)
@@ -1417,21 +1615,47 @@ struct ContentView: View {
                 operationSucceeded = false
             }
         } else {
-            let protectedIDs = CollectionSupport.protectedMountedMemberIDs(
+            let sharedIntentProtectedIDs = CollectionSupport.protectedMountedMemberIDs(
                 excluding: collection,
                 agentID: agentID,
                 collections: collectionRecords,
                 skills: store.skills
             )
-            let protected = resolution.members.filter { protectedIDs.contains($0.persistenceID) }
-            let unmountable = resolution.members.filter { !protectedIDs.contains($0.persistenceID) }
+            let projectProtectedIDs: Set<String>
+            do {
+                projectProtectedIDs = try ProjectBindingService.globalMountReaderImpactPreview(
+                    collectionID: collection.id,
+                    agentID: agentID,
+                    desiredMounted: false,
+                    modelContext: modelContext,
+                    skills: store.skills,
+                    compatibility: try projectBindingCompatibility()
+                ).protectedProjectMemberSkillIDs
+            } catch {
+                store.errorMessage = error.localizedDescription
+                return false
+            }
+            let allProtectedIDs = sharedIntentProtectedIDs.union(projectProtectedIDs)
+            let sharedIntentProtected = resolution.members.filter {
+                sharedIntentProtectedIDs.contains($0.persistenceID)
+                    && !projectProtectedIDs.contains($0.persistenceID)
+            }
+            let projectProtected = resolution.members.filter {
+                projectProtectedIDs.contains($0.persistenceID)
+            }
+            let unmountable = resolution.members.filter {
+                !allProtectedIDs.contains($0.persistenceID)
+            }
             let unmountReport = ActivationService.unmount(skills: unmountable, agentSkillsDir: dir)
             var report = unmountReport
             report.skipped.append(contentsOf: resolution.missingIDs.map {
                 .init(skillID: $0, reason: ActivationService.missingLibraryMemberReason)
             })
-            report.skipped.append(contentsOf: protected.map {
+            report.skipped.append(contentsOf: sharedIntentProtected.map {
                 .init(skillID: $0.persistenceID, reason: ActivationService.sharedCollectionReferenceReason)
+            })
+            report.skipped.append(contentsOf: projectProtected.map {
+                .init(skillID: $0.persistenceID, reason: ActivationService.projectBindingReferenceReason)
             })
             // 有残留(如实体目录不删除)时保留挂载意图:状态灯持续黄灯并可"重新应用",
             // 冲突不能伪装成卸载成功
@@ -1660,6 +1884,7 @@ private struct ProjectBindingLifecyclePreviewSheet: View {
     let message: String
     let changeSet: ProjectBindingChangeSet
     let projectNames: [UUID: String]
+    var readerOutcomeChanges: [ProjectBindingReaderOutcomeChange] = []
     let primaryTitle: String
     var secondaryTitle: String? = nil
     var primaryIsDestructive = false
@@ -1677,6 +1902,8 @@ private struct ProjectBindingLifecyclePreviewSheet: View {
             + changeSet.unresolvedOwnedLinks.map(\.projectID)
             + changeSet.conflicts.compactMap(\.projectID)
             + changeSet.gitExcludeProbes.map(\.projectID)
+            + changeSet.readerOutcomes.map(\.key.projectID)
+            + readerOutcomeChanges.map(\.key.projectID)
         return Array(Set(values)).sorted { lhs, rhs in
             projectLabel(lhs) < projectLabel(rhs)
         }
@@ -1785,7 +2012,20 @@ private struct ProjectBindingLifecyclePreviewSheet: View {
                 $0.projectID == projectID
                     && ProjectBindingService.gitExcludeNeedsAttention($0.state)
             }.count
-        return "Create \(createCount) · Retarget \(retargetCount) · Remove \(removeCount) · Attention \(attentionCount)"
+            + changeSet.readerOutcomes.filter {
+                $0.key.projectID == projectID
+                    && $0.diagnostics.contains { $0.severity == .actionRequired }
+            }.count
+            + readerOutcomeChanges.filter {
+                $0.key.projectID == projectID
+                    && ($0.before + $0.after).contains { $0.severity == .actionRequired }
+            }.count
+        let readerCount = changeSet.readerOutcomes.filter {
+            $0.key.projectID == projectID
+        }.count + readerOutcomeChanges.filter {
+            $0.key.projectID == projectID
+        }.count
+        return "Create \(createCount) · Retarget \(retargetCount) · Remove \(removeCount) · Reader \(readerCount) · Attention \(attentionCount)"
     }
 
     private func details(for projectID: UUID) -> [String] {
@@ -1811,6 +2051,20 @@ private struct ProjectBindingLifecyclePreviewSheet: View {
             $0.projectID == projectID
                 && ProjectBindingService.gitExcludeNeedsAttention($0.state)
         }.map { "Git exclude: \(String(describing: $0.state))" }
+        details += changeSet.readerOutcomes.filter {
+            $0.key.projectID == projectID
+        }.flatMap { outcome in
+            outcome.diagnostics.map {
+                "Reader \(outcome.surfaceID): \(readerDiagnosticText($0))"
+            }
+        }
+        details += readerOutcomeChanges.filter {
+            $0.key.projectID == projectID
+        }.map { change in
+            let before = change.before.map(readerDiagnosticText).joined(separator: "; ")
+            let after = change.after.map(readerDiagnosticText).joined(separator: "; ")
+            return "Reader \(change.surfaceID): \(before) → \(after)"
+        }
         return details.isEmpty ? ["No filesystem operation is required."] : details
     }
 
@@ -1818,6 +2072,245 @@ private struct ProjectBindingLifecyclePreviewSheet: View {
         changeSet.conflicts.filter {
             $0.projectID == projectID && $0.kind == .unownedCanonicalLink
         }
+    }
+}
+
+private struct GlobalMountReaderImpactSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let preview: GlobalMountReaderImpactPreview
+    let projectNames: [UUID: String]
+    let onConfirm: () -> Void
+
+    private var projectIDs: [UUID] {
+        Array(Set(preview.readerOutcomeChanges.map(\.key.projectID))).sorted {
+            projectLabel($0) < projectLabel($1)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(preview.desiredMounted
+                    ? "This Agent Mount changes how the listed Reader surfaces may discover same-name Project Skills. It does not modify Project links."
+                    : "This Agent Unmount changes how the listed Reader surfaces may discover same-name Project Skills. Project links remain in place.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                List(projectIDs, id: \.self) { projectID in
+                    DisclosureGroup {
+                        ForEach(
+                            Array(changes(for: projectID).enumerated()),
+                            id: \.offset
+                        ) { _, change in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("\(change.surfaceID) · \(change.key.linkName)")
+                                    .font(.headline)
+                                Text("Before: \(change.before.map(readerDiagnosticText).joined(separator: "; "))")
+                                Text("After: \(change.after.map(readerDiagnosticText).joined(separator: "; "))")
+                            }
+                            .textSelection(.enabled)
+                            .padding(.vertical, 4)
+                        }
+                    } label: {
+                        Text(projectLabel(projectID))
+                    }
+                }
+                .listStyle(.inset)
+
+                Divider()
+                HStack {
+                    Button("Cancel", role: .cancel) { dismiss() }
+                    Spacer()
+                    Button(preview.desiredMounted ? "Continue Mount" : "Continue Unmount") {
+                        onConfirm()
+                    }
+                    .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(20)
+            .navigationTitle("Review Reader Impact")
+        }
+        .frame(minWidth: 620, minHeight: 430)
+    }
+
+    private func projectLabel(_ id: UUID) -> String {
+        projectNames[id] ?? "Project \(id.uuidString.prefix(8))"
+    }
+
+    private func changes(for projectID: UUID) -> [ProjectBindingReaderOutcomeChange] {
+        preview.readerOutcomeChanges.filter { $0.key.projectID == projectID }
+    }
+}
+
+private struct LegacyMountMigrationPreviewSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let changeSet: LegacyMountMigrationChangeSet
+    let onConfirm: () -> Void
+
+    private var operationCount: Int {
+        switch changeSet.phase {
+        case .createOfficialLinks: changeSet.linksToCreate.count
+        case .cleanupLegacyLinks: changeSet.legacyLinksToRemove.count
+        }
+    }
+
+    private var title: String {
+        switch changeSet.phase {
+        case .createOfficialLinks: "Create Official Codex Links"
+        case .cleanupLegacyLinks: "Clean Up Legacy Codex Links"
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 14) {
+                if !changeSet.releaseGateSatisfied {
+                    Label(
+                        "Migration is blocked until both Stable Reader Canaries pass. Existing ~/.codex/skills links will remain unchanged.",
+                        systemImage: "lock.trianglebadge.exclamationmark"
+                    )
+                    .foregroundStyle(.orange)
+                } else {
+                    Text(changeSet.phase == .createOfficialLinks
+                        ? "Official links are created in ~/.agents/skills first. No legacy link is removed by this operation."
+                        : "Only exact 2.0-managed legacy symlinks with a verified official replacement are removed. Reader impact is rechecked before every removal.")
+                        .foregroundStyle(.secondary)
+                }
+
+                List {
+                    migrationImpactSection(
+                        "Will become discoverable by",
+                        entries: changeSet.readerImpact.willBecomeDiscoverableBy
+                    )
+                    migrationImpactSection(
+                        "May stop being discoverable by",
+                        entries: changeSet.readerImpact.mayStopBeingDiscoverableBy
+                    )
+                    migrationImpactSection(
+                        "May create duplicate discovery in",
+                        entries: changeSet.readerImpact.mayCreateDuplicateDiscoveryIn
+                    )
+                    migrationImpactSection(
+                        "Reader impact unknown",
+                        entries: changeSet.readerImpact.unknown
+                    )
+
+                    Section("Filesystem ChangeSet") {
+                        ForEach(changeSet.linksToCreate, id: \.officialLinkPath) {
+                            Text("Create \($0.officialLinkPath) → \($0.canonicalTargetPath)")
+                                .textSelection(.enabled)
+                        }
+                        ForEach(changeSet.legacyLinksToRemove, id: \.legacyLinkPath) {
+                            Text("Remove exact legacy link \($0.legacyLinkPath)")
+                                .textSelection(.enabled)
+                        }
+                        ForEach(changeSet.alreadySatisfied, id: \.linkName) {
+                            Text("Already satisfied: \($0.officialLinkPath)")
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
+                        ForEach(Array(changeSet.conflicts.enumerated()), id: \.offset) { _, item in
+                            Text("Conflict: \(item.linkPath ?? item.skillIDs.joined(separator: ", ")) — \(String(describing: item.reason))")
+                                .foregroundStyle(.orange)
+                                .textSelection(.enabled)
+                        }
+                        ForEach(changeSet.preservedLegacyLinks, id: \.linkPath) { item in
+                            Text("Preserve \(item.linkPath) — \(String(describing: item.reason))")
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
+                        if operationCount == 0,
+                           changeSet.conflicts.isEmpty,
+                           changeSet.preservedLegacyLinks.isEmpty {
+                            Text("No migration filesystem change is required.")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .listStyle(.inset)
+
+                Divider()
+                HStack {
+                    Button("Cancel", role: .cancel) { dismiss() }
+                    Spacer()
+                    if changeSet.phase == .cleanupLegacyLinks {
+                        Button("Remove Exact Legacy Links", role: .destructive) {
+                            onConfirm()
+                        }
+                        .disabled(operationCount == 0 || !changeSet.readerImpact.cleanupAuthorized)
+                        .keyboardShortcut(.defaultAction)
+                    } else {
+                        Button("Create Official Links") { onConfirm() }
+                            .disabled(operationCount == 0 || !changeSet.releaseGateSatisfied)
+                            .keyboardShortcut(.defaultAction)
+                    }
+                }
+            }
+            .padding(20)
+            .navigationTitle(title)
+        }
+        .frame(minWidth: 700, minHeight: 520)
+    }
+
+    @ViewBuilder
+    private func migrationImpactSection(
+        _ title: String,
+        entries: [LegacyReaderImpactEntry]
+    ) -> some View {
+        if !entries.isEmpty {
+            Section(title) {
+                ForEach(entries, id: \.reader.id) { entry in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.reader.displayName)
+                        Text("\(entry.affectedLinkNames.count) link(s) · \(entry.evidenceSummary)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private func readerDiagnosticText(_ diagnostic: ReaderDiagnostic) -> String {
+    switch diagnostic.kind {
+    case .noKnownConflict:
+        "No known same-name conflict"
+    case let .claudeSameSourceAtAnotherScope(scope):
+        "Same source at Claude \(scope.rawValue) scope"
+    case let .claudeShadowedByDifferentSource(scope):
+        "Project Skill is shadowed by a different Claude \(scope.rawValue) definition"
+    case let .codexCoexistingDuplicate(scope):
+        "Same source also exists at Codex \(scope.rawValue) scope"
+    case let .codexCoexistingConflict(scope):
+        "Different source coexists at Codex \(scope.rawValue) scope"
+    case let .invocationSelectionUnverified(scope):
+        "Invocation selection is unverified at Codex \(scope.rawValue) scope"
+    case let .environmentNotFullyVerifiable(scopeID, reason):
+        "\(scopeID) could not be fully verified: \(reason)"
+    case .claudeCommandNameCollisionSkillWins:
+        "A same-name .claude/commands entry exists; the Skill invocation wins"
+    }
+}
+
+private func legacyMigrationSkipReasonText(
+    _ reason: LegacyMountMigrationSkipReason
+) -> String {
+    switch reason {
+    case .stalePreview:
+        "State changed after preview"
+    case .conflict:
+        "Filesystem conflict"
+    case .readerImpactUnknown:
+        "Reader impact is not fully established"
+    case .postconditionFailed:
+        "Postcondition failed"
+    case let .revalidationFailed(message):
+        "Could not revalidate: \(message)"
+    case let .executionFailed(message):
+        "Filesystem operation failed: \(message)"
     }
 }
 
