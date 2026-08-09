@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import SwiftData
 
 struct ProjectBindingCollectionSnapshot: Sendable {
     let id: UUID
@@ -16,7 +17,7 @@ struct ProjectBindingCollectionSnapshot: Sendable {
     }
 }
 
-struct ProjectBindingIntentSnapshot: Sendable {
+struct ProjectBindingIntentSnapshot: Equatable, Sendable {
     let id: UUID
     let projectID: UUID
     let collectionID: UUID
@@ -34,6 +35,16 @@ struct ProjectBindingIntentSnapshot: Sendable {
         projectID = record.projectID
         collectionID = record.collectionID
         destinationIDs = record.destinationIDs
+    }
+
+    func makeRecord(createdAt: Date = Date()) -> ProjectCollectionBindingRecord {
+        ProjectCollectionBindingRecord(
+            id: id,
+            projectID: projectID,
+            collectionID: collectionID,
+            destinationIDs: destinationIDs,
+            createdAt: createdAt
+        )
     }
 }
 
@@ -311,7 +322,7 @@ struct ProjectBindingDiskSnapshot: Equatable, Sendable {
         )
     }
 
-    private static func inspectCanonicalSource(
+    static func inspectCanonicalSource(
         at url: URL,
         fileManager: FileManager
     ) -> ProjectCanonicalSourceObservation {
@@ -390,7 +401,7 @@ struct ProjectBindingDiskSnapshot: Equatable, Sendable {
         }
     }
 
-    private static func inspectObject(
+    static func inspectObject(
         at url: URL,
         fileManager: FileManager
     ) -> ProjectFilesystemObjectObservation {
@@ -435,6 +446,8 @@ struct ProjectLinkCreate: Equatable, Sendable {
 struct ProjectLinkRemove: Equatable, Sendable {
     let ledgerID: UUID
     let projectID: UUID
+    let destinationID: String
+    let skillID: String
     let linkPath: String
     let expectedRawTargetPath: String
     let observedRawTargetPath: String?
@@ -443,6 +456,8 @@ struct ProjectLinkRemove: Equatable, Sendable {
 
 struct ProjectLinkRetarget: Equatable, Sendable {
     let ledgerID: UUID
+    let ledgerDestinationID: String
+    let ledgerSkillID: String
     let key: ExpectedProjectLinkKey
     let linkPath: String
     let oldRawTargetPath: String
@@ -488,6 +503,182 @@ struct ProjectBindingChangeSet: Equatable, Sendable {
     let unavailableProjects: [ProjectBindingUnavailableProject]
     let unresolvedOwnedLinks: [UnresolvedOwnedProjectLink]
     let readerOutcomes: [ProjectBindingReaderOutcome]
+}
+
+struct ProjectBindingConfirmationPreview: Equatable, Sendable {
+    let intent: ProjectBindingIntentSnapshot
+    let changeSet: ProjectBindingChangeSet
+}
+
+enum ProjectBindingExecutionOperation: Equatable, Sendable {
+    case create(ProjectLinkCreate)
+    case remove(ProjectLinkRemove)
+    case retarget(ProjectLinkRetarget)
+
+    var linkPath: String {
+        switch self {
+        case let .create(operation): operation.linkPath
+        case let .remove(operation): operation.linkPath
+        case let .retarget(operation): operation.linkPath
+        }
+    }
+
+    var projectID: UUID {
+        switch self {
+        case let .create(operation): operation.key.projectID
+        case let .remove(operation): operation.projectID
+        case let .retarget(operation): operation.key.projectID
+        }
+    }
+}
+
+enum ProjectBindingExecutionSkipReason: Equatable, Sendable {
+    case previewStale
+    case projectUnavailable(BoundProjectIssue)
+    case unsafePath
+    case filesystemChanged
+    case ledgerChanged
+}
+
+struct ProjectBindingExecutionSkip: Equatable, Sendable {
+    let operation: ProjectBindingExecutionOperation
+    let reason: ProjectBindingExecutionSkipReason
+}
+
+enum ProjectBindingFailureRecovery: Equatable, Sendable {
+    case none
+    case compensated
+    case unresolvedDebt(ledgerID: UUID, compensationFailure: String)
+    case unpersistedDebt(
+        attemptedLedgerID: UUID,
+        compensationFailure: String,
+        persistenceFailure: String
+    )
+}
+
+struct ProjectBindingExecutionFailure: Equatable, Sendable {
+    let operation: ProjectBindingExecutionOperation
+    let message: String
+    let recovery: ProjectBindingFailureRecovery
+}
+
+struct ProjectBindingExecutionReport: Equatable, Sendable {
+    let succeeded: [ProjectBindingExecutionOperation]
+    let skipped: [ProjectBindingExecutionSkip]
+    let failed: [ProjectBindingExecutionFailure]
+    let postExecutionChangeSet: ProjectBindingChangeSet?
+    let postExecutionProbeFailure: String?
+}
+
+struct ProjectBindingExecutionHooks {
+    var beforeRevalidation: (ProjectBindingExecutionOperation) -> Void = { _ in }
+    var beforeFilesystemMutation: (ProjectBindingExecutionOperation) -> Void = { _ in }
+    var beforeUnownedFilesystemMutation: (ProjectUnownedLinkRemovalPreview) -> Void = { _ in }
+    var beforeCompensation: (ProjectBindingExecutionOperation) throws -> Void = { _ in }
+    var saveModelContext: (ModelContext, ProjectBindingSavePoint) throws -> Void = { context, _ in
+        try context.save()
+    }
+}
+
+enum ProjectBindingSavePoint: Equatable, Sendable {
+    case bindingIntent(UUID)
+    case createLedger(UUID)
+    case removeLedger(UUID)
+    case retargetLedger(UUID)
+    case unresolvedDebt(UUID)
+}
+
+struct ProjectBindingIntentProjection: Equatable, Sendable {
+    static let current = ProjectBindingIntentProjection()
+
+    let excludedBindings: [ProjectBindingIntentSnapshot]
+
+    init(excludedBindings: [ProjectBindingIntentSnapshot] = []) {
+        self.excludedBindings = excludedBindings
+    }
+}
+
+struct ProjectUnownedLinkRemovalPreview: Equatable, Sendable {
+    let projectID: UUID
+    let destinationID: String
+    let linkPath: String
+    let rawTargetPath: String
+}
+
+enum ProjectUnownedLinkRemovalResult: Equatable, Sendable {
+    case removed
+    case skipped(ProjectBindingExecutionSkipReason)
+    case failed(String)
+}
+
+enum ProjectBindingExecutionError: Error, Equatable, LocalizedError {
+    case bindingAlreadyExists(UUID)
+
+    var errorDescription: String? {
+        switch self {
+        case let .bindingAlreadyExists(id):
+            "Project Binding \(id.uuidString) is already persisted."
+        }
+    }
+}
+
+private struct ManagedProjectLinkDebtDraft {
+    let id: UUID
+    let projectID: UUID
+    let destinationID: String
+    let skillID: String
+    let linkPath: String
+    let lastWrittenTargetPath: String
+}
+
+private struct ProjectBindingDestinationHandle {
+    let directoryFD: Int32
+    let destinationPath: String
+    let linkName: String
+}
+
+private struct ProjectBindingCurrentExecutionState {
+    let graph: ExpectedProjectGraph
+    let changeSet: ProjectBindingChangeSet
+    let projectRecords: [BoundProjectRecord]
+    let ledgerRecords: [ManagedProjectLinkRecord]
+}
+
+private enum ProjectBindingApplicationResult {
+    case succeeded
+    case skipped(ProjectBindingExecutionSkipReason)
+}
+
+private enum ProjectBindingMutationError: Error, LocalizedError {
+    case postconditionFailed(String)
+    case unsafePath(String)
+    case filesystemChanged(String)
+
+    var errorDescription: String? {
+        switch self {
+        case let .postconditionFailed(path):
+            "The filesystem did not match the expected result at \(path)."
+        case let .unsafePath(path):
+            "The verified Destination path changed at \(path)."
+        case let .filesystemChanged(path):
+            "The filesystem changed at \(path)."
+        }
+    }
+}
+
+private struct ProjectBindingOperationFailure: Error {
+    let message: String
+    let recovery: ProjectBindingFailureRecovery
+}
+
+private extension ProjectBindingChangeSet {
+    func contains(_ operation: ProjectBindingExecutionOperation) -> Bool {
+        switch operation {
+        case let .create(create): linksToCreate.contains(create)
+        case let .remove(remove): linksToRemove.contains(remove)
+        case let .retarget(retarget): linksToRetarget.contains(retarget)
+        }
+    }
 }
 
 struct ProjectBindingPlannerInput: Sendable {
@@ -582,7 +773,7 @@ enum ProjectBindingService {
 
                 let destinationURL = destination.destinationURL
                     .standardizedFileURL
-                    .resolvingSymlinksInPath()
+                let physicalDestinationURL = resolvingExistingAncestors(destinationURL)
                 for skill in resolution.members {
                     let linkName = SymlinkInstaller.sanitize(skill.name)
                     let canonicalCandidate = ActivationService.canonicalPath(
@@ -597,7 +788,7 @@ enum ProjectBindingService {
                     }
                     let key = ExpectedProjectLinkKey(
                         projectID: binding.projectID,
-                        physicalDestinationPath: destinationURL.path,
+                        physicalDestinationPath: physicalDestinationURL.path,
                         linkName: linkName
                     )
                     candidates[key, default: []].append(ExpectedCandidate(
@@ -748,6 +939,8 @@ enum ProjectBindingService {
                     }
                     retargets.append(ProjectLinkRetarget(
                         ledgerID: ledger.id,
+                        ledgerDestinationID: ledger.destinationID,
+                        ledgerSkillID: ledger.skillID,
                         key: link.key,
                         linkPath: link.linkURL.path,
                         oldRawTargetPath: rawTargetPath,
@@ -830,6 +1023,8 @@ enum ProjectBindingService {
                 removes.append(ProjectLinkRemove(
                     ledgerID: ledger.id,
                     projectID: ledger.projectID,
+                    destinationID: ledger.destinationID,
+                    skillID: ledger.skillID,
                     linkPath: key.path,
                     expectedRawTargetPath: ledger.lastWrittenTargetPath,
                     observedRawTargetPath: nil,
@@ -840,6 +1035,8 @@ enum ProjectBindingService {
                     removes.append(ProjectLinkRemove(
                         ledgerID: ledger.id,
                         projectID: ledger.projectID,
+                        destinationID: ledger.destinationID,
+                        skillID: ledger.skillID,
                         linkPath: key.path,
                         expectedRawTargetPath: ledger.lastWrittenTargetPath,
                         observedRawTargetPath: rawTargetPath,
@@ -866,6 +1063,1144 @@ enum ProjectBindingService {
             unresolvedOwnedLinks: unresolved.sorted(by: unresolvedLess),
             readerOutcomes: input.readerOutcomes.sorted(by: readerOutcomeLess)
         )
+    }
+
+    @MainActor
+    static func confirmBindingAndExecute(
+        _ preview: ProjectBindingConfirmationPreview,
+        modelContext: ModelContext,
+        skills: @escaping () -> [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default,
+        hooks: ProjectBindingExecutionHooks = ProjectBindingExecutionHooks()
+    ) throws -> ProjectBindingExecutionReport {
+        let records = try modelContext.fetch(FetchDescriptor<ProjectCollectionBindingRecord>())
+        guard !records.contains(where: { $0.id == preview.intent.id }) else {
+            throw ProjectBindingExecutionError.bindingAlreadyExists(preview.intent.id)
+        }
+
+        let binding = preview.intent.makeRecord()
+        modelContext.insert(binding)
+        do {
+            try hooks.saveModelContext(modelContext, .bindingIntent(preview.intent.id))
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
+
+        return execute(
+            preview.changeSet,
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: .current,
+            hooks: hooks
+        )
+    }
+
+    @MainActor
+    static func execute(
+        _ preview: ProjectBindingChangeSet,
+        modelContext: ModelContext,
+        skills: @escaping () -> [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default,
+        intentProjection: ProjectBindingIntentProjection = .current,
+        hooks: ProjectBindingExecutionHooks = ProjectBindingExecutionHooks()
+    ) -> ProjectBindingExecutionReport {
+        let operations = preview.linksToCreate.map(ProjectBindingExecutionOperation.create)
+            + preview.linksToRetarget.map(ProjectBindingExecutionOperation.retarget)
+            + preview.linksToRemove.map(ProjectBindingExecutionOperation.remove)
+        var succeeded: [ProjectBindingExecutionOperation] = []
+        var skipped: [ProjectBindingExecutionSkip] = []
+        var failed: [ProjectBindingExecutionFailure] = []
+
+        for operation in operations {
+            hooks.beforeRevalidation(operation)
+            do {
+                let state = try currentExecutionState(
+                    modelContext: modelContext,
+                    skills: skills(),
+                    compatibility: compatibility,
+                    canonicalLibraryURL: canonicalLibraryURL,
+                    homeURL: homeURL,
+                    fileManager: fileManager,
+                    intentProjection: intentProjection
+                )
+                guard state.changeSet.contains(operation) else {
+                    skipped.append(.init(operation: operation, reason: .previewStale))
+                    continue
+                }
+
+                let projectValidation = currentProjectValidation(
+                    operation.projectID,
+                    projectRecords: state.projectRecords
+                )
+                guard case let .success(projectSnapshot) = projectValidation else {
+                    let issue: BoundProjectIssue
+                    if case let .failure(currentIssue) = projectValidation {
+                        issue = currentIssue
+                    } else {
+                        issue = .projectUnavailable
+                    }
+                    skipped.append(.init(
+                        operation: operation,
+                        reason: .projectUnavailable(issue)
+                    ))
+                    continue
+                }
+                guard operationPathIsStillSafe(
+                    operation,
+                    state: state,
+                    projectSnapshot: projectSnapshot,
+                    compatibility: compatibility,
+                    homeURL: homeURL
+                ) else {
+                    skipped.append(.init(operation: operation, reason: .unsafePath))
+                    continue
+                }
+                hooks.beforeFilesystemMutation(operation)
+
+                let result = try apply(
+                    operation,
+                    state: state,
+                    projectSnapshot: projectSnapshot,
+                    modelContext: modelContext,
+                    fileManager: fileManager,
+                    hooks: hooks
+                )
+                switch result {
+                case .succeeded:
+                    succeeded.append(operation)
+                case let .skipped(reason):
+                    skipped.append(.init(operation: operation, reason: reason))
+                }
+            } catch let failure as ProjectBindingOperationFailure {
+                failed.append(.init(
+                    operation: operation,
+                    message: failure.message,
+                    recovery: failure.recovery
+                ))
+            } catch let error as ProjectBindingMutationError {
+                switch error {
+                case .unsafePath:
+                    skipped.append(.init(operation: operation, reason: .unsafePath))
+                case .filesystemChanged:
+                    skipped.append(.init(operation: operation, reason: .filesystemChanged))
+                case .postconditionFailed:
+                    failed.append(.init(
+                        operation: operation,
+                        message: error.localizedDescription,
+                        recovery: .none
+                    ))
+                }
+            } catch {
+                failed.append(.init(
+                    operation: operation,
+                    message: error.localizedDescription,
+                    recovery: .none
+                ))
+            }
+        }
+
+        let postExecutionChangeSet: ProjectBindingChangeSet?
+        let postExecutionProbeFailure: String?
+        do {
+            let state = try currentExecutionState(
+                modelContext: modelContext,
+                skills: skills(),
+                compatibility: compatibility,
+                canonicalLibraryURL: canonicalLibraryURL,
+                homeURL: homeURL,
+                fileManager: fileManager,
+                intentProjection: intentProjection
+            )
+            postExecutionChangeSet = state.changeSet
+            postExecutionProbeFailure = nil
+        } catch {
+            postExecutionChangeSet = nil
+            postExecutionProbeFailure = error.localizedDescription
+        }
+
+        return ProjectBindingExecutionReport(
+            succeeded: succeeded,
+            skipped: skipped,
+            failed: failed,
+            postExecutionChangeSet: postExecutionChangeSet,
+            postExecutionProbeFailure: postExecutionProbeFailure
+        )
+    }
+
+    static func unownedLinkRemovalPreview(
+        projectID: UUID,
+        destinationID: String,
+        linkPath: String,
+        changeSet: ProjectBindingChangeSet,
+        disk: ProjectBindingDiskSnapshot
+    ) -> ProjectUnownedLinkRemovalPreview? {
+        let standardizedLinkPath = standardizedPath(linkPath)
+        guard changeSet.conflicts.contains(where: { conflict in
+            conflict.projectID == projectID
+                && conflict.destinationIDs.contains(destinationID)
+                && conflict.linkPath.map(standardizedPath) == standardizedLinkPath
+                && conflict.kind == .unownedCanonicalLink
+        }),
+        case let .symbolicLink(rawTargetPath)? = disk.exactObjects[standardizedLinkPath]
+        else { return nil }
+        return ProjectUnownedLinkRemovalPreview(
+            projectID: projectID,
+            destinationID: destinationID,
+            linkPath: standardizedLinkPath,
+            rawTargetPath: rawTargetPath
+        )
+    }
+
+    @MainActor
+    static func removeSelectedUnownedLink(
+        _ preview: ProjectUnownedLinkRemovalPreview,
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default,
+        hooks: ProjectBindingExecutionHooks = ProjectBindingExecutionHooks()
+    ) -> ProjectUnownedLinkRemovalResult {
+        do {
+            let state = try currentExecutionState(
+                modelContext: modelContext,
+                skills: skills,
+                compatibility: compatibility,
+                canonicalLibraryURL: canonicalLibraryURL,
+                homeURL: homeURL,
+                fileManager: fileManager,
+                intentProjection: .current
+            )
+            let standardizedLinkPath = standardizedPath(preview.linkPath)
+            guard state.changeSet.conflicts.contains(where: { conflict in
+                conflict.projectID == preview.projectID
+                    && conflict.destinationIDs.contains(preview.destinationID)
+                    && conflict.linkPath.map(standardizedPath) == standardizedLinkPath
+                    && conflict.kind == .unownedCanonicalLink
+            }),
+            !state.ledgerRecords.contains(where: {
+                $0.projectID == preview.projectID
+                    && standardizedPath($0.linkPath) == standardizedLinkPath
+            }) else {
+                return .skipped(.previewStale)
+            }
+            let validation = currentProjectValidation(
+                preview.projectID,
+                projectRecords: state.projectRecords
+            )
+            guard case let .success(projectSnapshot) = validation else {
+                if case let .failure(issue) = validation {
+                    return .skipped(.projectUnavailable(issue))
+                }
+                return .skipped(.projectUnavailable(.projectUnavailable))
+            }
+            guard pathIsInsideCurrentDestination(
+                standardizedLinkPath,
+                destinationIDs: [preview.destinationID],
+                projectSnapshot: projectSnapshot,
+                compatibility: compatibility,
+                homeURL: homeURL
+            ), rawTargetIsInsideLibrary(
+                preview.rawTargetPath,
+                linkPath: standardizedLinkPath,
+                libraryRoot: canonicalLibraryURL
+            ) else {
+                return .skipped(.unsafePath)
+            }
+
+            hooks.beforeUnownedFilesystemMutation(preview)
+            let outcome = try withVerifiedDestination(
+                linkPath: standardizedLinkPath,
+                projectSnapshot: projectSnapshot,
+                projectID: preview.projectID,
+                projectRecords: state.projectRecords,
+                createDestinationIfMissing: false
+            ) { handle -> ProjectUnownedLinkRemovalResult in
+                guard inspectObject(handle) == .symbolicLink(rawTargetPath: preview.rawTargetPath) else {
+                    return .skipped(.filesystemChanged)
+                }
+                try removeExactSymlink(handle, rawTargetPath: preview.rawTargetPath)
+                return .removed
+            }
+            return outcome
+        } catch ProjectBindingMutationError.unsafePath {
+            return .skipped(.unsafePath)
+        } catch ProjectBindingMutationError.filesystemChanged {
+            return .skipped(.filesystemChanged)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    @MainActor
+    private static func currentExecutionState(
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL,
+        homeURL: URL,
+        fileManager: FileManager,
+        intentProjection: ProjectBindingIntentProjection
+    ) throws -> ProjectBindingCurrentExecutionState {
+        let projectRecords = try modelContext.fetch(FetchDescriptor<BoundProjectRecord>())
+        let bindingRecords = try modelContext.fetch(FetchDescriptor<ProjectCollectionBindingRecord>())
+        let collectionRecords = try modelContext.fetch(FetchDescriptor<CollectionRecord>())
+        let ledgerRecords = try modelContext.fetch(FetchDescriptor<ManagedProjectLinkRecord>())
+        var projectValidations: [UUID: Result<BoundProjectSnapshot, BoundProjectIssue>] = [:]
+        for project in projectRecords {
+            projectValidations[project.id] = BoundProjectSupport.validate(
+                project,
+                otherProjects: projectRecords
+            )
+        }
+
+        let currentBindings = bindingRecords.map(ProjectBindingIntentSnapshot.init)
+        let currentBindingsByID = firstValues(currentBindings, identifiedBy: \.id)
+        let excludedBindingIDs = Set(intentProjection.excludedBindings.compactMap { excluded -> UUID? in
+            guard let current = currentBindingsByID[excluded.id] else {
+                return excluded.id
+            }
+            return current == excluded ? excluded.id : nil
+        })
+        let projectedBindingRecords = bindingRecords.filter {
+            !excludedBindingIDs.contains($0.id)
+        }
+
+        let graph = buildExpectedGraph(ProjectBindingGraphInput(
+            projectRecords: projectRecords,
+            projectValidations: projectValidations,
+            bindingRecords: projectedBindingRecords,
+            collectionRecords: collectionRecords,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL
+        ))
+        let managedLinks = ledgerRecords.map(ManagedProjectLinkSnapshot.init)
+        let disk = ProjectBindingDiskSnapshot.capture(
+            graph: graph,
+            managedLinks: managedLinks,
+            fileManager: fileManager
+        )
+        let changeSet = plan(ProjectBindingPlannerInput(
+            graph: graph,
+            disk: disk,
+            managedLinks: managedLinks
+        ))
+        return ProjectBindingCurrentExecutionState(
+            graph: graph,
+            changeSet: changeSet,
+            projectRecords: projectRecords,
+            ledgerRecords: ledgerRecords
+        )
+    }
+
+    private static func currentProjectValidation(
+        _ projectID: UUID,
+        projectRecords: [BoundProjectRecord]
+    ) -> Result<BoundProjectSnapshot, BoundProjectIssue> {
+        guard let project = projectRecords.first(where: { $0.id == projectID }) else {
+            return .failure(.projectUnavailable)
+        }
+        return BoundProjectSupport.validate(project, otherProjects: projectRecords)
+    }
+
+    private static func operationPathIsStillSafe(
+        _ operation: ProjectBindingExecutionOperation,
+        state: ProjectBindingCurrentExecutionState,
+        projectSnapshot: BoundProjectSnapshot,
+        compatibility: ProjectBindingCompatibility,
+        homeURL: URL
+    ) -> Bool {
+        switch operation {
+        case let .create(create):
+            guard let expected = state.graph.links.first(where: { $0.key == create.key }),
+                  expected.linkURL.standardizedFileURL.path == standardizedPath(create.linkPath),
+                  expected.canonicalSourceURL.standardizedFileURL.path
+                    == URL(fileURLWithPath: create.targetPath).standardizedFileURL.path
+            else { return false }
+            return pathIsInsideCurrentDestination(
+                create.linkPath,
+                destinationIDs: create.destinationIDs,
+                projectSnapshot: projectSnapshot,
+                compatibility: compatibility,
+                homeURL: homeURL
+            )
+
+        case let .retarget(retarget):
+            guard let expected = state.graph.links.first(where: { $0.key == retarget.key }),
+                  expected.linkURL.standardizedFileURL.path == standardizedPath(retarget.linkPath),
+                  expected.canonicalSourceURL.standardizedFileURL.path
+                    == URL(fileURLWithPath: retarget.newTargetPath).standardizedFileURL.path
+            else { return false }
+            return pathIsInsideCurrentDestination(
+                retarget.linkPath,
+                destinationIDs: retarget.destinationIDs,
+                projectSnapshot: projectSnapshot,
+                compatibility: compatibility,
+                homeURL: homeURL
+            )
+
+        case let .remove(remove):
+            guard let ledger = state.ledgerRecords.first(where: { $0.id == remove.ledgerID }),
+                  ledger.projectID == remove.projectID,
+                  ledger.destinationID == remove.destinationID,
+                  ledger.skillID == remove.skillID,
+                  standardizedPath(ledger.linkPath) == standardizedPath(remove.linkPath),
+                  ledger.lastWrittenTargetPath == remove.expectedRawTargetPath
+            else { return false }
+            return pathIsInsideCurrentDestination(
+                remove.linkPath,
+                destinationIDs: [ledger.destinationID],
+                projectSnapshot: projectSnapshot,
+                compatibility: compatibility,
+                homeURL: homeURL
+            )
+        }
+    }
+
+    private static func pathIsInsideCurrentDestination(
+        _ linkPath: String,
+        destinationIDs: [String],
+        projectSnapshot: BoundProjectSnapshot,
+        compatibility: ProjectBindingCompatibility,
+        homeURL: URL
+    ) -> Bool {
+        let projectURL = URL(fileURLWithPath: projectSnapshot.resolvedPath).standardizedFileURL
+        let parentPath = URL(fileURLWithPath: linkPath)
+            .standardizedFileURL
+            .deletingLastPathComponent().path
+        return compatibility.stableProjectDestinations(
+            projectURL: projectURL,
+            homeURL: homeURL
+        ).contains { destination in
+            destinationIDs.contains(destination.definition.id)
+                && resolvingExistingAncestors(
+                    destination.destinationURL.standardizedFileURL
+                ).path == parentPath
+        }
+    }
+
+    private static func resolvingExistingAncestors(_ url: URL) -> URL {
+        var existingAncestor = url.standardizedFileURL
+        var missingComponents: [String] = []
+        while ProjectBindingDiskSnapshot.inspectObject(at: existingAncestor, fileManager: .default) == .missing {
+            let parent = existingAncestor.deletingLastPathComponent()
+            guard parent.path != existingAncestor.path else { break }
+            missingComponents.insert(existingAncestor.lastPathComponent, at: 0)
+            existingAncestor = parent
+        }
+        var resolved = existingAncestor.resolvingSymlinksInPath().standardizedFileURL
+        for component in missingComponents {
+            resolved.appendPathComponent(component)
+        }
+        return resolved.standardizedFileURL
+    }
+
+    private static func rawTargetIsInsideLibrary(
+        _ rawTargetPath: String,
+        linkPath: String,
+        libraryRoot: URL
+    ) -> Bool {
+        let linkURL = URL(fileURLWithPath: linkPath).standardizedFileURL
+        let targetURL = rawTargetPath.hasPrefix("/")
+            ? URL(fileURLWithPath: rawTargetPath).standardizedFileURL
+            : linkURL.deletingLastPathComponent()
+                .appendingPathComponent(rawTargetPath)
+                .standardizedFileURL
+        let rootComponents = resolvingExistingAncestors(
+            libraryRoot.standardizedFileURL
+        ).pathComponents
+        let targetComponents = resolvingExistingAncestors(targetURL).pathComponents
+        guard targetComponents.count > rootComponents.count else { return false }
+        return Array(targetComponents.prefix(rootComponents.count)) == rootComponents
+    }
+
+    @MainActor
+    private static func apply(
+        _ operation: ProjectBindingExecutionOperation,
+        state: ProjectBindingCurrentExecutionState,
+        projectSnapshot: BoundProjectSnapshot,
+        modelContext: ModelContext,
+        fileManager: FileManager,
+        hooks: ProjectBindingExecutionHooks
+    ) throws -> ProjectBindingApplicationResult {
+        switch operation {
+        case let .create(create):
+            return try applyCreate(
+                create,
+                state: state,
+                projectSnapshot: projectSnapshot,
+                modelContext: modelContext,
+                fileManager: fileManager,
+                hooks: hooks
+            )
+        case let .remove(remove):
+            return try applyRemove(
+                remove,
+                state: state,
+                projectSnapshot: projectSnapshot,
+                modelContext: modelContext,
+                hooks: hooks
+            )
+        case let .retarget(retarget):
+            return try applyRetarget(
+                retarget,
+                state: state,
+                projectSnapshot: projectSnapshot,
+                modelContext: modelContext,
+                fileManager: fileManager,
+                hooks: hooks
+            )
+        }
+    }
+
+    @MainActor
+    private static func applyCreate(
+        _ operation: ProjectLinkCreate,
+        state: ProjectBindingCurrentExecutionState,
+        projectSnapshot: BoundProjectSnapshot,
+        modelContext: ModelContext,
+        fileManager: FileManager,
+        hooks: ProjectBindingExecutionHooks
+    ) throws -> ProjectBindingApplicationResult {
+        let ledger: ManagedProjectLinkRecord?
+        if let ledgerID = operation.existingLedgerID {
+            guard let existing = state.ledgerRecords.first(where: { $0.id == ledgerID }),
+                  existing.projectID == operation.key.projectID,
+                  standardizedPath(existing.linkPath) == standardizedPath(operation.linkPath)
+            else { return .skipped(.ledgerChanged) }
+            ledger = existing
+        } else {
+            ledger = nil
+        }
+
+        guard ProjectBindingDiskSnapshot.inspectCanonicalSource(
+            at: URL(fileURLWithPath: operation.targetPath),
+            fileManager: fileManager
+        ) == .available else {
+            return .skipped(.filesystemChanged)
+        }
+
+        let recordID = ledger?.id ?? UUID()
+        let debt = ManagedProjectLinkDebtDraft(
+            id: recordID,
+            projectID: operation.key.projectID,
+            destinationID: operation.destinationIDs[0],
+            skillID: operation.skillIDs[0],
+            linkPath: operation.linkPath,
+            lastWrittenTargetPath: operation.targetPath
+        )
+        return try withVerifiedDestination(
+            linkPath: operation.linkPath,
+            projectSnapshot: projectSnapshot,
+            projectID: operation.key.projectID,
+            projectRecords: state.projectRecords,
+            createDestinationIfMissing: true
+        ) { handle in
+            guard inspectObject(handle) == .missing else {
+                return .skipped(.filesystemChanged)
+            }
+            try createExactSymlink(handle, rawTargetPath: operation.targetPath)
+
+            let record = ledger ?? ManagedProjectLinkRecord(
+                id: recordID,
+                projectID: operation.key.projectID,
+                destinationID: operation.destinationIDs[0],
+                skillID: operation.skillIDs[0],
+                linkPath: operation.linkPath,
+                lastWrittenTargetPath: operation.targetPath
+            )
+            if ledger == nil {
+                modelContext.insert(record)
+            }
+            record.destinationID = operation.destinationIDs[0]
+            record.skillID = operation.skillIDs[0]
+            record.linkPath = operation.linkPath
+            record.lastWrittenTargetPath = operation.targetPath
+            record.cleanupState = ManagedProjectLinkCleanupState.active.rawValue
+            do {
+                try hooks.saveModelContext(modelContext, .createLedger(recordID))
+            } catch {
+                let originalMessage = error.localizedDescription
+                modelContext.rollback()
+                let compensationFailure = compensationFailure(
+                    for: .create(operation),
+                    hooks: hooks
+                ) {
+                    try removeExactSymlink(handle, rawTargetPath: operation.targetPath)
+                }
+                let recovery = recoveryAfterCompensation(
+                    compensationFailure,
+                    debt: debt,
+                    modelContext: modelContext,
+                    hooks: hooks
+                )
+                throw ProjectBindingOperationFailure(
+                    message: originalMessage,
+                    recovery: recovery
+                )
+            }
+            return .succeeded
+        }
+    }
+
+    @MainActor
+    private static func applyRemove(
+        _ operation: ProjectLinkRemove,
+        state: ProjectBindingCurrentExecutionState,
+        projectSnapshot: BoundProjectSnapshot,
+        modelContext: ModelContext,
+        hooks: ProjectBindingExecutionHooks
+    ) throws -> ProjectBindingApplicationResult {
+        guard let ledger = state.ledgerRecords.first(where: { $0.id == operation.ledgerID }),
+              ledger.projectID == operation.projectID,
+              ledger.destinationID == operation.destinationID,
+              ledger.skillID == operation.skillID,
+              standardizedPath(ledger.linkPath) == standardizedPath(operation.linkPath),
+              ledger.lastWrittenTargetPath == operation.expectedRawTargetPath,
+              ledger.typedCleanupState == .active
+        else { return .skipped(.ledgerChanged) }
+
+        let debt = ManagedProjectLinkDebtDraft(
+            id: operation.ledgerID,
+            projectID: operation.projectID,
+            destinationID: operation.destinationID,
+            skillID: operation.skillID,
+            linkPath: operation.linkPath,
+            lastWrittenTargetPath: operation.expectedRawTargetPath
+        )
+        if operation.linkWasMissing {
+            guard try descriptorRelativeLinkIsMissing(
+                linkPath: operation.linkPath,
+                projectSnapshot: projectSnapshot,
+                projectID: operation.projectID,
+                projectRecords: state.projectRecords
+            ) else {
+                return .skipped(.filesystemChanged)
+            }
+            modelContext.delete(ledger)
+            do {
+                try hooks.saveModelContext(modelContext, .removeLedger(operation.ledgerID))
+                return .succeeded
+            } catch {
+                let originalMessage = error.localizedDescription
+                modelContext.rollback()
+                throw ProjectBindingOperationFailure(
+                    message: originalMessage,
+                    recovery: .none
+                )
+            }
+        }
+        return try withVerifiedDestination(
+            linkPath: operation.linkPath,
+            projectSnapshot: projectSnapshot,
+            projectID: operation.projectID,
+            projectRecords: state.projectRecords,
+            createDestinationIfMissing: false
+        ) { handle in
+            let observation = inspectObject(handle)
+            guard observation == .symbolicLink(rawTargetPath: operation.expectedRawTargetPath) else {
+                return .skipped(.filesystemChanged)
+            }
+            try removeExactSymlink(handle, rawTargetPath: operation.expectedRawTargetPath)
+
+            modelContext.delete(ledger)
+            do {
+                try hooks.saveModelContext(modelContext, .removeLedger(operation.ledgerID))
+            } catch {
+                let originalMessage = error.localizedDescription
+                modelContext.rollback()
+                let compensationFailure = compensationFailure(
+                    for: .remove(operation),
+                    hooks: hooks
+                ) {
+                    try restoreExactSymlink(
+                        handle,
+                        rawTargetPath: operation.expectedRawTargetPath
+                    )
+                }
+                let recovery = recoveryAfterCompensation(
+                    compensationFailure,
+                    debt: debt,
+                    modelContext: modelContext,
+                    hooks: hooks
+                )
+                throw ProjectBindingOperationFailure(
+                    message: originalMessage,
+                    recovery: recovery
+                )
+            }
+            return .succeeded
+        }
+    }
+
+    @MainActor
+    private static func applyRetarget(
+        _ operation: ProjectLinkRetarget,
+        state: ProjectBindingCurrentExecutionState,
+        projectSnapshot: BoundProjectSnapshot,
+        modelContext: ModelContext,
+        fileManager: FileManager,
+        hooks: ProjectBindingExecutionHooks
+    ) throws -> ProjectBindingApplicationResult {
+        guard let ledger = state.ledgerRecords.first(where: { $0.id == operation.ledgerID }),
+              ledger.projectID == operation.key.projectID,
+              ledger.destinationID == operation.ledgerDestinationID,
+              ledger.skillID == operation.ledgerSkillID,
+              standardizedPath(ledger.linkPath) == standardizedPath(operation.linkPath),
+              ledger.lastWrittenTargetPath == operation.oldRawTargetPath,
+              ledger.typedCleanupState == .active
+        else { return .skipped(.ledgerChanged) }
+        guard ProjectBindingDiskSnapshot.inspectCanonicalSource(
+            at: URL(fileURLWithPath: operation.newTargetPath),
+            fileManager: fileManager
+        ) == .available else {
+            return .skipped(.filesystemChanged)
+        }
+
+        return try withVerifiedDestination(
+            linkPath: operation.linkPath,
+            projectSnapshot: projectSnapshot,
+            projectID: operation.key.projectID,
+            projectRecords: state.projectRecords,
+            createDestinationIfMissing: false
+        ) { handle in
+            guard inspectObject(handle) == .symbolicLink(rawTargetPath: operation.oldRawTargetPath) else {
+                return .skipped(.filesystemChanged)
+            }
+
+            try removeExactSymlink(handle, rawTargetPath: operation.oldRawTargetPath)
+            do {
+                try createExactSymlink(handle, rawTargetPath: operation.newTargetPath)
+                ledger.destinationID = operation.destinationIDs[0]
+                ledger.skillID = operation.skillIDs[0]
+                ledger.lastWrittenTargetPath = operation.newTargetPath
+                ledger.cleanupState = ManagedProjectLinkCleanupState.active.rawValue
+                try hooks.saveModelContext(modelContext, .retargetLedger(operation.ledgerID))
+            } catch {
+                let originalMessage = error.localizedDescription
+                modelContext.rollback()
+                let compensationFailure = compensationFailure(
+                    for: .retarget(operation),
+                    hooks: hooks
+                ) {
+                    try restoreRetargetedLink(
+                        handle,
+                        oldRawTargetPath: operation.oldRawTargetPath,
+                        newRawTargetPath: operation.newTargetPath
+                    )
+                }
+                let observedTarget: String
+                if inspectObject(handle) == .symbolicLink(rawTargetPath: operation.newTargetPath) {
+                    observedTarget = operation.newTargetPath
+                } else {
+                    observedTarget = operation.oldRawTargetPath
+                }
+                let debt = ManagedProjectLinkDebtDraft(
+                    id: operation.ledgerID,
+                    projectID: operation.key.projectID,
+                    destinationID: operation.ledgerDestinationID,
+                    skillID: operation.ledgerSkillID,
+                    linkPath: operation.linkPath,
+                    lastWrittenTargetPath: observedTarget
+                )
+                let recovery = recoveryAfterCompensation(
+                    compensationFailure,
+                    debt: debt,
+                    modelContext: modelContext,
+                    hooks: hooks
+                )
+                throw ProjectBindingOperationFailure(
+                    message: originalMessage,
+                    recovery: recovery
+                )
+            }
+            return .succeeded
+        }
+    }
+
+    private static func compensationFailure(
+        for operation: ProjectBindingExecutionOperation,
+        hooks: ProjectBindingExecutionHooks,
+        _ compensate: () throws -> Void
+    ) -> String? {
+        do {
+            try hooks.beforeCompensation(operation)
+            try compensate()
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private static func recoveryAfterCompensation(
+        _ compensationFailure: String?,
+        debt: ManagedProjectLinkDebtDraft,
+        modelContext: ModelContext,
+        hooks: ProjectBindingExecutionHooks
+    ) -> ProjectBindingFailureRecovery {
+        guard let compensationFailure else { return .compensated }
+        do {
+            let records = try modelContext.fetch(FetchDescriptor<ManagedProjectLinkRecord>())
+            let record: ManagedProjectLinkRecord
+            if let existing = records.first(where: { $0.id == debt.id }) {
+                record = existing
+            } else {
+                record = ManagedProjectLinkRecord(
+                    id: debt.id,
+                    projectID: debt.projectID,
+                    destinationID: debt.destinationID,
+                    skillID: debt.skillID,
+                    linkPath: debt.linkPath,
+                    lastWrittenTargetPath: debt.lastWrittenTargetPath,
+                    cleanupState: .unresolved
+                )
+                modelContext.insert(record)
+            }
+            record.projectID = debt.projectID
+            record.destinationID = debt.destinationID
+            record.skillID = debt.skillID
+            record.linkPath = debt.linkPath
+            record.lastWrittenTargetPath = debt.lastWrittenTargetPath
+            record.cleanupState = ManagedProjectLinkCleanupState.unresolved.rawValue
+            try hooks.saveModelContext(modelContext, .unresolvedDebt(debt.id))
+            return .unresolvedDebt(
+                ledgerID: debt.id,
+                compensationFailure: compensationFailure
+            )
+        } catch {
+            let persistenceFailure = error.localizedDescription
+            modelContext.rollback()
+            return .unpersistedDebt(
+                attemptedLedgerID: debt.id,
+                compensationFailure: compensationFailure,
+                persistenceFailure: persistenceFailure
+            )
+        }
+    }
+
+    private static func withVerifiedDestination<T>(
+        linkPath: String,
+        projectSnapshot: BoundProjectSnapshot,
+        projectID: UUID,
+        projectRecords: [BoundProjectRecord],
+        createDestinationIfMissing: Bool,
+        _ body: (ProjectBindingDestinationHandle) throws -> T
+    ) throws -> T {
+        let standardizedLinkURL = URL(fileURLWithPath: linkPath).standardizedFileURL
+        let destinationURL = standardizedLinkURL.deletingLastPathComponent()
+        let rootURL = URL(fileURLWithPath: projectSnapshot.resolvedPath).standardizedFileURL
+        let rootComponents = rootURL.pathComponents
+        let destinationComponents = destinationURL.pathComponents
+        guard destinationComponents.count > rootComponents.count,
+              Array(destinationComponents.prefix(rootComponents.count)) == rootComponents,
+              standardizedLinkURL.lastPathComponent != ".",
+              standardizedLinkURL.lastPathComponent != "..",
+              !standardizedLinkURL.lastPathComponent.contains("/"),
+              !standardizedLinkURL.lastPathComponent.contains("\0"),
+              destinationComponents.dropFirst(rootComponents.count).allSatisfy({ component in
+                  component != "." && component != ".." && !component.contains("\0")
+              })
+        else {
+            throw ProjectBindingMutationError.unsafePath(linkPath)
+        }
+
+        let rootFD = Darwin.open(
+            rootURL.path,
+            O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+        )
+        guard rootFD >= 0 else {
+            throw ProjectBindingMutationError.unsafePath(rootURL.path)
+        }
+        var openedFDs = [rootFD]
+        defer {
+            for descriptor in openedFDs.reversed() {
+                Darwin.close(descriptor)
+            }
+        }
+
+        guard case let .success(currentSnapshot) = currentProjectValidation(
+            projectID,
+            projectRecords: projectRecords
+        ), currentSnapshot.resolvedPath == projectSnapshot.resolvedPath,
+           currentSnapshot.volumeIdentifier == projectSnapshot.volumeIdentifier,
+           currentSnapshot.fileResourceIdentifier == projectSnapshot.fileResourceIdentifier,
+           descriptor(rootFD, matchesDirectoryAt: rootURL.path)
+        else {
+            throw ProjectBindingMutationError.unsafePath(rootURL.path)
+        }
+
+        var currentFD = rootFD
+        for component in destinationComponents.dropFirst(rootComponents.count) {
+            let nextFD = component.withCString { pointer in
+                Darwin.openat(
+                    currentFD,
+                    pointer,
+                    O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+                )
+            }
+            if nextFD >= 0 {
+                currentFD = nextFD
+                openedFDs.append(nextFD)
+                continue
+            }
+
+            let openError = errno
+            guard createDestinationIfMissing, openError == ENOENT else {
+                if openError == ELOOP || openError == ENOTDIR {
+                    throw ProjectBindingMutationError.unsafePath(destinationURL.path)
+                }
+                throw ProjectBindingMutationError.filesystemChanged(destinationURL.path)
+            }
+            let makeResult = component.withCString { pointer in
+                Darwin.mkdirat(currentFD, pointer, mode_t(0o755))
+            }
+            guard makeResult == 0 || errno == EEXIST else {
+                throw ProjectBindingMutationError.filesystemChanged(destinationURL.path)
+            }
+            let createdFD = component.withCString { pointer in
+                Darwin.openat(
+                    currentFD,
+                    pointer,
+                    O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+                )
+            }
+            guard createdFD >= 0 else {
+                let code = errno
+                if code == ELOOP || code == ENOTDIR {
+                    throw ProjectBindingMutationError.unsafePath(destinationURL.path)
+                }
+                throw ProjectBindingMutationError.filesystemChanged(destinationURL.path)
+            }
+            currentFD = createdFD
+            openedFDs.append(createdFD)
+        }
+
+        guard descriptor(currentFD, matchesDirectoryAt: destinationURL.path) else {
+            throw ProjectBindingMutationError.unsafePath(destinationURL.path)
+        }
+        return try body(ProjectBindingDestinationHandle(
+            directoryFD: currentFD,
+            destinationPath: destinationURL.path,
+            linkName: standardizedLinkURL.lastPathComponent
+        ))
+    }
+
+    private static func descriptorRelativeLinkIsMissing(
+        linkPath: String,
+        projectSnapshot: BoundProjectSnapshot,
+        projectID: UUID,
+        projectRecords: [BoundProjectRecord]
+    ) throws -> Bool {
+        let standardizedLinkURL = URL(fileURLWithPath: linkPath).standardizedFileURL
+        let destinationURL = standardizedLinkURL.deletingLastPathComponent()
+        let rootURL = URL(fileURLWithPath: projectSnapshot.resolvedPath).standardizedFileURL
+        let rootComponents = rootURL.pathComponents
+        let destinationComponents = destinationURL.pathComponents
+        guard destinationComponents.count > rootComponents.count,
+              Array(destinationComponents.prefix(rootComponents.count)) == rootComponents,
+              standardizedLinkURL.lastPathComponent != ".",
+              standardizedLinkURL.lastPathComponent != "..",
+              !standardizedLinkURL.lastPathComponent.contains("/"),
+              !standardizedLinkURL.lastPathComponent.contains("\0"),
+              destinationComponents.dropFirst(rootComponents.count).allSatisfy({ component in
+                  component != "." && component != ".." && !component.contains("\0")
+              })
+        else {
+            throw ProjectBindingMutationError.unsafePath(linkPath)
+        }
+
+        let rootFD = Darwin.open(
+            rootURL.path,
+            O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+        )
+        guard rootFD >= 0 else {
+            throw ProjectBindingMutationError.unsafePath(rootURL.path)
+        }
+        var openedFDs = [rootFD]
+        defer {
+            for descriptor in openedFDs.reversed() {
+                Darwin.close(descriptor)
+            }
+        }
+
+        guard case let .success(currentSnapshot) = currentProjectValidation(
+            projectID,
+            projectRecords: projectRecords
+        ), currentSnapshot.resolvedPath == projectSnapshot.resolvedPath,
+           currentSnapshot.volumeIdentifier == projectSnapshot.volumeIdentifier,
+           currentSnapshot.fileResourceIdentifier == projectSnapshot.fileResourceIdentifier,
+           descriptor(rootFD, matchesDirectoryAt: rootURL.path)
+        else {
+            throw ProjectBindingMutationError.unsafePath(rootURL.path)
+        }
+
+        var currentFD = rootFD
+        for component in destinationComponents.dropFirst(rootComponents.count) {
+            let nextFD = component.withCString { pointer in
+                Darwin.openat(
+                    currentFD,
+                    pointer,
+                    O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+                )
+            }
+            if nextFD >= 0 {
+                currentFD = nextFD
+                openedFDs.append(nextFD)
+                continue
+            }
+            let code = errno
+            if code == ENOENT {
+                return true
+            }
+            if code == ELOOP || code == ENOTDIR {
+                throw ProjectBindingMutationError.unsafePath(destinationURL.path)
+            }
+            throw ProjectBindingMutationError.filesystemChanged(destinationURL.path)
+        }
+
+        guard descriptor(currentFD, matchesDirectoryAt: destinationURL.path) else {
+            throw ProjectBindingMutationError.unsafePath(destinationURL.path)
+        }
+        return inspectObject(ProjectBindingDestinationHandle(
+            directoryFD: currentFD,
+            destinationPath: destinationURL.path,
+            linkName: standardizedLinkURL.lastPathComponent
+        )) == .missing
+    }
+
+    private static func descriptor(_ descriptor: Int32, matchesDirectoryAt path: String) -> Bool {
+        var descriptorInfo = stat()
+        var pathInfo = stat()
+        guard Darwin.fstat(descriptor, &descriptorInfo) == 0,
+              Darwin.lstat(path, &pathInfo) == 0,
+              descriptorInfo.st_mode & S_IFMT == S_IFDIR,
+              pathInfo.st_mode & S_IFMT == S_IFDIR
+        else { return false }
+        return descriptorInfo.st_dev == pathInfo.st_dev
+            && descriptorInfo.st_ino == pathInfo.st_ino
+    }
+
+    private static func inspectObject(
+        _ handle: ProjectBindingDestinationHandle
+    ) -> ProjectFilesystemObjectObservation {
+        var info = stat()
+        let result = handle.linkName.withCString { pointer in
+            Darwin.fstatat(handle.directoryFD, pointer, &info, AT_SYMLINK_NOFOLLOW)
+        }
+        guard result == 0 else {
+            let code = errno
+            if code == ENOENT || code == ENOTDIR {
+                return .missing
+            }
+            return .unavailable(posixMessage(code))
+        }
+
+        switch info.st_mode & S_IFMT {
+        case S_IFDIR:
+            return .directory
+        case S_IFLNK:
+            var buffer = [CChar](repeating: 0, count: Int(PATH_MAX) * 4)
+            let count = handle.linkName.withCString { pointer in
+                Darwin.readlinkat(
+                    handle.directoryFD,
+                    pointer,
+                    &buffer,
+                    buffer.count
+                )
+            }
+            guard count >= 0, count < buffer.count else {
+                return .unavailable(posixMessage(errno))
+            }
+            let bytes = buffer.prefix(count).map { UInt8(bitPattern: $0) }
+            return .symbolicLink(rawTargetPath: String(decoding: bytes, as: UTF8.self))
+        default:
+            return .realFile
+        }
+    }
+
+    private static func createExactSymlink(
+        _ handle: ProjectBindingDestinationHandle,
+        rawTargetPath: String
+    ) throws {
+        guard !rawTargetPath.contains("\0") else {
+            throw ProjectBindingMutationError.unsafePath(rawTargetPath)
+        }
+        guard inspectObject(handle) == .missing else {
+            throw ProjectBindingMutationError.filesystemChanged(handle.destinationPath)
+        }
+        let result = rawTargetPath.withCString { targetPointer in
+            handle.linkName.withCString { namePointer in
+                Darwin.symlinkat(targetPointer, handle.directoryFD, namePointer)
+            }
+        }
+        guard result == 0 else {
+            throw ProjectBindingMutationError.filesystemChanged(handle.destinationPath)
+        }
+        guard inspectObject(handle) == .symbolicLink(rawTargetPath: rawTargetPath) else {
+            throw ProjectBindingMutationError.postconditionFailed(handle.destinationPath)
+        }
+    }
+
+    private static func removeExactSymlink(
+        _ handle: ProjectBindingDestinationHandle,
+        rawTargetPath: String
+    ) throws {
+        guard inspectObject(handle) == .symbolicLink(rawTargetPath: rawTargetPath) else {
+            throw ProjectBindingMutationError.filesystemChanged(handle.destinationPath)
+        }
+        let result = handle.linkName.withCString { pointer in
+            Darwin.unlinkat(handle.directoryFD, pointer, 0)
+        }
+        guard result == 0 else {
+            throw ProjectBindingMutationError.filesystemChanged(handle.destinationPath)
+        }
+        guard inspectObject(handle) == .missing else {
+            throw ProjectBindingMutationError.postconditionFailed(handle.destinationPath)
+        }
+    }
+
+    private static func restoreExactSymlink(
+        _ handle: ProjectBindingDestinationHandle,
+        rawTargetPath: String
+    ) throws {
+        switch inspectObject(handle) {
+        case .symbolicLink(rawTargetPath: rawTargetPath):
+            return
+        case .missing:
+            try createExactSymlink(handle, rawTargetPath: rawTargetPath)
+        default:
+            throw ProjectBindingMutationError.filesystemChanged(handle.destinationPath)
+        }
+    }
+
+    private static func restoreRetargetedLink(
+        _ handle: ProjectBindingDestinationHandle,
+        oldRawTargetPath: String,
+        newRawTargetPath: String
+    ) throws {
+        if inspectObject(handle) == .symbolicLink(rawTargetPath: newRawTargetPath) {
+            try removeExactSymlink(handle, rawTargetPath: newRawTargetPath)
+        }
+        try restoreExactSymlink(handle, rawTargetPath: oldRawTargetPath)
+    }
+
+    private static func posixMessage(_ code: Int32) -> String {
+        POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO).localizedDescription
     }
 
     static func assessReaderOutcomes(
