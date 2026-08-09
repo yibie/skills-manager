@@ -77,4 +77,131 @@ struct ConsoleSnapshotTests {
         ), size: NSSize(width: 560, height: 800))
         try png.write(to: URL(fileURLWithPath: "/tmp/collection-detail.png"))
     }
+
+    @Test @MainActor
+    func projectBindingsStateWall() throws {
+        let collectionID = UUID()
+        let typical = ProjectBindingPresentation(
+            id: UUID(),
+            projectID: UUID(),
+            collectionID: collectionID,
+            projectName: "ExampleProject",
+            projectPath: "/Users/example/ExampleProject",
+            collectionName: "Release Engineering",
+            destinationLabels: [".agents/skills"],
+            linkState: .linked,
+            readerState: .compatibilityNotes(1),
+            manageGitExclude: true,
+            gitExcludeNeedsAttention: false
+        )
+        let denied = ProjectBindingPresentation(
+            id: UUID(),
+            projectID: UUID(),
+            collectionID: collectionID,
+            projectName: "PrivateProject",
+            projectPath: "/Users/example/Documents/PrivateProject",
+            collectionName: "Release Engineering",
+            destinationLabels: [".claude/skills"],
+            linkState: .unavailable(.accessDenied),
+            readerState: .noKnownConflict,
+            manageGitExclude: false,
+            gitExcludeNeedsAttention: false
+        )
+        let png = try renderPNG(
+            ProjectBindingsSection(
+                context: .collection(canBind: true),
+                bindings: [typical, denied],
+                onBind: {},
+                onOpenCollection: nil,
+                onOpenCollectionList: nil,
+                onReapply: { _ in },
+                onUnbind: { _ in },
+                onChangeGitExclude: { _, _ in },
+                onChooseProjectAgain: { _ in },
+                onTryAgain: { _ in },
+                onOpenPrivacySecurity: {}
+            )
+            .padding(20)
+            .frame(width: 640),
+            size: NSSize(width: 640, height: 520)
+        )
+        #expect(png.count > 20_000)
+        try png.write(to: URL(fileURLWithPath: "/tmp/project-bindings-state-wall.png"))
+    }
+
+    @Test @MainActor
+    func projectBindingConfirmationWall() throws {
+        let projectID = UUID()
+        let bindingID = UUID()
+        let key = ExpectedProjectLinkKey(
+            projectID: projectID,
+            physicalDestinationPath: "/Users/example/ExampleProject/.agents/skills",
+            linkName: "release-notes"
+        )
+        let intent = ProjectBindingIntentSnapshot(
+            id: bindingID,
+            projectID: projectID,
+            collectionID: UUID(),
+            destinationIDs: ["agents-project-skills"]
+        )
+        let preview = ProjectBindingConfirmationPreview(
+            intent: intent,
+            changeSet: ProjectBindingChangeSet(
+                linksToCreate: [ProjectLinkCreate(
+                    key: key,
+                    linkPath: "/Users/example/ExampleProject/.agents/skills/release-notes",
+                    targetPath: "/Users/example/.agents/skills/release-notes",
+                    bindingIDs: [bindingID],
+                    destinationIDs: ["agents-project-skills"],
+                    skillIDs: ["local:release-notes"],
+                    existingLedgerID: nil
+                )],
+                linksToRemove: [],
+                linksToRetarget: [],
+                excludeEntriesToAdd: ["/.agents/skills/release-notes"],
+                excludeEntriesToRemove: [],
+                conflicts: [],
+                unavailableProjects: [],
+                unresolvedOwnedLinks: [],
+                readerOutcomes: [ProjectBindingReaderOutcome(
+                    key: key,
+                    bindingIDs: [bindingID],
+                    destinationID: "agents-project-skills",
+                    surfaceID: "codex-cli",
+                    diagnostics: [ReaderDiagnostic(
+                        readerID: "codex",
+                        surfaceID: "codex-cli",
+                        kind: .codexCoexistingDuplicate(scope: .user),
+                        severity: .compatibilityNote,
+                        relatedPath: nil
+                    )]
+                )],
+                gitExcludeProbes: []
+            )
+        )
+        let draft = ProjectBindingDraft(
+            id: UUID(),
+            collectionName: "Release Engineering",
+            projectName: "ExampleProject",
+            projectPath: "/Users/example/ExampleProject",
+            destinations: [ProjectBindingDestinationOption(
+                id: "agents-project-skills",
+                path: ".agents/skills",
+                readerSummary: "codex-cli · 0.148.0, not revalidated"
+            )],
+            allowsGitExcludeChoice: true,
+            initialGitExcludeEnabled: true
+        )
+        let png = try renderPNG(
+            ProjectBindingPreview(
+                draft: draft,
+                initialPreview: preview,
+                buildPreview: { _, _ in preview },
+                onConfirm: { _ in }
+            ),
+            size: NSSize(width: 700, height: 560)
+        )
+        #expect(png.count > 20_000)
+        try png.write(to: URL(fileURLWithPath: "/tmp/project-binding-confirmation-wall.png"))
+    }
 }

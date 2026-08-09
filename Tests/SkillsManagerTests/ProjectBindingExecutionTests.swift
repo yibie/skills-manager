@@ -1277,6 +1277,121 @@ struct ProjectBindingExecutionTests {
     }
 
     @Test @MainActor
+    func proposedProjectIsPersistedOnlyAfterBindingConfirmation() throws {
+        let fixture = try ProjectBindingExecutionFixture()
+        defer { fixture.cleanup() }
+        let projectRoot = fixture.root.appendingPathComponent("new-project")
+        try FileManager.default.createDirectory(
+            at: projectRoot,
+            withIntermediateDirectories: true
+        )
+        let skill = try fixture.makeSkill(name: "Preview only")
+        let collection = try fixture.makeCollection(skills: [skill])
+        let proposal = ProposedBoundProject(
+            snapshot: try BoundProjectSupport.inspectNewRoot(
+                at: projectRoot,
+                existingProjects: [fixture.projectRecord]
+            ).get(),
+            manageGitExclude: false
+        )
+        let intent = ProjectBindingIntentSnapshot(
+            id: UUID(),
+            projectID: proposal.id,
+            collectionID: collection.id,
+            destinationIDs: [fixture.destinationID]
+        )
+
+        let preview = try ProjectBindingService.bindingConfirmationPreview(
+            intent: intent,
+            proposedProject: proposal,
+            modelContext: fixture.context,
+            skills: [skill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+
+        #expect(preview.proposedProject == proposal)
+        #expect(preview.changeSet.linksToCreate.count == 1)
+        #expect(try fixture.context.fetch(FetchDescriptor<BoundProjectRecord>()).count == 1)
+        #expect(try fixture.context.fetch(
+            FetchDescriptor<ProjectCollectionBindingRecord>()
+        ).isEmpty)
+
+        _ = try ProjectBindingService.confirmBindingAndExecute(
+            preview,
+            modelContext: fixture.context,
+            skills: { [skill] },
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+
+        #expect(try fixture.context.fetch(FetchDescriptor<BoundProjectRecord>()).count == 2)
+        #expect(try fixture.context.fetch(
+            FetchDescriptor<ProjectCollectionBindingRecord>()
+        ).map(\.id) == [intent.id])
+    }
+
+    @Test @MainActor
+    func proposedProjectRollsBackWithBindingWhenConfirmationSaveFails() throws {
+        let fixture = try ProjectBindingExecutionFixture()
+        defer { fixture.cleanup() }
+        let projectRoot = fixture.root.appendingPathComponent("failed-project")
+        try FileManager.default.createDirectory(
+            at: projectRoot,
+            withIntermediateDirectories: true
+        )
+        let skill = try fixture.makeSkill(name: "Failed proposal")
+        let collection = try fixture.makeCollection(skills: [skill])
+        let proposal = ProposedBoundProject(
+            snapshot: try BoundProjectSupport.inspectNewRoot(
+                at: projectRoot,
+                existingProjects: [fixture.projectRecord]
+            ).get(),
+            manageGitExclude: false
+        )
+        let intent = ProjectBindingIntentSnapshot(
+            id: UUID(),
+            projectID: proposal.id,
+            collectionID: collection.id,
+            destinationIDs: [fixture.destinationID]
+        )
+        let preview = try ProjectBindingService.bindingConfirmationPreview(
+            intent: intent,
+            proposedProject: proposal,
+            modelContext: fixture.context,
+            skills: [skill],
+            compatibility: fixture.compatibility,
+            canonicalLibraryURL: fixture.libraryRoot,
+            homeURL: fixture.root.appendingPathComponent("home")
+        )
+        let hooks = ProjectBindingExecutionHooks(saveModelContext: { _, point in
+            if case .bindingIntent = point {
+                throw InjectedProjectBindingFailure(label: "binding intent")
+            }
+        })
+
+        #expect(throws: InjectedProjectBindingFailure.self) {
+            _ = try ProjectBindingService.confirmBindingAndExecute(
+                preview,
+                modelContext: fixture.context,
+                skills: { [skill] },
+                compatibility: fixture.compatibility,
+                canonicalLibraryURL: fixture.libraryRoot,
+                homeURL: fixture.root.appendingPathComponent("home"),
+                hooks: hooks
+            )
+        }
+
+        #expect(try fixture.context.fetch(FetchDescriptor<BoundProjectRecord>()).count == 1)
+        #expect(try fixture.context.fetch(
+            FetchDescriptor<ProjectCollectionBindingRecord>()
+        ).isEmpty)
+        #expect(try fixture.context.fetch(FetchDescriptor<ManagedProjectLinkRecord>()).isEmpty)
+    }
+
+    @Test @MainActor
     func bindAppliesOnlyExclusionsForLinksActuallyCreatedAndReapplyCanBeExcludeOnly() throws {
         let fixture = try ProjectBindingExecutionFixture()
         defer { fixture.cleanup() }

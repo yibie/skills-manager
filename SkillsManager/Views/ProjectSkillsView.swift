@@ -6,6 +6,16 @@ struct ProjectSkillsView: View {
     let isLoading: Bool
     @Binding var selectedSkill: Skill?
     let onPromote: (Skill) async -> Void
+    var projectBindings: [ProjectBindingPresentation] = []
+    var onOpenProject: () -> Void = {}
+    var onOpenCollectionList: () -> Void = {}
+    var onOpenCollection: (UUID) -> Void = { _ in }
+    var onReapplyProjectBinding: (ProjectBindingPresentation) -> Void = { _ in }
+    var onUnbindProject: (ProjectBindingPresentation) -> Void = { _ in }
+    var onChangeProjectGitExclude: (ProjectBindingPresentation, Bool) -> Void = { _, _ in }
+    var onChooseProjectAgain: (ProjectBindingPresentation) -> Void = { _ in }
+    var onRetryProjectBinding: (ProjectBindingPresentation) -> Void = { _ in }
+    var onOpenPrivacySecurity: () -> Void = {}
 
     @State private var searchText = ""
 
@@ -21,27 +31,55 @@ struct ProjectSkillsView: View {
 
     var body: some View {
         Group {
-            if isLoading {
-                ProgressView("Scanning project...")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if skills.isEmpty {
+            if projectURL == nil {
                 emptyState
-            } else if searchedSkills.isEmpty {
-                ContentUnavailableView(
-                    "No Results",
-                    systemImage: "magnifyingglass",
-                    description: Text("No skills match \"\(searchText)\".")
-                )
             } else {
-                List(searchedSkills, selection: $selectedSkill) { skill in
-                    ProjectSkillRow(
-                        skill: skill,
-                        onPromote: { Task { await onPromote(skill) } }
+                VStack(spacing: 0) {
+                    ProjectBindingsSection(
+                        context: .project,
+                        bindings: projectBindings,
+                        onOpenCollection: onOpenCollection,
+                        onOpenCollectionList: onOpenCollectionList,
+                        onReapply: onReapplyProjectBinding,
+                        onUnbind: onUnbindProject,
+                        onChangeGitExclude: onChangeProjectGitExclude,
+                        onChooseProjectAgain: onChooseProjectAgain,
+                        onTryAgain: onRetryProjectBinding,
+                        onOpenPrivacySecurity: onOpenPrivacySecurity
                     )
-                    .listRowSeparator(.hidden)
-                    .tag(skill)
+                    .padding(12)
+
+                    Divider()
+
+                    Group {
+                        if isLoading {
+                            ProgressView("Scanning project...")
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else if skills.isEmpty {
+                            ContentUnavailableView(
+                                "No Project Skills Found",
+                                systemImage: "tray",
+                                description: Text("No SKILL.md or .mdc files were found. Project Bindings are listed above.")
+                            )
+                        } else if searchedSkills.isEmpty {
+                            ContentUnavailableView(
+                                "No Results",
+                                systemImage: "magnifyingglass",
+                                description: Text("No skills match \"\(searchText)\".")
+                            )
+                        } else {
+                            List(searchedSkills, selection: $selectedSkill) { skill in
+                                ProjectSkillRow(
+                                    skill: skill,
+                                    onPromote: { Task { await onPromote(skill) } }
+                                )
+                                .listRowSeparator(.hidden)
+                                .tag(skill)
+                            }
+                            .listStyle(.plain)
+                        }
+                    }
                 }
-                .listStyle(.plain)
             }
         }
         .navigationTitle(projectURL.map { "Project: \($0.lastPathComponent)" } ?? "Project")
@@ -50,13 +88,15 @@ struct ProjectSkillsView: View {
     }
 
     private var emptyState: some View {
-        ContentUnavailableView(
-            projectURL == nil ? "No Project Open" : "No Skills Found",
-            systemImage: projectURL == nil ? "folder" : "tray",
-            description: Text(projectURL == nil
-                ? "Click the folder button in the toolbar to open a project."
-                : "No SKILL.md or .mdc files found in this project.")
-        )
+        ContentUnavailableView {
+            Label("No Project Open", systemImage: "folder")
+        } description: {
+            Text("Open a Project to scan local Skills and review its Collection Bindings.")
+        } actions: {
+            Button("Open Project…", action: onOpenProject)
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("project.open")
+        }
     }
 }
 

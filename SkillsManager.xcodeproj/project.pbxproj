@@ -80,6 +80,9 @@
 		A230DD4561E625153ECA53D7 /* SharedStarredState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5B9081C6B6653C1A2AD3132 /* SharedStarredState.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* LegacyMountMigrationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5061728394A5B6C /* LegacyMountMigrationService.swift */; };
 		A2B3C4D5E6F708192A3B4C5D /* LegacyMountMigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6D /* LegacyMountMigrationTests.swift */; };
+		D1A2B3C4D5E6F708192A3B4C /* ProjectBindingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A2B3C4D5E6F708192A3B4C /* ProjectBindingsSection.swift */; };
+		D2A3B4C5D6E7F8091A2B3C4D /* ProjectBindingPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A3B4C5D6E7F8091A2B3C4D /* ProjectBindingPreview.swift */; };
+		D3A4B5C6D7E8F9012A3B4C5D /* ProjectBindingPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3A4B5C6D7E8F9012A3B4C5D /* ProjectBindingPresentationTests.swift */; };
 		A4031159D8844F05E8D8E9E6 /* SkillFormatConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FE67140FC42B93008948827 /* SkillFormatConverter.swift */; };
 		A4159594B2FAFA5A9D41285E /* SkillCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C4C20C0D4C370A7AFAA1BD1 /* SkillCommands.swift */; };
 		A7337B96171EBD77C44BB698 /* AgentDetectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E579A23B20A77442163FB515 /* AgentDetectionTests.swift */; };
@@ -213,6 +216,9 @@
 		B11B49FC95FC15D490981568 /* AgentDocsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDocsService.swift; sourceTree = "<group>"; };
 		B1C2D3E4F5061728394A5B6C /* LegacyMountMigrationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyMountMigrationService.swift; sourceTree = "<group>"; };
 		B2C3D4E5F60718293A4B5C6D /* LegacyMountMigrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyMountMigrationTests.swift; sourceTree = "<group>"; };
+		C1A2B3C4D5E6F708192A3B4C /* ProjectBindingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectBindingsSection.swift; sourceTree = "<group>"; };
+		C2A3B4C5D6E7F8091A2B3C4D /* ProjectBindingPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectBindingPreview.swift; sourceTree = "<group>"; };
+		C3A4B5C6D7E8F9012A3B4C5D /* ProjectBindingPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectBindingPresentationTests.swift; sourceTree = "<group>"; };
 		B2C31663B12DB3C2223CF2CD /* ExecutableLocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExecutableLocator.swift; sourceTree = "<group>"; };
 		B34114BB47E113874555B997 /* ControlCenterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlCenterView.swift; sourceTree = "<group>"; };
 		B4B151B9DCE4165CA174C3F7 /* description-translations.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "description-translations.json"; sourceTree = "<group>"; };
@@ -278,6 +284,8 @@
 				B9F4DD17FD00BD98E6D23656 /* InstallToAgentView.swift */,
 				A9D0D6389F97A04A62D49264 /* NewAgentDocView.swift */,
 				F000347C95927A1B1EE9704F /* ProjectSkillsView.swift */,
+				C2A3B4C5D6E7F8091A2B3C4D /* ProjectBindingPreview.swift */,
+				C1A2B3C4D5E6F708192A3B4C /* ProjectBindingsSection.swift */,
 				8B204889413D1B5B1DE273D2 /* SettingsView.swift */,
 				AFF0465C82F147C7332064AC /* SidebarView.swift */,
 				36F52D61563BCAA47F079745 /* SkillCardComponents.swift */,
@@ -313,6 +321,7 @@
 				D2B9A5F83EAC5629B7D4F102 /* ProjectBindingLifecycleTests.swift */,
 				42E9C59464E3265033D330C4 /* ProjectBindingGraphTests.swift */,
 				5D7C50C0265EAB7D741400AB /* ProjectBindingPersistenceTests.swift */,
+				C3A4B5C6D7E8F9012A3B4C5D /* ProjectBindingPresentationTests.swift */,
 				3D387C400D25705E0D66CF1B /* ReaderAssessmentTests.swift */,
 				5F03A07304D3060BBA283AB3 /* SharedStarredStateTests.swift */,
 				6F152C50ECD7857D2D07BA89 /* SkillConflictDetectionTests.swift */,
@@ -584,6 +593,7 @@
 				C1A8F4E72D9B4518A6C3E0F1 /* ProjectBindingLifecycleTests.swift in Sources */,
 				DD683477CDE157BE1C85B0A5 /* ProjectBindingGraphTests.swift in Sources */,
 				14AB164AD965E961998225B5 /* ProjectBindingPersistenceTests.swift in Sources */,
+				D3A4B5C6D7E8F9012A3B4C5D /* ProjectBindingPresentationTests.swift in Sources */,
 				0FB7FA8F922B15D39B0AE525 /* ReaderAssessmentTests.swift in Sources */,
 				C48CE379CB3F1C6C6E0C70B7 /* SharedStarredStateTests.swift in Sources */,
 				11BEFFC29BF97990D13CEF70 /* SkillConflictDetectionTests.swift in Sources */,
@@ -647,6 +657,8 @@
 				EDCE9575469F73565811EBA4 /* ProjectBinding.swift in Sources */,
 				7F549B571C583E4BE148A6B3 /* ProjectBindingCompatibility.swift in Sources */,
 				2A4E511916C15611EF6CF288 /* ProjectBindingService.swift in Sources */,
+				D2A3B4C5D6E7F8091A2B3C4D /* ProjectBindingPreview.swift in Sources */,
+				D1A2B3C4D5E6F708192A3B4C /* ProjectBindingsSection.swift in Sources */,
 				7C0C9E9A97FA6E85F1819B7B /* ProjectScanner.swift in Sources */,
 				F90897662904C11B2D9E1411 /* ProjectSkillsView.swift in Sources */,
 				E63927067425DE887F603A7B /* ReaderAssessmentService.swift in Sources */,

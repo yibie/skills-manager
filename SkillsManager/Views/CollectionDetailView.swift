@@ -10,6 +10,7 @@ struct CollectionDetailView: View {
     let detectedAgents: [AgentDefinition]
     let statusFor: (String) -> MountStatus
     var reportFor: (String) -> MountReport? = { _ in nil }
+    var projectBindings: [ProjectBindingPresentation] = []
     @Binding var selectedSkill: Skill?
     let onToggleAgent: (String, Bool) -> Void
     let onReapply: (String) -> Void
@@ -19,6 +20,13 @@ struct CollectionDetailView: View {
     let onUninstall: (Skill) async -> Void
     var onMoveToTrash: (Skill) async -> Void = { _ in }
     let onToggleStar: (Skill) -> Void
+    var onBindToProject: () -> Void = {}
+    var onReapplyProjectBinding: (ProjectBindingPresentation) -> Void = { _ in }
+    var onUnbindProject: (ProjectBindingPresentation) -> Void = { _ in }
+    var onChangeProjectGitExclude: (ProjectBindingPresentation, Bool) -> Void = { _, _ in }
+    var onChooseProjectAgain: (ProjectBindingPresentation) -> Void = { _ in }
+    var onRetryProjectBinding: (ProjectBindingPresentation) -> Void = { _ in }
+    var onOpenPrivacySecurity: () -> Void = {}
 
     @State private var isPickerPresented = false
 
@@ -97,6 +105,22 @@ struct CollectionDetailView: View {
                     .foregroundStyle(.secondary)
             }
             .padding(12)
+
+            Divider()
+
+            ProjectBindingsSection(
+                context: .collection(canBind: hasResolvedMembers),
+                bindings: projectBindings,
+                onBind: onBindToProject,
+                onReapply: onReapplyProjectBinding,
+                onUnbind: onUnbindProject,
+                onChangeGitExclude: onChangeProjectGitExclude,
+                onChooseProjectAgain: onChooseProjectAgain,
+                onTryAgain: onRetryProjectBinding,
+                onOpenPrivacySecurity: onOpenPrivacySecurity
+            )
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
 
             Divider()
 

@@ -11,6 +11,9 @@ struct ControlCenterView: View {
     let detectedAgents: [AgentDefinition]
     let statusFor: (CollectionRecord, String) -> MountStatus
     var mountReportFor: (CollectionRecord, String) -> MountReport? = { _, _ in nil }
+    var projectBindingSummaryFor: (CollectionRecord) -> CollectionProjectBindingSummary = {
+        _ in .empty
+    }
     let onOpen: (CollectionRecord) -> Void
     let onCreate: (String) -> Void
     let onToggleAgent: (CollectionRecord, String, Bool) -> Void
@@ -58,6 +61,7 @@ struct ControlCenterView: View {
                             collection: collection,
                             resolvedMemberCount: CollectionSupport.resolveMemberIDs(collection.memberSkillIDs, skills: skills).members.count,
                             missingCount: CollectionSupport.resolveMemberIDs(collection.memberSkillIDs, skills: skills).missingIDs.count,
+                            projectBindingSummary: projectBindingSummaryFor(collection),
                             detectedAgents: detectedAgents,
                             statusFor: { statusFor(collection, $0) },
                             reportFor: { mountReportFor(collection, $0) },
@@ -107,6 +111,7 @@ private struct CollectionCard: View {
     let collection: CollectionRecord
     let resolvedMemberCount: Int
     let missingCount: Int
+    let projectBindingSummary: CollectionProjectBindingSummary
     let detectedAgents: [AgentDefinition]
     let statusFor: (String) -> MountStatus
     var reportFor: (String) -> MountReport? = { _ in nil }
@@ -150,7 +155,10 @@ private struct CollectionCard: View {
             let names = collection.mountedAgentIDs.compactMap { id in
                 detectedAgents.first { $0.id == id }?.displayName
             }
-            return (String.localizedStringWithFormat(String(localized: "Mounted to %@ · Healthy"), names.joined(separator: ", ")), false)
+            return (String.localizedStringWithFormat(
+                String(localized: "Agent mounts match disk: %@"),
+                names.joined(separator: ", ")
+            ), false)
         }
         let names = notMounted.compactMap { id in detectedAgents.first { $0.id == id }?.displayName }
         return (String.localizedStringWithFormat(String(localized: "%@: Differs from Disk"), names.joined(separator: ", ")), true)
@@ -172,6 +180,8 @@ private struct CollectionCard: View {
                 Button(collection.name, action: onOpen)
                     .buttonStyle(.plain)
                     .font(.headline)
+                    .accessibilityLabel(collection.name)
+                    .accessibilityIdentifier("collection.\(collection.id.uuidString).open")
                 Spacer()
                 Menu {
                     Button("Rename…") {
@@ -191,6 +201,13 @@ private struct CollectionCard: View {
             Text(memberSummary)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            Text(projectBindingSummaryText(projectBindingSummary))
+                .font(.caption)
+                .foregroundStyle(projectBindingSummary.needsAttentionProjectCount > 0
+                    ? ConsoleTheme.statusWarn
+                    : Color.secondary)
+                .accessibilityLabel("Project Bindings")
+                .accessibilityValue(projectBindingSummaryText(projectBindingSummary))
 
             Divider()
 

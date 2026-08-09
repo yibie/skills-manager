@@ -478,6 +478,7 @@ struct ProjectBindingChangeSetTests {
         let link = try #require(graph.links.first)
         let outcome = ProjectBindingReaderOutcome(
             key: link.key,
+            bindingIDs: link.bindingIDs,
             destinationID: fixture.destination.id,
             surfaceID: "test-reader",
             diagnostics: [ReaderDiagnostic(

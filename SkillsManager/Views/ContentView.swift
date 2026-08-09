@@ -55,6 +55,12 @@ private struct ProjectLifecycleRemovalError: LocalizedError {
     }
 }
 
+private struct ProjectBindingUIError: LocalizedError {
+    let message: String
+
+    var errorDescription: String? { message }
+}
+
 private struct QueuedSkillDeletion {
     let skill: Skill
     let useTrash: Bool
@@ -69,6 +75,33 @@ private struct PendingLegacyMountMigration: Identifiable {
         case .cleanupLegacyLinks: "cleanup-legacy-links"
         }
     }
+}
+
+private enum ProjectPickerPurpose {
+    case scan
+    case bind(collectionID: UUID)
+    case reauthorize(projectID: UUID)
+}
+
+private struct PendingProjectBindingSetup: Identifiable {
+    let id: UUID
+    let collectionID: UUID
+    let projectID: UUID
+    let proposedProject: ProposedBoundProject?
+    let draft: ProjectBindingDraft
+    let initialPreview: ProjectBindingConfirmationPreview?
+}
+
+private struct PendingProjectGitExclude: Identifiable {
+    let preview: ProjectGitExcludePolicyPreview
+
+    var id: UUID { preview.change.projectID }
+}
+
+private struct PendingProjectBindingAccessRecovery: Identifiable {
+    let id = UUID()
+    let collectionID: UUID
+    let projectURL: URL
 }
 
 struct ContentView: View {
@@ -94,10 +127,16 @@ struct ContentView: View {
     @State private var isNewAgentDocPresented = false
     @State private var isAgentDocTargetsPresented = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
-    @State private var isProjectPickerPresented = false
+    @State private var projectPickerPurpose: ProjectPickerPurpose?
     @State private var pendingProjectLifecycle: PendingProjectLifecycleAction?
     @State private var pendingGlobalMountReaderImpact: GlobalMountReaderImpactPreview?
     @State private var pendingLegacyMountMigration: PendingLegacyMountMigration?
+    @State private var pendingProjectBindingSetup: PendingProjectBindingSetup?
+    @State private var pendingProjectGitExclude: PendingProjectGitExclude?
+    @State private var pendingProjectBindingAccessRecovery:
+        PendingProjectBindingAccessRecovery?
+    @State private var projectBindingChangeSet: ProjectBindingChangeSet?
+    @State private var readerVersionAssessments: [String: ReaderVersionAssessment] = [:]
     @State private var queuedSkillDeletions: [QueuedSkillDeletion] = []
     @State private var isProcessingQueuedSkillDeletion = false
 
@@ -147,6 +186,37 @@ struct ContentView: View {
         })
     }
 
+    private var projectBindingPresentations: [ProjectBindingPresentation] {
+        ProjectBindingPresentationSupport.presentations(
+            bindings: projectBindingRecords,
+            projects: boundProjectRecords,
+            collections: collectionRecords,
+            changeSet: projectBindingChangeSet,
+            readerVersionAssessments: readerVersionAssessments
+        )
+    }
+
+    private var currentProjectBindingPresentations: [ProjectBindingPresentation] {
+        guard let projectID = currentBoundProjectID else { return [] }
+        return projectBindingPresentations.filter { $0.projectID == projectID }
+    }
+
+    private var currentBoundProjectID: UUID? {
+        guard let projectURL = store.currentProjectURL else { return nil }
+        let selectedPath = projectURL.standardizedFileURL.path
+        if let exact = boundProjectRecords.first(where: {
+            URL(fileURLWithPath: $0.path).standardizedFileURL.path == selectedPath
+        }) {
+            return exact.id
+        }
+        guard case let .success(snapshot) = BoundProjectSupport.inspectNewRoot(at: projectURL)
+        else { return nil }
+        return boundProjectRecords.first {
+            $0.volumeIdentifier == snapshot.volumeIdentifier
+                && $0.fileResourceIdentifier == snapshot.fileResourceIdentifier
+        }?.id
+    }
+
     private var hasLegacyCodexMountIntent: Bool {
         collectionRecords.contains { $0.mountedAgentIDs.contains("codex") }
     }
@@ -177,18 +247,19 @@ struct ContentView: View {
             selectedConflict = nil
         }
         .fileImporter(
-            isPresented: $isProjectPickerPresented,
+            isPresented: Binding(
+                get: { projectPickerPurpose != nil },
+                set: { if !$0 { projectPickerPurpose = nil } }
+            ),
             allowedContentTypes: [.folder]
         ) { result in
             guard !usesUIStateMatrixFixture else { return }
-            if case .success(let url) = result {
-                Task { await store.openProject(url: url) }
-            }
+            handleProjectPickerResult(result)
         }
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Button {
-                    isProjectPickerPresented = true
+                    projectPickerPurpose = .scan
                 } label: {
                     Label("Open Project", systemImage: "folder.badge.plus")
                 }
@@ -320,6 +391,45 @@ struct ContentView: View {
                 onConfirm: { executeLegacyMountMigration(pending.changeSet) }
             )
         }
+        .sheet(item: $pendingProjectBindingSetup) { setup in
+            ProjectBindingPreview(
+                draft: setup.draft,
+                initialPreview: setup.initialPreview,
+                buildPreview: { destinationIDs, manageGitExclude in
+                    try buildProjectBindingPreview(
+                        setup,
+                        destinationIDs: destinationIDs,
+                        manageGitExclude: manageGitExclude
+                    )
+                },
+                onConfirm: confirmProjectBinding
+            )
+        }
+        .sheet(item: $pendingProjectGitExclude) { pending in
+            ProjectGitExcludePreviewSheet(
+                preview: pending.preview,
+                projectName: projectNames[pending.id] ?? pending.id.uuidString,
+                onConfirm: { confirmProjectGitExclude(pending.preview) }
+            )
+        }
+        .sheet(item: $pendingProjectBindingAccessRecovery) { pending in
+            ProjectBindingAccessRecoverySheet(
+                projectPath: pending.projectURL.path,
+                onChooseAgain: {
+                    pendingProjectBindingAccessRecovery = nil
+                    projectPickerPurpose = .bind(collectionID: pending.collectionID)
+                },
+                onTryAgain: {
+                    pendingProjectBindingAccessRecovery = nil
+                    prepareProjectBinding(
+                        collectionID: pending.collectionID,
+                        projectURL: pending.projectURL
+                    )
+                },
+                onOpenPrivacySecurity: openPrivacySecurity,
+                onCancel: { pendingProjectBindingAccessRecovery = nil }
+            )
+        }
         .task {
             #if DEBUG
             if usesUIStateMatrixFixture {
@@ -332,6 +442,7 @@ struct ContentView: View {
             _ = await (skills, discover)
             reconcileCollectionMemberIDs()
             refreshCollectionMountStatuses()
+            refreshProjectBindingOverview()
             store.merge(records: skillRecords)
             store.startDiscoverDirectoryRefreshLoop()
             store.startWatchingSkillDirectories()
@@ -342,12 +453,23 @@ struct ContentView: View {
         }
         .onChange(of: collectionRecords) {
             refreshCollectionMountStatuses()
+            refreshProjectBindingOverview()
+        }
+        .onChange(of: boundProjectRecords) {
+            refreshProjectBindingOverview()
+        }
+        .onChange(of: projectBindingRecords) {
+            refreshProjectBindingOverview()
+        }
+        .onChange(of: managedProjectLinkRecords) {
+            refreshProjectBindingOverview()
         }
         .onChange(of: store.skills) {
             guard !usesUIStateMatrixFixture else { return }
             // 文件 watcher 重扫 / ⌘R 后重算状态灯(如 link 被手动删掉 → 黄灯)
             reconcileCollectionMemberIDs()
             refreshCollectionMountStatuses()
+            refreshProjectBindingOverview()
         }
         .onChange(of: descriptionLanguageMode) {
             guard !usesUIStateMatrixFixture else { return }
@@ -614,6 +736,12 @@ struct ContentView: View {
                 detectedAgents: detectedAgents,
                 statusFor: { store.mountStatus(collectionID: $0.id, agentID: $1) },
                 mountReportFor: { store.mountReport(collectionID: $0.id, agentID: $1) },
+                projectBindingSummaryFor: { collection in
+                    ProjectBindingPresentationSupport.summary(
+                        collectionID: collection.id,
+                        presentations: projectBindingPresentations
+                    )
+                },
                 onOpen: { selectedFilter = .collection($0.id, name: $0.name) },
                 onCreate: { name in createCollection(name: name) },
                 onToggleAgent: { collection, agentID, mount in
@@ -658,7 +786,19 @@ struct ContentView: View {
                 skills: store.projectSkills,
                 isLoading: store.isLoadingProject,
                 selectedSkill: $selectedSkill,
-                onPromote: { skill in await store.promoteSkill(skill) }
+                onPromote: { skill in await store.promoteSkill(skill) },
+                projectBindings: currentProjectBindingPresentations,
+                onOpenProject: { projectPickerPurpose = .scan },
+                onOpenCollectionList: { selectedFilter = .controlCenter },
+                onOpenCollection: openCollection,
+                onReapplyProjectBinding: reapplyProjectBinding,
+                onUnbindProject: unbindProjectBinding,
+                onChangeProjectGitExclude: changeProjectGitExclude,
+                onChooseProjectAgain: chooseProjectAgain,
+                onRetryProjectBinding: { _ in
+                    refreshProjectBindingOverview(reportError: true)
+                },
+                onOpenPrivacySecurity: openPrivacySecurity
             )
         } else if selectedFilter == .agentDocs {
             AgentDocsView(
@@ -687,6 +827,9 @@ struct ContentView: View {
                 detectedAgents: detectedAgents,
                 statusFor: { store.mountStatus(collectionID: id, agentID: $0) },
                 reportFor: { store.mountReport(collectionID: id, agentID: $0) },
+                projectBindings: projectBindingPresentations.filter {
+                    $0.collectionID == collection.id
+                },
                 selectedSkill: $selectedSkill,
                 onToggleAgent: { agentID, mount in
                     requestSetMounted(collection: collection, agentID: agentID, mount: mount)
@@ -725,7 +868,18 @@ struct ContentView: View {
                     guard !usesUIStateMatrixFixture else { return }
                     requestSkillDeletion(skill, useTrash: true)
                 },
-                onToggleStar: { skill in toggleStar(for: skill) }
+                onToggleStar: { skill in toggleStar(for: skill) },
+                onBindToProject: {
+                    projectPickerPurpose = .bind(collectionID: collection.id)
+                },
+                onReapplyProjectBinding: reapplyProjectBinding,
+                onUnbindProject: unbindProjectBinding,
+                onChangeProjectGitExclude: changeProjectGitExclude,
+                onChooseProjectAgain: chooseProjectAgain,
+                onRetryProjectBinding: { _ in
+                    refreshProjectBindingOverview(reportError: true)
+                },
+                onOpenPrivacySecurity: openPrivacySecurity
             )
         } else if case .agent(let name) = selectedFilter {
             AgentHomeView(
@@ -812,6 +966,421 @@ struct ContentView: View {
     }
 
     // MARK: - Collections
+
+    private func handleProjectPickerResult(_ result: Result<URL, Error>) {
+        guard let purpose = projectPickerPurpose else { return }
+        projectPickerPurpose = nil
+        switch result {
+        case let .success(url):
+            switch purpose {
+            case .scan:
+                Task { await store.openProject(url: url) }
+            case let .bind(collectionID):
+                prepareProjectBinding(collectionID: collectionID, projectURL: url)
+            case let .reauthorize(projectID):
+                reauthorizeProject(projectID: projectID, selectedURL: url)
+            }
+        case let .failure(error):
+            if (error as? CocoaError)?.code != .userCancelled {
+                store.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func prepareProjectBinding(collectionID: UUID, projectURL: URL) {
+        do {
+            guard let collection = collectionRecords.first(where: { $0.id == collectionID })
+            else { throw ProjectBindingExecutionError.collectionNotFound(collectionID) }
+            guard !CollectionSupport.resolveMemberIDs(
+                collection.memberSkillIDs,
+                skills: store.skills
+            ).members.isEmpty else {
+                throw ProjectBindingUIError(
+                    message: String(localized: "Add Skills before binding this Collection to a Project.")
+                )
+            }
+
+            let compatibility = try projectBindingCompatibility()
+            let selectedSnapshot: BoundProjectSnapshot
+            switch BoundProjectSupport.inspectNewRoot(at: projectURL) {
+            case let .success(snapshot):
+                selectedSnapshot = snapshot
+            case let .failure(issue):
+                if projectBindingValidationFailureRoute(issue) == .accessRecovery {
+                    pendingProjectBindingAccessRecovery = PendingProjectBindingAccessRecovery(
+                        collectionID: collectionID,
+                        projectURL: projectURL
+                    )
+                    return
+                }
+                throw ProjectBindingUIError(message: projectBindingIssueText(issue))
+            }
+
+            let existingProject = boundProjectRecords.first {
+                $0.volumeIdentifier == selectedSnapshot.volumeIdentifier
+                    && $0.fileResourceIdentifier == selectedSnapshot.fileResourceIdentifier
+            }
+            let projectID: UUID
+            let proposedProject: ProposedBoundProject?
+            let manageGitExclude: Bool
+            if let existingProject {
+                switch BoundProjectSupport.validate(
+                    existingProject,
+                    otherProjects: boundProjectRecords
+                ) {
+                case .success:
+                    break
+                case let .failure(issue)
+                    where projectBindingValidationFailureRoute(issue) == .accessRecovery:
+                    pendingProjectBindingAccessRecovery = PendingProjectBindingAccessRecovery(
+                        collectionID: collectionID,
+                        projectURL: projectURL
+                    )
+                    return
+                case .failure:
+                    throw ProjectBindingUIError(
+                        message: String(localized: "The existing Project Binding could not be revalidated.")
+                    )
+                }
+                guard !projectBindingRecords.contains(where: {
+                    $0.projectID == existingProject.id && $0.collectionID == collection.id
+                }) else {
+                    throw ProjectBindingUIError(
+                        message: String(localized: "This Collection is already bound to the selected Project.")
+                    )
+                }
+                projectID = existingProject.id
+                proposedProject = nil
+                manageGitExclude = existingProject.manageGitExclude
+            } else {
+                switch BoundProjectSupport.inspectNewRoot(
+                    at: projectURL,
+                    existingProjects: boundProjectRecords
+                ) {
+                case let .success(snapshot):
+                    let proposal = ProposedBoundProject(
+                        snapshot: snapshot,
+                        manageGitExclude: false
+                    )
+                    projectID = proposal.id
+                    proposedProject = proposal
+                    manageGitExclude = false
+                case let .failure(issue):
+                    if projectBindingValidationFailureRoute(issue) == .accessRecovery {
+                        pendingProjectBindingAccessRecovery = PendingProjectBindingAccessRecovery(
+                            collectionID: collectionID,
+                            projectURL: projectURL
+                        )
+                        return
+                    }
+                    throw ProjectBindingUIError(message: projectBindingIssueText(issue))
+                }
+            }
+
+            let destinations = compatibility.stableProjectDestinations(
+                projectURL: projectURL
+            )
+            guard !destinations.isEmpty else {
+                throw ProjectBindingUIError(
+                    message: String(localized: "No Stable Reader Destination is currently qualified.")
+                )
+            }
+            let detector = ReaderAssessmentService()
+            var detectedVersions: [String: InstalledReaderVersion] = [:]
+            let options = destinations.map { destination in
+                let surfaceSummaries = destination.readerSurfaceIDs.sorted().map { surfaceID in
+                    let installed: InstalledReaderVersion
+                    if let existing = detectedVersions[surfaceID] {
+                        installed = existing
+                    } else {
+                        let detected = (try? detector.detectInstalledVersion(surfaceID: surfaceID))
+                            ?? .versionUnknown(rawOutput: nil)
+                        detectedVersions[surfaceID] = detected
+                        installed = detected
+                    }
+                    guard let edge = compatibility.stableEdges.first(where: {
+                        $0.surfaceID == surfaceID
+                            && $0.destinationID == destination.definition.id
+                    }) else { return surfaceID }
+                    let assessment = compatibility.versionAssessment(
+                        for: edge,
+                        installedVersion: installed
+                    )
+                    readerVersionAssessments[surfaceID] = assessment
+                    return readerVersionText(surfaceID: surfaceID, assessment: assessment)
+                }
+                return ProjectBindingDestinationOption(
+                    id: destination.definition.id,
+                    path: projectRelativeDestinationLabel(destination.definition),
+                    readerSummary: surfaceSummaries.joined(separator: " · ")
+                )
+            }
+            let existingBindings = projectBindingRecords.filter { $0.projectID == projectID }
+            let intentID = UUID()
+            pendingProjectBindingSetup = PendingProjectBindingSetup(
+                id: intentID,
+                collectionID: collection.id,
+                projectID: projectID,
+                proposedProject: proposedProject,
+                draft: ProjectBindingDraft(
+                    id: intentID,
+                    collectionName: collection.name,
+                    projectName: URL(fileURLWithPath: selectedSnapshot.locatorPath)
+                        .lastPathComponent,
+                    projectPath: selectedSnapshot.locatorPath,
+                    destinations: options,
+                    allowsGitExcludeChoice: existingBindings.isEmpty,
+                    initialGitExcludeEnabled: manageGitExclude
+                ),
+                initialPreview: nil
+            )
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func buildProjectBindingPreview(
+        _ setup: PendingProjectBindingSetup,
+        destinationIDs: [String],
+        manageGitExclude: Bool
+    ) throws -> ProjectBindingConfirmationPreview {
+        guard collectionRecords.contains(where: { $0.id == setup.collectionID }) else {
+            throw ProjectBindingExecutionError.collectionNotFound(setup.collectionID)
+        }
+        let intent = ProjectBindingIntentSnapshot(
+            id: setup.id,
+            projectID: setup.projectID,
+            collectionID: setup.collectionID,
+            destinationIDs: destinationIDs
+        )
+        let compatibility = try projectBindingCompatibility()
+        if let proposed = setup.proposedProject {
+            return try ProjectBindingService.bindingConfirmationPreview(
+                intent: intent,
+                proposedProject: ProposedBoundProject(
+                    id: proposed.id,
+                    snapshot: proposed.snapshot,
+                    manageGitExclude: manageGitExclude
+                ),
+                modelContext: modelContext,
+                skills: store.skills,
+                compatibility: compatibility
+            )
+        }
+        return try ProjectBindingService.bindingConfirmationPreview(
+            intent: intent,
+            modelContext: modelContext,
+            skills: store.skills,
+            compatibility: compatibility,
+            manageGitExclude: setup.draft.allowsGitExcludeChoice
+                ? manageGitExclude
+                : nil
+        )
+    }
+
+    private func confirmProjectBinding(_ preview: ProjectBindingConfirmationPreview) {
+        guard !usesUIStateMatrixFixture else {
+            pendingProjectBindingSetup = nil
+            return
+        }
+        do {
+            let report = try ProjectBindingService.confirmBindingAndExecute(
+                preview,
+                modelContext: modelContext,
+                skills: { store.skills },
+                compatibility: try projectBindingCompatibility()
+            )
+            pendingProjectBindingSetup = nil
+            refreshProjectBindingOverview()
+            if ProjectBindingService.lifecycleExecutionNeedsAttention(report) {
+                store.errorMessage = String(localized: "The Project Binding was saved, but some items need attention. Review its Link state and Reader outcome.")
+            }
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func openCollection(_ collectionID: UUID) {
+        guard let collection = collectionRecords.first(where: { $0.id == collectionID })
+        else { return }
+        selectedFilter = .collection(collection.id, name: collection.name)
+    }
+
+    private func unbindProjectBinding(_ presentation: ProjectBindingPresentation) {
+        guard let binding = projectBindingRecords.first(where: { $0.id == presentation.id })
+        else { return }
+        prepareBindingRemoval(binding)
+    }
+
+    private func reapplyProjectBinding(_ presentation: ProjectBindingPresentation) {
+        do {
+            pendingProjectLifecycle = .reapply(
+                try ProjectBindingService.reapplyProjectPreview(
+                    projectID: presentation.projectID,
+                    modelContext: modelContext,
+                    skills: store.skills,
+                    compatibility: try projectBindingCompatibility()
+                )
+            )
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func changeProjectGitExclude(
+        _ presentation: ProjectBindingPresentation,
+        enabled: Bool
+    ) {
+        do {
+            pendingProjectGitExclude = PendingProjectGitExclude(
+                preview: try ProjectBindingService.gitExcludePolicyPreview(
+                    projectID: presentation.projectID,
+                    enabled: enabled,
+                    modelContext: modelContext,
+                    skills: store.skills,
+                    compatibility: try projectBindingCompatibility()
+                )
+            )
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func confirmProjectGitExclude(_ preview: ProjectGitExcludePolicyPreview) {
+        do {
+            let result = ProjectBindingService.confirmGitExcludePolicyChange(
+                preview,
+                modelContext: modelContext,
+                skills: store.skills,
+                compatibility: try projectBindingCompatibility()
+            )
+            switch result {
+            case .applied:
+                pendingProjectGitExclude = nil
+                refreshProjectBindingOverview()
+            case let .skipped(state):
+                store.errorMessage = String.localizedStringWithFormat(
+                    String(localized: "Git exclusion change was skipped: %@"),
+                    gitExcludeStateText(state)
+                )
+            case let .failed(message):
+                store.errorMessage = message
+            }
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func chooseProjectAgain(_ presentation: ProjectBindingPresentation) {
+        projectPickerPurpose = .reauthorize(projectID: presentation.projectID)
+    }
+
+    private func reauthorizeProject(projectID: UUID, selectedURL: URL) {
+        do {
+            guard let record = boundProjectRecords.first(where: { $0.id == projectID }) else {
+                throw ProjectBindingExecutionError.projectNotFound(projectID)
+            }
+            let selected = try BoundProjectSupport.inspectNewRoot(at: selectedURL).get()
+            guard selected.volumeIdentifier == record.volumeIdentifier,
+                  selected.fileResourceIdentifier == record.fileResourceIdentifier
+            else {
+                throw ProjectBindingUIError(
+                    message: String(localized: "The selected folder is not the bound Project. Unbind or Forget the old Binding before creating a new one.")
+                )
+            }
+            guard case .success = BoundProjectSupport.validate(
+                record,
+                otherProjects: boundProjectRecords
+            ) else {
+                throw ProjectBindingUIError(
+                    message: String(localized: "Skills Manager still cannot access the bound Project.")
+                )
+            }
+            refreshProjectBindingOverview(reportError: true)
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func openPrivacySecurity() {
+        guard let url = URL(
+            string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
+        ) else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    private func refreshProjectBindingOverview(reportError: Bool = false) {
+        guard !usesUIStateMatrixFixture else { return }
+        do {
+            let compatibility = try projectBindingCompatibility()
+            projectBindingChangeSet = try ProjectBindingService.currentBindingChangeSet(
+                modelContext: modelContext,
+                skills: store.skills,
+                compatibility: compatibility
+            )
+            var assessments: [String: ReaderVersionAssessment] = [:]
+            let detector = ReaderAssessmentService()
+            for edge in compatibility.stableEdges {
+                guard assessments[edge.surfaceID] == nil else { continue }
+                let installed = (try? detector.detectInstalledVersion(surfaceID: edge.surfaceID))
+                    ?? .versionUnknown(rawOutput: nil)
+                assessments[edge.surfaceID] = compatibility.versionAssessment(
+                    for: edge,
+                    installedVersion: installed
+                )
+            }
+            readerVersionAssessments = assessments
+        } catch {
+            projectBindingChangeSet = nil
+            if reportError { store.errorMessage = error.localizedDescription }
+        }
+    }
+
+    private func projectRelativeDestinationLabel(
+        _ destination: SkillDestinationDefinition
+    ) -> String {
+        switch destination.location {
+        case let .projectRelative(path): path
+        case let .homeRelative(path): "~/\(path)"
+        }
+    }
+
+    private func readerVersionText(
+        surfaceID: String,
+        assessment: ReaderVersionAssessment
+    ) -> String {
+        switch assessment {
+        case let .validated(version):
+            String.localizedStringWithFormat(
+                String(localized: "%1$@ · validated %2$@"),
+                surfaceID,
+                String(describing: version)
+            )
+        case let .allowedNotRevalidated(version):
+            String.localizedStringWithFormat(
+                String(localized: "%1$@ · %2$@, not revalidated"),
+                surfaceID,
+                String(describing: version)
+            )
+        case let .unsupported(installed, minimum):
+            String.localizedStringWithFormat(
+                String(localized: "%1$@ · %2$@, requires %3$@"),
+                surfaceID,
+                String(describing: installed),
+                String(describing: minimum)
+            )
+        case .versionUnknown:
+            String.localizedStringWithFormat(
+                String(localized: "%@ · version not verified"),
+                surfaceID
+            )
+        case .notInstalled:
+            String.localizedStringWithFormat(
+                String(localized: "%@ · not installed"),
+                surfaceID
+            )
+        }
+    }
 
     private func projectBindingCompatibility() throws -> ProjectBindingCompatibility {
         try ProjectBindingCompatibility.loadBundled()
@@ -980,6 +1549,7 @@ struct ContentView: View {
             )
             pendingProjectLifecycle = nil
             refreshCollectionMountStatuses()
+            refreshProjectBindingOverview()
             if let report = result.executionReport,
                ProjectBindingService.lifecycleExecutionNeedsAttention(report) {
                 store.errorMessage = "The member change was saved, but some Project links still need Reapply."
@@ -1182,6 +1752,7 @@ struct ContentView: View {
                 compatibility: try projectBindingCompatibility()
             )
             pendingProjectLifecycle = nil
+            refreshProjectBindingOverview()
             if result.finalization == .blocked {
                 switch preview.executionProjection.operationSelection {
                 case .reapplyOnly:
@@ -1270,6 +1841,7 @@ struct ContentView: View {
                 return
             }
             pendingProjectLifecycle = nil
+            refreshProjectBindingOverview()
         } catch {
             store.errorMessage = error.localizedDescription
         }
@@ -1790,12 +2362,45 @@ struct ContentView: View {
             collections = collectionRecords
         }
 
-        selectedFilter = .controlCenter
+        if arguments.contains("--ui-state-matrix-project-bindings") {
+            seedProjectBindingUIFixture(
+                collections: collections,
+                accessDenied: arguments.contains(
+                    "--ui-state-matrix-project-bindings-access-denied"
+                )
+            )
+        }
+        if arguments.contains("--ui-state-matrix-project-bindings-project") {
+            selectedFilter = .project
+            store.currentProjectURL = URL(fileURLWithPath: "/Users/example/ExampleProject")
+            store.projectSkills = Array(skills.prefix(2))
+        } else {
+            selectedFilter = .controlCenter
+        }
         applyUIStateMatrixFixtureStatuses(collections: collections)
         if arguments.contains("--ui-state-matrix-project-lifecycle") {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(250))
                 pendingProjectLifecycle = .reapply(Self.projectLifecycleUIFixture())
+            }
+        }
+        if arguments.contains("--ui-state-matrix-project-binding-preview"),
+           let collection = collections.last {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(250))
+                pendingProjectBindingSetup = Self.projectBindingConfirmationUIFixture(
+                    collection: collection
+                )
+            }
+        }
+        if arguments.contains("--ui-state-matrix-project-binding-access-recovery"),
+           let collection = collections.first {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(250))
+                pendingProjectBindingAccessRecovery = PendingProjectBindingAccessRecovery(
+                    collectionID: collection.id,
+                    projectURL: URL(fileURLWithPath: "/Users/example/Documents/PrivateProject")
+                )
             }
         }
         if arguments.contains("--ui-state-matrix-update-drift") {
@@ -1826,6 +2431,118 @@ struct ContentView: View {
         }
         store.mountStatuses = statuses
         store.mountReports = reports
+    }
+
+    private func seedProjectBindingUIFixture(
+        collections: [CollectionRecord],
+        accessDenied: Bool
+    ) {
+        guard let collection = collections.first else { return }
+        let firstProjectID = UUID(uuidString: "00000000-0000-0000-0000-000000000311")!
+        let secondProjectID = UUID(uuidString: "00000000-0000-0000-0000-000000000312")!
+        let firstBindingID = UUID(uuidString: "00000000-0000-0000-0000-000000000321")!
+        let secondBindingID = UUID(uuidString: "00000000-0000-0000-0000-000000000322")!
+        if boundProjectRecords.isEmpty {
+            modelContext.insert(BoundProjectRecord(
+                id: firstProjectID,
+                path: "/Users/example/ExampleProject",
+                volumeIdentifier: "fixture-volume",
+                fileResourceIdentifier: "fixture-project-one",
+                manageGitExclude: true
+            ))
+            modelContext.insert(BoundProjectRecord(
+                id: secondProjectID,
+                path: "/Volumes/Team/Long Project Name",
+                volumeIdentifier: "fixture-volume",
+                fileResourceIdentifier: "fixture-project-two"
+            ))
+            modelContext.insert(ProjectCollectionBindingRecord(
+                id: firstBindingID,
+                projectID: firstProjectID,
+                collectionID: collection.id,
+                destinationIDs: ["agents-project-skills"]
+            ))
+            modelContext.insert(ProjectCollectionBindingRecord(
+                id: secondBindingID,
+                projectID: secondProjectID,
+                collectionID: collection.id,
+                destinationIDs: ["agents-project-skills"]
+            ))
+            try? modelContext.save()
+        }
+
+        let firstKey = ExpectedProjectLinkKey(
+            projectID: firstProjectID,
+            physicalDestinationPath: "/Users/example/ExampleProject/.agents/skills",
+            linkName: "review"
+        )
+        let secondKey = ExpectedProjectLinkKey(
+            projectID: secondProjectID,
+            physicalDestinationPath: "/Volumes/Team/Long Project Name/.agents/skills",
+            linkName: "review"
+        )
+        let unavailable: [ProjectBindingUnavailableProject] = accessDenied ? [
+            ProjectBindingUnavailableProject(
+                projectID: secondProjectID,
+                bindingIDs: [secondBindingID],
+                reason: .validationFailed(.accessDenied)
+            ),
+        ] : []
+        let conflicts: [ProjectBindingConflict] = accessDenied ? [] : [
+            ProjectBindingConflict(
+                projectID: secondProjectID,
+                bindingIDs: [secondBindingID],
+                destinationIDs: ["agents-project-skills"],
+                skillIDs: ["local:review"],
+                linkPath: secondKey.physicalDestinationPath + "/review",
+                kind: .realObject
+            ),
+        ]
+        projectBindingChangeSet = ProjectBindingChangeSet(
+            linksToCreate: [],
+            linksToRemove: [],
+            linksToRetarget: [],
+            excludeEntriesToAdd: [],
+            excludeEntriesToRemove: [],
+            conflicts: conflicts,
+            unavailableProjects: unavailable,
+            unresolvedOwnedLinks: [],
+            readerOutcomes: [
+                ProjectBindingReaderOutcome(
+                    key: firstKey,
+                    bindingIDs: [firstBindingID],
+                    destinationID: "agents-project-skills",
+                    surfaceID: "codex-cli",
+                    diagnostics: [ReaderDiagnostic(
+                        readerID: "codex",
+                        surfaceID: "codex-cli",
+                        kind: .codexCoexistingDuplicate(scope: .user),
+                        severity: .compatibilityNote,
+                        relatedPath: URL(fileURLWithPath: "/Users/example/.agents/skills/review")
+                    )]
+                ),
+                ProjectBindingReaderOutcome(
+                    key: secondKey,
+                    bindingIDs: [secondBindingID],
+                    destinationID: "agents-project-skills",
+                    surfaceID: "codex-cli",
+                    diagnostics: [ReaderDiagnostic(
+                        readerID: "codex",
+                        surfaceID: "codex-cli",
+                        kind: .environmentNotFullyVerifiable(
+                            scopeID: "codex-system",
+                            reason: "Bundled scope is not inspectable."
+                        ),
+                        severity: .compatibilityNote,
+                        relatedPath: nil
+                    )]
+                ),
+            ],
+            gitExcludeProbes: []
+        )
+        if let version = SemanticReaderVersion.parse(from: "0.148.0") {
+            readerVersionAssessments["codex-cli"] = .allowedNotRevalidated(version)
+        }
     }
 
     private func setUIStateMatrixFixtureMounted(collection: CollectionRecord, agentID: String, mount: Bool) {
@@ -1871,6 +2588,81 @@ struct ContentView: View {
                 operationSelection: .reapplyOnly
             ),
             changeSet: changeSet
+        )
+    }
+
+    private static func projectBindingConfirmationUIFixture(
+        collection: CollectionRecord
+    ) -> PendingProjectBindingSetup {
+        let projectID = UUID(uuidString: "00000000-0000-0000-0000-000000000311")!
+        let bindingID = UUID(uuidString: "00000000-0000-0000-0000-000000000329")!
+        let key = ExpectedProjectLinkKey(
+            projectID: projectID,
+            physicalDestinationPath: "/Users/example/ExampleProject/.agents/skills",
+            linkName: "release-notes"
+        )
+        let intent = ProjectBindingIntentSnapshot(
+            id: bindingID,
+            projectID: projectID,
+            collectionID: collection.id,
+            destinationIDs: ["agents-project-skills"]
+        )
+        let preview = ProjectBindingConfirmationPreview(
+            intent: intent,
+            changeSet: ProjectBindingChangeSet(
+                linksToCreate: [ProjectLinkCreate(
+                    key: key,
+                    linkPath: "/Users/example/ExampleProject/.agents/skills/release-notes",
+                    targetPath: "/Users/example/.agents/skills/release-notes",
+                    bindingIDs: [bindingID],
+                    destinationIDs: ["agents-project-skills"],
+                    skillIDs: ["local:release-notes"],
+                    existingLedgerID: nil
+                )],
+                linksToRemove: [],
+                linksToRetarget: [],
+                excludeEntriesToAdd: ["/.agents/skills/release-notes"],
+                excludeEntriesToRemove: [],
+                conflicts: [],
+                unavailableProjects: [],
+                unresolvedOwnedLinks: [],
+                readerOutcomes: [ProjectBindingReaderOutcome(
+                    key: key,
+                    bindingIDs: [bindingID],
+                    destinationID: "agents-project-skills",
+                    surfaceID: "codex-cli",
+                    diagnostics: [ReaderDiagnostic(
+                        readerID: "codex",
+                        surfaceID: "codex-cli",
+                        kind: .codexCoexistingDuplicate(scope: .user),
+                        severity: .compatibilityNote,
+                        relatedPath: URL(
+                            fileURLWithPath: "/Users/example/.agents/skills/release-notes"
+                        )
+                    )]
+                )],
+                gitExcludeProbes: []
+            )
+        )
+        return PendingProjectBindingSetup(
+            id: bindingID,
+            collectionID: collection.id,
+            projectID: projectID,
+            proposedProject: nil,
+            draft: ProjectBindingDraft(
+                id: bindingID,
+                collectionName: collection.name,
+                projectName: "ExampleProject",
+                projectPath: "/Users/example/ExampleProject",
+                destinations: [ProjectBindingDestinationOption(
+                    id: "agents-project-skills",
+                    path: ".agents/skills",
+                    readerSummary: "codex-cli · 0.148.0, not revalidated"
+                )],
+                allowsGitExcludeChoice: false,
+                initialGitExcludeEnabled: true
+            ),
+            initialPreview: preview
         )
     }
     #endif
@@ -2040,29 +2832,57 @@ private struct ProjectBindingLifecyclePreviewSheet: View {
         }.map { "Remove owned link \($0.linkPath)" }
         details += changeSet.unavailableProjects.filter {
             $0.projectID == projectID
-        }.map { "Project unavailable: \(String(describing: $0.reason))" }
+        }.map {
+            switch $0.reason {
+            case .missingRecord:
+                return String(localized: "The Project record is missing.")
+            case let .validationFailed(issue):
+                return projectBindingIssueText(issue)
+            }
+        }
         details += changeSet.unresolvedOwnedLinks.filter {
             $0.projectID == projectID
         }.map { "Unresolved owned link: \($0.linkPath)" }
         details += changeSet.conflicts.filter {
             $0.projectID == projectID
-        }.map { "Conflict: \(String(describing: $0.kind))" }
-        details += changeSet.gitExcludeProbes.filter {
+        }.map { conflict in
+            let reason = projectBindingConflictText(conflict.kind)
+            guard let path = conflict.linkPath else { return reason }
+            return reason + "\n" + String.localizedStringWithFormat(
+                String(localized: "Path: %@"), path
+            )
+        }
+        let gitProbes = changeSet.gitExcludeProbes.filter {
+            $0.projectID == projectID
+        }
+        details += gitProbes.flatMap { probe in
+            let diff = gitExcludeEntryDiff(probe)
+            return diff.added.map {
+                String.localizedStringWithFormat(
+                    String(localized: "Add local Git exclusion: %@"), $0
+                )
+            } + diff.removed.map {
+                String.localizedStringWithFormat(
+                    String(localized: "Remove local Git exclusion: %@"), $0
+                )
+            }
+        }
+        details += gitProbes.filter {
             $0.projectID == projectID
                 && ProjectBindingService.gitExcludeNeedsAttention($0.state)
-        }.map { "Git exclude: \(String(describing: $0.state))" }
+        }.map { gitExcludeStateText($0.state) }
         details += changeSet.readerOutcomes.filter {
             $0.key.projectID == projectID
         }.flatMap { outcome in
             outcome.diagnostics.map {
-                "Reader \(outcome.surfaceID): \(readerDiagnosticText($0))"
+                "Reader \(outcome.surfaceID): \(localizedReaderDiagnosticText($0))"
             }
         }
         details += readerOutcomeChanges.filter {
             $0.key.projectID == projectID
         }.map { change in
-            let before = change.before.map(readerDiagnosticText).joined(separator: "; ")
-            let after = change.after.map(readerDiagnosticText).joined(separator: "; ")
+            let before = change.before.map(localizedReaderDiagnosticText).joined(separator: "; ")
+            let after = change.after.map(localizedReaderDiagnosticText).joined(separator: "; ")
             return "Reader \(change.surfaceID): \(before) → \(after)"
         }
         return details.isEmpty ? ["No filesystem operation is required."] : details
@@ -2106,8 +2926,8 @@ private struct GlobalMountReaderImpactSheet: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("\(change.surfaceID) · \(change.key.linkName)")
                                     .font(.headline)
-                                Text("Before: \(change.before.map(readerDiagnosticText).joined(separator: "; "))")
-                                Text("After: \(change.after.map(readerDiagnosticText).joined(separator: "; "))")
+                                Text("Before: \(change.before.map(localizedReaderDiagnosticText).joined(separator: "; "))")
+                                Text("After: \(change.after.map(localizedReaderDiagnosticText).joined(separator: "; "))")
                             }
                             .textSelection(.enabled)
                             .padding(.vertical, 4)
@@ -2271,27 +3091,6 @@ private struct LegacyMountMigrationPreviewSheet: View {
                 }
             }
         }
-    }
-}
-
-private func readerDiagnosticText(_ diagnostic: ReaderDiagnostic) -> String {
-    switch diagnostic.kind {
-    case .noKnownConflict:
-        "No known same-name conflict"
-    case let .claudeSameSourceAtAnotherScope(scope):
-        "Same source at Claude \(scope.rawValue) scope"
-    case let .claudeShadowedByDifferentSource(scope):
-        "Project Skill is shadowed by a different Claude \(scope.rawValue) definition"
-    case let .codexCoexistingDuplicate(scope):
-        "Same source also exists at Codex \(scope.rawValue) scope"
-    case let .codexCoexistingConflict(scope):
-        "Different source coexists at Codex \(scope.rawValue) scope"
-    case let .invocationSelectionUnverified(scope):
-        "Invocation selection is unverified at Codex \(scope.rawValue) scope"
-    case let .environmentNotFullyVerifiable(scopeID, reason):
-        "\(scopeID) could not be fully verified: \(reason)"
-    case .claudeCommandNameCollisionSkillWins:
-        "A same-name .claude/commands entry exists; the Skill invocation wins"
     }
 }
 

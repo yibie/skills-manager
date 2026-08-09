@@ -488,6 +488,7 @@ struct UnresolvedOwnedProjectLink: Equatable, Sendable {
 
 struct ProjectBindingReaderOutcome: Equatable, Sendable {
     let key: ExpectedProjectLinkKey
+    let bindingIDs: [UUID]
     let destinationID: String
     let surfaceID: String
     let diagnostics: [ReaderDiagnostic]
@@ -552,15 +553,38 @@ struct ProjectBindingConfirmationPreview: Equatable, Sendable {
     let intent: ProjectBindingIntentSnapshot
     let changeSet: ProjectBindingChangeSet
     let projectPolicyChange: ProjectGitExcludePolicyChange?
+    let proposedProject: ProposedBoundProject?
 
     init(
         intent: ProjectBindingIntentSnapshot,
         changeSet: ProjectBindingChangeSet,
-        projectPolicyChange: ProjectGitExcludePolicyChange? = nil
+        projectPolicyChange: ProjectGitExcludePolicyChange? = nil,
+        proposedProject: ProposedBoundProject? = nil
     ) {
         self.intent = intent
         self.changeSet = changeSet
         self.projectPolicyChange = projectPolicyChange
+        self.proposedProject = proposedProject
+    }
+}
+
+struct ProposedBoundProject: Equatable, Sendable {
+    let id: UUID
+    let snapshot: BoundProjectSnapshot
+    let manageGitExclude: Bool
+
+    init(
+        id: UUID = UUID(),
+        snapshot: BoundProjectSnapshot,
+        manageGitExclude: Bool
+    ) {
+        self.id = id
+        self.snapshot = snapshot
+        self.manageGitExclude = manageGitExclude
+    }
+
+    func makeRecord() -> BoundProjectRecord {
+        snapshot.makeRecord(id: id, manageGitExclude: manageGitExclude)
     }
 }
 
@@ -844,6 +868,7 @@ enum ProjectBindingExecutionError: Error, Equatable, LocalizedError {
     case bindingAlreadyExists(UUID)
     case bindingSetChanged
     case projectNotFound(UUID)
+    case proposedProjectChanged(UUID)
     case collectionNotFound(UUID)
     case collectionChanged(UUID)
     case collectionMembersChanged(UUID)
@@ -859,6 +884,8 @@ enum ProjectBindingExecutionError: Error, Equatable, LocalizedError {
             "The selected Project Bindings changed after preview."
         case let .projectNotFound(id):
             "Project \(id.uuidString) is no longer persisted."
+        case let .proposedProjectChanged(id):
+            "Project \(id.uuidString) changed after preview. Choose the Project again."
         case let .collectionNotFound(id):
             "Collection \(id.uuidString) is no longer persisted."
         case let .collectionChanged(id):
@@ -1343,8 +1370,24 @@ enum ProjectBindingService {
             throw ProjectBindingExecutionError.bindingAlreadyExists(preview.intent.id)
         }
 
+        let projects = try modelContext.fetch(FetchDescriptor<BoundProjectRecord>())
+        if let proposed = preview.proposedProject {
+            guard proposed.id == preview.intent.projectID,
+                  !projects.contains(where: { $0.id == proposed.id }),
+                  BoundProjectSupport.inspectNewRoot(
+                    at: URL(fileURLWithPath: proposed.snapshot.locatorPath),
+                    existingProjects: projects
+                  ) == .success(proposed.snapshot)
+            else {
+                throw ProjectBindingExecutionError.proposedProjectChanged(proposed.id)
+            }
+            modelContext.insert(proposed.makeRecord())
+        }
+
         if let change = preview.projectPolicyChange {
-            let projects = try modelContext.fetch(FetchDescriptor<BoundProjectRecord>())
+            guard preview.proposedProject == nil else {
+                throw ProjectBindingExecutionError.gitExcludePolicyChanged(change.projectID)
+            }
             guard let project = projects.first(where: { $0.id == change.projectID }) else {
                 throw ProjectBindingExecutionError.projectNotFound(change.projectID)
             }
@@ -1788,6 +1831,58 @@ enum ProjectBindingService {
             intent: intent,
             changeSet: state.changeSet,
             projectPolicyChange: policyChange
+        )
+    }
+
+    @MainActor
+    static func bindingConfirmationPreview(
+        intent: ProjectBindingIntentSnapshot,
+        proposedProject: ProposedBoundProject,
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) throws -> ProjectBindingConfirmationPreview {
+        guard intent.projectID == proposedProject.id else {
+            throw ProjectBindingExecutionError.projectNotFound(intent.projectID)
+        }
+        let bindings = try modelContext.fetch(FetchDescriptor<ProjectCollectionBindingRecord>())
+        guard !bindings.contains(where: { $0.id == intent.id }) else {
+            throw ProjectBindingExecutionError.bindingAlreadyExists(intent.id)
+        }
+        let projects = try modelContext.fetch(FetchDescriptor<BoundProjectRecord>())
+        guard !projects.contains(where: { $0.id == proposedProject.id }),
+              BoundProjectSupport.inspectNewRoot(
+                at: URL(fileURLWithPath: proposedProject.snapshot.locatorPath),
+                existingProjects: projects
+              ) == .success(proposedProject.snapshot)
+        else {
+            throw ProjectBindingExecutionError.proposedProjectChanged(proposedProject.id)
+        }
+        let projection = ProjectBindingIntentProjection(
+            affectedProjectIDs: [proposedProject.id]
+        )
+        let state = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: projection,
+            gitExcludeMode: .planned,
+            additionalBindings: [intent],
+            additionalProjects: [proposedProject],
+            projectPolicyOverrides: [
+                proposedProject.id: proposedProject.manageGitExclude,
+            ]
+        )
+        return ProjectBindingConfirmationPreview(
+            intent: intent,
+            changeSet: state.changeSet,
+            proposedProject: proposedProject
         )
     }
 
@@ -2647,6 +2742,40 @@ enum ProjectBindingService {
     }
 
     @MainActor
+    static func reapplyProjectPreview(
+        projectID: UUID,
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) throws -> ProjectBindingBatchPreview {
+        let projects = try modelContext.fetch(FetchDescriptor<BoundProjectRecord>())
+        guard projects.contains(where: { $0.id == projectID }) else {
+            throw ProjectBindingExecutionError.projectNotFound(projectID)
+        }
+        let projection = ProjectBindingIntentProjection(
+            affectedProjectIDs: [projectID],
+            operationSelection: .reapplyOnly
+        )
+        let changeSet = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: projection,
+            gitExcludeMode: .planned
+        ).changeSet
+        return ProjectBindingBatchPreview(
+            executionProjection: projection,
+            changeSet: changeSet
+        )
+    }
+
+    @MainActor
     static func cleanStaleLinksPreview(
         modelContext: ModelContext,
         skills: [Skill],
@@ -3114,9 +3243,14 @@ enum ProjectBindingService {
         intentProjection: ProjectBindingIntentProjection,
         gitExcludeMode: ProjectGitExcludeDesiredMode = .none,
         additionalBindings: [ProjectBindingIntentSnapshot] = [],
+        additionalProjects: [ProposedBoundProject] = [],
         projectPolicyOverrides: [UUID: Bool] = [:]
     ) throws -> ProjectBindingCurrentExecutionState {
-        let projectRecords = try modelContext.fetch(FetchDescriptor<BoundProjectRecord>())
+        let storedProjectRecords = try modelContext.fetch(FetchDescriptor<BoundProjectRecord>())
+        let storedProjectIDs = Set(storedProjectRecords.map(\.id))
+        let projectRecords = storedProjectRecords + additionalProjects.compactMap { project in
+            storedProjectIDs.contains(project.id) ? nil : project.makeRecord()
+        }
         let bindingRecords = try modelContext.fetch(FetchDescriptor<ProjectCollectionBindingRecord>())
         let collectionRecords = try modelContext.fetch(FetchDescriptor<CollectionRecord>())
         let ledgerRecords = try modelContext.fetch(FetchDescriptor<ManagedProjectLinkRecord>())
@@ -4351,6 +4485,7 @@ enum ProjectBindingService {
                     let diagnostics = try service.assess(request)
                     outcomes.append(ProjectBindingReaderOutcome(
                         key: link.key,
+                        bindingIDs: link.bindingIDs,
                         destinationID: destinationID,
                         surfaceID: edge.surfaceID,
                         diagnostics: diagnostics
