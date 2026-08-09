@@ -30,6 +30,66 @@ struct AgentDefinition: Sendable {
     }
 }
 
+enum SkillDestinationLocation: Equatable, Sendable {
+    case projectRelative(String)
+    case homeRelative(String)
+
+    func resolve(projectURL: URL, homeURL: URL) -> URL {
+        switch self {
+        case let .projectRelative(path):
+            projectURL.appendingPathComponent(path).standardizedFileURL
+        case let .homeRelative(path):
+            homeURL.appendingPathComponent(path).standardizedFileURL
+        }
+    }
+}
+
+struct SkillDestinationDefinition: Equatable, Sendable {
+    let id: String
+    let location: SkillDestinationLocation
+    let readerSurfaceIDs: Set<String>
+    let stableEligible: Bool
+}
+
+enum ReaderScopeLocation: Equatable, Sendable {
+    case homeRelative(String)
+    case absolute(String)
+    case unavailable(String)
+
+    func resolve(homeURL: URL) -> URL? {
+        switch self {
+        case let .homeRelative(path):
+            homeURL.appendingPathComponent(path).standardizedFileURL
+        case let .absolute(path):
+            URL(fileURLWithPath: path).standardizedFileURL
+        case .unavailable:
+            nil
+        }
+    }
+}
+
+struct ReaderScopeDefinition: Equatable, Sendable {
+    enum Kind: String, Equatable, Sendable {
+        case personal
+        case enterprise
+        case user
+        case admin
+        case system
+    }
+
+    let id: String
+    let kind: Kind
+    let location: ReaderScopeLocation
+}
+
+struct ProjectReaderSurfaceDefinition: Equatable, Sendable {
+    let id: String
+    let readerID: String
+    let executableName: String
+    let versionArguments: [String]
+    let scopes: [ReaderScopeDefinition]
+}
+
 enum AgentRegistry {
     private static let installTargetIDs: Set<String> = [
         "claude-code",
@@ -70,6 +130,95 @@ enum AgentRegistry {
     static var canonicalGlobalSkillsDir: URL {
         xdgConfig.appendingPathComponent("agents/skills")
     }
+
+    /// Physical destinations are product definitions. Compatibility evidence only decides
+    /// which Reader × Destination edges may expose them in Stable UI.
+    static let skillDestinations: [SkillDestinationDefinition] = [
+        .init(
+            id: "claude-project-skills",
+            location: .projectRelative(".claude/skills"),
+            readerSurfaceIDs: ["claude-code-cli"],
+            stableEligible: true
+        ),
+        .init(
+            id: "agents-project-skills",
+            location: .projectRelative(".agents/skills"),
+            readerSurfaceIDs: ["codex-cli"],
+            stableEligible: true
+        ),
+        .init(
+            id: "github-project-skills",
+            location: .projectRelative(".github/skills"),
+            readerSurfaceIDs: [],
+            stableEligible: true
+        ),
+        .init(
+            id: "gemini-project-skills",
+            location: .projectRelative(".gemini/skills"),
+            readerSurfaceIDs: [],
+            stableEligible: true
+        ),
+        .init(
+            id: "opencode-project-skills",
+            location: .projectRelative(".opencode/skills"),
+            readerSurfaceIDs: [],
+            stableEligible: true
+        ),
+        .init(
+            id: "qwen-project-skills",
+            location: .projectRelative(".qwen/skills"),
+            readerSurfaceIDs: [],
+            stableEligible: true
+        ),
+        .init(
+            id: "cursor-project-skills",
+            location: .projectRelative(".cursor/skills"),
+            readerSurfaceIDs: [],
+            stableEligible: true
+        ),
+        .init(
+            id: "codex-legacy-user-skills",
+            location: .homeRelative(".codex/skills"),
+            readerSurfaceIDs: ["codex-cli"],
+            stableEligible: false
+        ),
+    ]
+
+    static let projectReaderSurfaces: [ProjectReaderSurfaceDefinition] = [
+        .init(
+            id: "claude-code-cli",
+            readerID: "claude-code",
+            executableName: "claude",
+            versionArguments: ["--version"],
+            scopes: [
+                .init(id: "claude-personal", kind: .personal, location: .homeRelative(".claude/skills")),
+                .init(
+                    id: "claude-enterprise",
+                    kind: .enterprise,
+                    location: .unavailable(
+                        "Claude documents enterprise Skills through managed settings, not a portable directory."
+                    )
+                ),
+            ]
+        ),
+        .init(
+            id: "codex-cli",
+            readerID: "codex",
+            executableName: "codex",
+            versionArguments: ["--version"],
+            scopes: [
+                .init(id: "codex-user", kind: .user, location: .homeRelative(".agents/skills")),
+                .init(id: "codex-admin", kind: .admin, location: .absolute("/etc/codex/skills")),
+                .init(
+                    id: "codex-system",
+                    kind: .system,
+                    location: .unavailable(
+                        "Codex documents the system scope as bundled and does not expose a filesystem directory."
+                    )
+                ),
+            ]
+        ),
+    ]
 
     static let all: [AgentDefinition] = [
         .init(id: "claude-code",    displayName: "Claude Code",     icon: "terminal",         globalSkillsDir: home.appendingPathComponent(".claude/skills"),             detectPath: ".claude", cliCommands: ["claude"]),
