@@ -37,17 +37,34 @@ enum CollectionSupport {
         return resolved.persistenceID == skill.persistenceID || resolved.id == skill.id
     }
 
+    /// Protect links referenced by any remaining intent edge at the same physical Destination.
+    /// The current `(Collection, Agent)` edge is the only edge excluded from the scan.
     static func protectedMountedMemberIDs(
         excluding collection: CollectionRecord,
         agentID: String,
         collections: [CollectionRecord],
-        skills: [Skill]
+        skills: [Skill],
+        importedPaths: [String: String] = AgentRegistry.storedImportedAgentFolders()
     ) -> Set<String> {
+        guard let currentAgent = AgentRegistry.agent(id: agentID) else { return [] }
+        let currentDestination = AgentRegistry.resolvedSkillsDir(
+            for: currentAgent,
+            importedPaths: importedPaths
+        ).resolvingSymlinksInPath().standardizedFileURL.path
+
         // ponytail: O(n²) collection/member scan; add a per-agent index only if real collection scale makes this measurable.
-        Set(collections
-            .filter { $0.id != collection.id && $0.mountedAgentIDs.contains(agentID) }
-            .flatMap { resolveMemberIDs($0.memberSkillIDs, skills: skills).members }
-            .map(\.persistenceID))
+        return Set(collections.flatMap { candidate in
+            candidate.mountedAgentIDs.flatMap { candidateAgentID -> [Skill] in
+                guard !(candidate.id == collection.id && candidateAgentID == agentID),
+                      let candidateAgent = AgentRegistry.agent(id: candidateAgentID),
+                      AgentRegistry.resolvedSkillsDir(
+                        for: candidateAgent,
+                        importedPaths: importedPaths
+                      ).resolvingSymlinksInPath().standardizedFileURL.path == currentDestination
+                else { return [] }
+                return resolveMemberIDs(candidate.memberSkillIDs, skills: skills).members
+            }
+        }.map(\.persistenceID))
     }
 
     private static func resolveMemberID(_ id: String, skills: [Skill]) -> Skill? {

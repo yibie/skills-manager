@@ -262,4 +262,37 @@ struct ActivationServiceTests {
         #expect(report2.skipped.count == 1)
         #expect(fm.fileExists(atPath: realDir.path))
     }
+
+    @Test
+    func unmountKeepsUnownedSymlink() throws {
+        let root = try makeSandbox()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let origin = root.appendingPathComponent("origin")
+        let agentDir = root.appendingPathComponent("agent")
+        let canonical = root.appendingPathComponent("canonical")
+        let unownedTarget = root.appendingPathComponent("unowned")
+        let skill = try makeLocalSkill(name: "commit", originDir: origin)
+        _ = try ActivationService.mount(
+            skills: [skill],
+            agentSkillsDir: agentDir,
+            canonicalDir: canonical
+        )
+        let link = agentDir.appendingPathComponent("commit")
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createDirectory(at: unownedTarget, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            atPath: link.path,
+            withDestinationPath: unownedTarget.path
+        )
+
+        let report = ActivationService.unmount(
+            skills: [skill],
+            agentSkillsDir: agentDir,
+            canonicalDir: canonical
+        )
+
+        #expect(report.changed.isEmpty)
+        #expect(report.skipped.count == 1)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == unownedTarget.path)
+    }
 }

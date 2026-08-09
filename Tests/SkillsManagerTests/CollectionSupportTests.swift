@@ -104,31 +104,124 @@ struct CollectionSupportTests {
     }
 
     @Test
-    func protectsMembersMountedByAnotherCollectionOnSameAgentOnly() {
+    func protectsMembersMountedBySameCollectionThroughSharedDestination() {
+        let shared = skill(id: "local:shared", name: "shared")
+        let collection = CollectionRecord(
+            name: "Shared destination",
+            memberSkillIDs: [shared.persistenceID],
+            mountedAgentIDs: ["cline", "warp"]
+        )
+
+        #expect(CollectionSupport.protectedMountedMemberIDs(
+            excluding: collection,
+            agentID: "cline",
+            collections: [collection],
+            skills: [shared],
+            importedPaths: [:]
+        ) == [shared.persistenceID])
+    }
+
+    @Test
+    func protectsMembersMountedByOtherCollectionsThroughSharedDestination() {
+        let shared = skill(id: "local:shared", name: "shared")
+        let mine = CollectionRecord(
+            name: "Mine",
+            memberSkillIDs: [shared.persistenceID],
+            mountedAgentIDs: ["amp"]
+        )
+        let kimi = CollectionRecord(
+            name: "Kimi",
+            memberSkillIDs: [shared.persistenceID],
+            mountedAgentIDs: ["kimi-cli"]
+        )
+        let replit = CollectionRecord(
+            name: "Replit",
+            memberSkillIDs: [shared.persistenceID],
+            mountedAgentIDs: ["replit"]
+        )
+
+        #expect(CollectionSupport.protectedMountedMemberIDs(
+            excluding: mine,
+            agentID: "amp",
+            collections: [mine, kimi, replit],
+            skills: [shared],
+            importedPaths: [:]
+        ) == [shared.persistenceID])
+    }
+
+    @Test
+    func ignoresReferencesMountedToDistinctDestinations() {
         let shared = skill(id: "local:shared", name: "shared")
         let mine = CollectionRecord(name: "Mine", memberSkillIDs: [shared.persistenceID], mountedAgentIDs: ["codex"])
-        let sameAgent = CollectionRecord(name: "Same", memberSkillIDs: [shared.persistenceID], mountedAgentIDs: ["codex"])
         let differentAgent = CollectionRecord(name: "Different", memberSkillIDs: [shared.persistenceID], mountedAgentIDs: ["claude-code"])
 
         #expect(CollectionSupport.protectedMountedMemberIDs(
             excluding: mine,
             agentID: "codex",
-            collections: [mine, sameAgent, differentAgent],
-            skills: [shared]
-        ) == [shared.persistenceID])
-
-        #expect(CollectionSupport.protectedMountedMemberIDs(
-            excluding: mine,
-            agentID: "claude-code",
-            collections: [mine, sameAgent, differentAgent],
-            skills: [shared]
-        ) == [shared.persistenceID])
-
-        #expect(CollectionSupport.protectedMountedMemberIDs(
-            excluding: mine,
-            agentID: "codex",
             collections: [mine, differentAgent],
-            skills: [shared]
+            skills: [shared],
+            importedPaths: [:]
+        ).isEmpty)
+    }
+
+    @Test
+    func resolvesImportedAndSymlinkedDestinationAliases() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("collection-destination-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let destination = root.appendingPathComponent("shared")
+        let alias = root.appendingPathComponent("alias")
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            atPath: alias.path,
+            withDestinationPath: destination.path
+        )
+        let shared = skill(id: "local:shared", name: "shared")
+        let mine = CollectionRecord(
+            name: "Mine",
+            memberSkillIDs: [shared.persistenceID],
+            mountedAgentIDs: ["cursor"]
+        )
+        let other = CollectionRecord(
+            name: "Other",
+            memberSkillIDs: [shared.persistenceID],
+            mountedAgentIDs: ["codex"]
+        )
+
+        #expect(CollectionSupport.protectedMountedMemberIDs(
+            excluding: mine,
+            agentID: "cursor",
+            collections: [mine, other],
+            skills: [shared],
+            importedPaths: ["cursor": alias.path, "codex": destination.path]
+        ) == [shared.persistenceID])
+    }
+
+    @Test
+    func collectionDeletionKeepsSharedLinkUntilLastIntentEdge() {
+        let shared = skill(id: "local:shared", name: "shared")
+        let collection = CollectionRecord(
+            name: "Delete me",
+            memberSkillIDs: [shared.persistenceID],
+            mountedAgentIDs: ["cline", "warp"]
+        )
+
+        #expect(CollectionSupport.protectedMountedMemberIDs(
+            excluding: collection,
+            agentID: "cline",
+            collections: [collection],
+            skills: [shared],
+            importedPaths: [:]
+        ) == [shared.persistenceID])
+
+        collection.mountedAgentIDs.removeAll { $0 == "cline" }
+
+        #expect(CollectionSupport.protectedMountedMemberIDs(
+            excluding: collection,
+            agentID: "warp",
+            collections: [collection],
+            skills: [shared],
+            importedPaths: [:]
         ).isEmpty)
     }
 }
