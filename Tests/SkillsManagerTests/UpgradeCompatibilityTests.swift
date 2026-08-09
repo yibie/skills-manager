@@ -1,32 +1,76 @@
+import CryptoKit
 import Foundation
 import SwiftData
 import Testing
 @testable import SkillsManager
 
 struct UpgradeCompatibilityTests {
-    private func currentSkill() -> Skill {
-        let dir = URL(fileURLWithPath: "/tmp/skills/review")
-        return Skill(
-            id: "legacy:review",
-            name: "review",
-            displayName: "Review",
-            baseDescription: "",
-            baseDescriptionLocale: "en",
-            localizedDescription: nil,
-            source: .local,
-            version: nil,
-            filePath: dir.appendingPathComponent("SKILL.md"),
-            directoryPath: dir,
-            provenance: SkillProvenance(
-                provider: .skillsManager,
-                sourceURL: URL(string: "https://github.com/example/repo"),
-                skillID: "review"
-            ),
-            compatibleAgents: [],
-            tags: [],
-            markdownContent: "",
-            frontmatter: [:]
-        )
+    private struct Manifest: Decodable {
+        struct Release: Decodable {
+            let tag: String
+            let commitSHA: String
+            let appVersion: String
+            let build: String
+        }
+
+        struct Store: Decodable {
+            let file: String
+            let sha256: String
+            let walCheckpointed: Bool
+        }
+
+        struct SourceFile: Decodable {
+            let path: String
+            let sha256: String
+        }
+
+        struct Expected: Decodable {
+            struct Skill: Decodable {
+                let skillID: String
+                let isStarred: Bool
+                let installState: String
+                let installedAtUnixSeconds: Double?
+                let notes: String?
+            }
+
+            struct Collection: Decodable {
+                let id: UUID
+                let name: String
+                let sortOrder: Int
+                let memberSkillIDs: [String]
+                let mountedAgentIDs: [String]
+                let projectPaths: [String]
+            }
+
+            let skills: [Skill]
+            let collections: [Collection]
+        }
+
+        let schemaVersion: Int
+        let release: Release
+        let sourceFiles: [SourceFile]
+        let store: Store
+        let expected: Expected
+    }
+
+    private static let releaseCommit = "79e1d278674608054637f225cdbb65cc017f5308"
+
+    private var fixtureDirectory: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/Upgrade/v2.0.0", isDirectory: true)
+    }
+
+    private func loadManifest() throws -> Manifest {
+        let data = try Data(contentsOf: fixtureDirectory.appendingPathComponent("manifest.json"))
+        return try JSONDecoder().decode(Manifest.self, from: data)
+    }
+
+    private func sha256(of url: URL) throws -> String {
+        SHA256.hash(data: try Data(contentsOf: url))
+            .map { String(format: "%02x", $0) }
+            .joined()
     }
 
     @MainActor
@@ -44,81 +88,107 @@ struct UpgradeCompatibilityTests {
         return ModelContext(container)
     }
 
+    @MainActor
+    private func verifyReleasedRows(in context: ModelContext, expected: Manifest.Expected) throws {
+        let skills = try context.fetch(FetchDescriptor<SkillRecord>()).sorted { $0.skillID < $1.skillID }
+        let expectedSkills = expected.skills.sorted { $0.skillID < $1.skillID }
+        #expect(skills.count == expectedSkills.count)
+
+        for (skill, expectedSkill) in zip(skills, expectedSkills) {
+            #expect(skill.skillID == expectedSkill.skillID)
+            #expect(skill.isStarred == expectedSkill.isStarred)
+            #expect(skill.installState == expectedSkill.installState)
+            #expect(skill.notes == expectedSkill.notes)
+            if let expectedTimestamp = expectedSkill.installedAtUnixSeconds {
+                #expect(skill.installedAt != nil)
+                if let installedAt = skill.installedAt {
+                    #expect(abs(installedAt.timeIntervalSince1970 - expectedTimestamp) < 0.001)
+                }
+            } else {
+                #expect(skill.installedAt == nil)
+            }
+        }
+
+        let collections = try context.fetch(FetchDescriptor<CollectionRecord>()).sorted { $0.id.uuidString < $1.id.uuidString }
+        let expectedCollections = expected.collections.sorted { $0.id.uuidString < $1.id.uuidString }
+        #expect(collections.count == expectedCollections.count)
+
+        for (collection, expectedCollection) in zip(collections, expectedCollections) {
+            #expect(collection.id == expectedCollection.id)
+            #expect(collection.name == expectedCollection.name)
+            #expect(collection.sortOrder == expectedCollection.sortOrder)
+            #expect(collection.memberSkillIDs == expectedCollection.memberSkillIDs)
+            #expect(collection.mountedAgentIDs == expectedCollection.mountedAgentIDs)
+            #expect(collection.projectPaths == expectedCollection.projectPaths)
+            #expect(!collection.projectPaths.isEmpty)
+        }
+    }
+
     @Test @MainActor
-    func skillRecordStoreOpensWithCurrentSchemaAndRoundTripsCollections() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("swiftdata-upgrade-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let storeURL = root.appendingPathComponent("SkillsManager.sqlite")
+    func releasedV2StoreOpensWithCurrentSchemaAndSurvivesRoundTrip() throws {
+        let manifest = try loadManifest()
+        #expect(manifest.release.tag == "v2.0.0")
+        #expect(manifest.release.commitSHA == Self.releaseCommit)
+        #expect(manifest.release.appVersion == "2.0.0")
+        #expect(manifest.release.build == "200")
+        #expect(manifest.schemaVersion == 1)
+        #expect(manifest.store.walCheckpointed)
+
+        let sourceHashes = Dictionary(uniqueKeysWithValues: manifest.sourceFiles.map { ($0.path, $0.sha256) })
+        #expect(sourceHashes == [
+            "SkillsManager/Models/Skill.swift": "b709ee6ff42808a0f77423d382daf170c18be5ae67918cf75f5206f314a4db5b",
+            "SkillsManager/Models/Collection.swift": "2d4e4e8f4336f33260e9ff1be5a0265584516479fc2f95ba24d141f716d72e35",
+        ])
+
+        let review = try #require(manifest.expected.skills.first { $0.skillID == "legacy:review" })
+        #expect(review.isStarred)
+        #expect(review.installState == "trial")
+        #expect(review.installedAtUnixSeconds == 1_700_000_000)
+        #expect(review.notes == "Persisted by the released v2.0.0 schema")
+
+        let format = try #require(manifest.expected.skills.first { $0.skillID == "legacy:format" })
+        #expect(!format.isStarred)
+        #expect(format.installState == "installed")
+
+        let releasedCollection = try #require(manifest.expected.collections.first)
+        #expect(releasedCollection.id == UUID(uuidString: "11111111-2222-3333-4444-555555555555"))
+        #expect(releasedCollection.memberSkillIDs == ["legacy:review", "legacy:format"])
+        #expect(releasedCollection.mountedAgentIDs == ["claude-code", "codex"])
+        #expect(releasedCollection.projectPaths == ["/Users/released-user/Projects/legacy-binding-placeholder"])
+
+        let releasedStore = fixtureDirectory.appendingPathComponent(manifest.store.file)
+        #expect(try sha256(of: releasedStore) == manifest.store.sha256)
+
+        let temporaryDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("skills-manager-v2-upgrade-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
+        let storeURL = temporaryDirectory.appendingPathComponent(manifest.store.file)
+        try FileManager.default.copyItem(at: releasedStore, to: storeURL)
 
         do {
-            let oldSchema = Schema([SkillRecord.self])
-            let oldContainer = try ModelContainer(
-                for: oldSchema,
-                configurations: [
-                    ModelConfiguration("SkillsManager", schema: oldSchema, url: storeURL),
-                ]
-            )
-            let oldContext = ModelContext(oldContainer)
-            oldContext.insert(SkillRecord(skillID: "legacy:review", isStarred: true, installState: "trial"))
-            try oldContext.save()
+            let context = try makeCurrentContext(storeURL: storeURL)
+            try verifyReleasedRows(in: context, expected: manifest.expected)
+
+            context.insert(SkillRecord(skillID: "upgrade:round-trip", installState: "installed"))
+            context.insert(CollectionRecord(
+                id: UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!,
+                name: "Upgrade round trip"
+            ))
+            try context.save()
         }
 
         do {
-            let currentContext = try makeCurrentContext(storeURL: storeURL)
+            let context = try makeCurrentContext(storeURL: storeURL)
+            let skills = try context.fetch(FetchDescriptor<SkillRecord>())
+            let collections = try context.fetch(FetchDescriptor<CollectionRecord>())
+            #expect(skills.contains { $0.skillID == "upgrade:round-trip" })
+            #expect(collections.contains { $0.name == "Upgrade round trip" })
 
-            let skills = try currentContext.fetch(FetchDescriptor<SkillRecord>())
-            #expect(skills.count == 1)
-            #expect(skills[0].skillID == "legacy:review")
-            #expect(skills[0].isStarred)
-            #expect(skills[0].installState == "trial")
-
-            let collection = CollectionRecord(
-                name: "Pinned",
-                memberSkillIDs: ["legacy:review"],
-                mountedAgentIDs: ["codex"]
-            )
-            currentContext.insert(collection)
-            try currentContext.save()
-
-            let collections = try currentContext.fetch(FetchDescriptor<CollectionRecord>())
-            #expect(collections.count == 1)
-            #expect(collections[0].memberSkillIDs == ["legacy:review"])
-            #expect(collections[0].mountedAgentIDs == ["codex"])
-        }
-
-        for _ in 0..<2 {
-            let currentContext = try makeCurrentContext(storeURL: storeURL)
-            let skills = try currentContext.fetch(FetchDescriptor<SkillRecord>())
-            let collections = try currentContext.fetch(FetchDescriptor<CollectionRecord>())
-
-            #expect(skills.count == 1)
-            #expect(skills[0].skillID == "legacy:review")
-            #expect(skills[0].isStarred)
-            #expect(skills[0].installState == "trial")
-            #expect(collections.count == 1)
-            #expect(collections[0].memberSkillIDs == ["legacy:review"])
-            #expect(collections[0].mountedAgentIDs == ["codex"])
-        }
-
-        do {
-            let currentContext = try makeCurrentContext(storeURL: storeURL)
-            let skill = currentSkill()
-
-            let first = SkillRecord.recordForStarWrite(for: skill, in: currentContext)
-            first.isStarred = false
-            try currentContext.save()
-
-            let second = SkillRecord.recordForStarWrite(for: skill, in: currentContext)
-            second.isStarred = true
-            try currentContext.save()
-
-            let skills = try currentContext.fetch(FetchDescriptor<SkillRecord>())
-            #expect(skills.count == 1)
-            #expect(skills[0].skillID == skill.persistenceID)
-            #expect(skills[0].isStarred)
-            #expect(skills[0].installState == "trial")
+            let releasedSkillIDs = Set(manifest.expected.skills.map(\.skillID))
+            #expect(Set(skills.map(\.skillID)).isSuperset(of: releasedSkillIDs))
+            let releasedCollectionIDs = Set(manifest.expected.collections.map(\.id))
+            #expect(Set(collections.map(\.id)).isSuperset(of: releasedCollectionIDs))
         }
     }
 }

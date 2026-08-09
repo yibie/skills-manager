@@ -1,0 +1,64 @@
+{
+  "expected" : {
+    "collections" : [
+      {
+        "id" : "11111111-2222-3333-4444-555555555555",
+        "memberSkillIDs" : [
+          "legacy:review",
+          "legacy:format"
+        ],
+        "mountedAgentIDs" : [
+          "claude-code",
+          "codex"
+        ],
+        "name" : "Release 2.0 Fixture",
+        "projectPaths" : [
+          "/Users/released-user/Projects/legacy-binding-placeholder"
+        ],
+        "sortOrder" : 7
+      }
+    ],
+    "skills" : [
+      {
+        "installState" : "trial",
+        "installedAtUnixSeconds" : 1700000000,
+        "isStarred" : true,
+        "notes" : "Persisted by the released v2.0.0 schema",
+        "skillID" : "legacy:review"
+      },
+      {
+        "installState" : "installed",
+        "isStarred" : false,
+        "skillID" : "legacy:format"
+      }
+    ]
+  },
+  "generationEnvironment" : {
+    "architecture" : "arm64",
+    "macOSVersion" : "27.0",
+    "swiftVersion" : "Apple Swift version 6.4 (swiftlang-6.4.0.20.104 clang-2100.3.20.102)",
+    "xcodeVersion" : "Xcode 27.0 Build version 27A5194q"
+  },
+  "release" : {
+    "appVersion" : "2.0.0",
+    "build" : "200",
+    "commitSHA" : "79e1d278674608054637f225cdbb65cc017f5308",
+    "tag" : "v2.0.0"
+  },
+  "schemaVersion" : 1,
+  "sourceFiles" : [
+    {
+      "path" : "SkillsManager/Models/Skill.swift",
+      "sha256" : "b709ee6ff42808a0f77423d382daf170c18be5ae67918cf75f5206f314a4db5b"
+    },
+    {
+      "path" : "SkillsManager/Models/Collection.swift",
+      "sha256" : "2d4e4e8f4336f33260e9ff1be5a0265584516479fc2f95ba24d141f716d72e35"
+    }
+  ],
+  "store" : {
+    "file" : "SkillsManager.sqlite",
+    "sha256" : "7910db80ea132f9d55fc05f82852cd2c8b6c90bfeb19c1a53719ac31792ab134",
+    "walCheckpointed" : true
+  }
+}
