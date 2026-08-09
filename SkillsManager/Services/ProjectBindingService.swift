@@ -1,0 +1,1138 @@
+import Darwin
+import Foundation
+
+struct ProjectBindingCollectionSnapshot: Sendable {
+    let id: UUID
+    let memberSkillIDs: [String]
+
+    init(id: UUID, memberSkillIDs: [String]) {
+        self.id = id
+        self.memberSkillIDs = memberSkillIDs
+    }
+
+    init(_ record: CollectionRecord) {
+        id = record.id
+        memberSkillIDs = record.memberSkillIDs
+    }
+}
+
+struct ProjectBindingIntentSnapshot: Sendable {
+    let id: UUID
+    let projectID: UUID
+    let collectionID: UUID
+    let destinationIDs: [String]
+
+    init(id: UUID, projectID: UUID, collectionID: UUID, destinationIDs: [String]) {
+        self.id = id
+        self.projectID = projectID
+        self.collectionID = collectionID
+        self.destinationIDs = destinationIDs
+    }
+
+    init(_ record: ProjectCollectionBindingRecord) {
+        id = record.id
+        projectID = record.projectID
+        collectionID = record.collectionID
+        destinationIDs = record.destinationIDs
+    }
+}
+
+struct ManagedProjectLinkSnapshot: Equatable, Sendable {
+    let id: UUID
+    let projectID: UUID
+    let destinationID: String
+    let skillID: String
+    let linkPath: String
+    let lastWrittenTargetPath: String
+    let cleanupState: String
+
+    init(
+        id: UUID,
+        projectID: UUID,
+        destinationID: String,
+        skillID: String,
+        linkPath: String,
+        lastWrittenTargetPath: String,
+        cleanupState: String = ManagedProjectLinkCleanupState.active.rawValue
+    ) {
+        self.id = id
+        self.projectID = projectID
+        self.destinationID = destinationID
+        self.skillID = skillID
+        self.linkPath = linkPath
+        self.lastWrittenTargetPath = lastWrittenTargetPath
+        self.cleanupState = cleanupState
+    }
+
+    init(_ record: ManagedProjectLinkRecord) {
+        id = record.id
+        projectID = record.projectID
+        destinationID = record.destinationID
+        skillID = record.skillID
+        linkPath = record.linkPath
+        lastWrittenTargetPath = record.lastWrittenTargetPath
+        cleanupState = record.cleanupState
+    }
+}
+
+enum ProjectBindingProjectAvailability: Equatable, Sendable {
+    case available(BoundProjectSnapshot)
+    case unavailable(BoundProjectIssue)
+}
+
+struct ProjectBindingProjectSnapshot: Equatable, Sendable {
+    let id: UUID
+    let locatorPath: String
+    let availability: ProjectBindingProjectAvailability
+}
+
+struct ProjectBindingGraphInput: Sendable {
+    let projects: [ProjectBindingProjectSnapshot]
+    let bindings: [ProjectBindingIntentSnapshot]
+    let collections: [ProjectBindingCollectionSnapshot]
+    let skills: [Skill]
+    let compatibility: ProjectBindingCompatibility
+    let canonicalLibraryURL: URL
+    let homeURL: URL
+
+    init(
+        projects: [ProjectBindingProjectSnapshot],
+        bindings: [ProjectBindingIntentSnapshot],
+        collections: [ProjectBindingCollectionSnapshot],
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) {
+        self.projects = projects
+        self.bindings = bindings
+        self.collections = collections
+        self.skills = skills
+        self.compatibility = compatibility
+        self.canonicalLibraryURL = canonicalLibraryURL
+        self.homeURL = homeURL
+    }
+
+    init(
+        projectRecords: [BoundProjectRecord],
+        projectValidations: [UUID: Result<BoundProjectSnapshot, BoundProjectIssue>],
+        bindingRecords: [ProjectCollectionBindingRecord],
+        collectionRecords: [CollectionRecord],
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) {
+        projects = projectRecords.map { record in
+            let availability: ProjectBindingProjectAvailability
+            switch projectValidations[record.id] {
+            case let .success(snapshot):
+                availability = .available(snapshot)
+            case let .failure(issue):
+                availability = .unavailable(issue)
+            case nil:
+                availability = .unavailable(.projectUnavailable)
+            }
+            return ProjectBindingProjectSnapshot(
+                id: record.id,
+                locatorPath: record.path,
+                availability: availability
+            )
+        }
+        bindings = bindingRecords.map(ProjectBindingIntentSnapshot.init)
+        collections = collectionRecords.map(ProjectBindingCollectionSnapshot.init)
+        self.skills = skills
+        self.compatibility = compatibility
+        self.canonicalLibraryURL = canonicalLibraryURL
+        self.homeURL = homeURL
+    }
+}
+
+struct ExpectedProjectLinkKey: Hashable, Comparable, Sendable {
+    let projectID: UUID
+    let physicalDestinationPath: String
+    let linkName: String
+
+    static func < (lhs: ExpectedProjectLinkKey, rhs: ExpectedProjectLinkKey) -> Bool {
+        if lhs.projectID.uuidString != rhs.projectID.uuidString {
+            return lhs.projectID.uuidString < rhs.projectID.uuidString
+        }
+        if lhs.physicalDestinationPath != rhs.physicalDestinationPath {
+            return lhs.physicalDestinationPath < rhs.physicalDestinationPath
+        }
+        return lhs.linkName < rhs.linkName
+    }
+}
+
+struct ExpectedProjectLink: Equatable, Sendable {
+    let key: ExpectedProjectLinkKey
+    let projectRootURL: URL
+    let linkURL: URL
+    let canonicalSourceURL: URL
+    let bindingIDs: [UUID]
+    let destinationIDs: [String]
+    let skillIDs: [String]
+    let volumeSupportsCaseSensitiveNames: Bool
+}
+
+enum ProjectBindingConflictKind: Equatable, Sendable {
+    case missingCollection(UUID)
+    case missingSkill(String)
+    case unsupportedDestination(String)
+    case differentCanonicalSources([String])
+    case canonicalSourceMissing(String)
+    case canonicalSourceUnavailable(String)
+    case destinationUnavailable(String)
+    case destinationIsNotDirectory
+    case directoryNameCollision([String])
+    case realObject
+    case wrongSourceSymlink(rawTargetPath: String)
+    case unownedCanonicalLink
+}
+
+struct ProjectBindingConflict: Equatable, Sendable {
+    let projectID: UUID?
+    let bindingIDs: [UUID]
+    let destinationIDs: [String]
+    let skillIDs: [String]
+    let linkPath: String?
+    let kind: ProjectBindingConflictKind
+}
+
+enum ProjectUnavailableReason: Equatable, Sendable {
+    case missingRecord
+    case validationFailed(BoundProjectIssue)
+}
+
+struct ProjectBindingUnavailableProject: Equatable, Sendable {
+    let projectID: UUID
+    let bindingIDs: [UUID]
+    let reason: ProjectUnavailableReason
+}
+
+struct ExpectedProjectGraph: Equatable, Sendable {
+    let links: [ExpectedProjectLink]
+    let conflicts: [ProjectBindingConflict]
+    let unavailableProjects: [ProjectBindingUnavailableProject]
+}
+
+enum ProjectCanonicalSourceObservation: Equatable, Sendable {
+    case available
+    case missing
+    case unavailable(String)
+}
+
+enum ProjectFilesystemObjectObservation: Equatable, Sendable {
+    case missing
+    case symbolicLink(rawTargetPath: String)
+    case realFile
+    case directory
+    case unavailable(String)
+}
+
+struct ProjectDirectoryEntryObservation: Equatable, Sendable {
+    let name: String
+    let object: ProjectFilesystemObjectObservation
+}
+
+enum ProjectDestinationDirectoryState: Equatable, Sendable {
+    case missing
+    case available(entries: [ProjectDirectoryEntryObservation])
+    case notDirectory
+    case unavailable(String)
+}
+
+struct ProjectDestinationDiskSnapshot: Equatable, Sendable {
+    let projectID: UUID
+    let physicalPath: String
+    let volumeSupportsCaseSensitiveNames: Bool
+    let state: ProjectDestinationDirectoryState
+}
+
+struct ProjectBindingDiskSnapshot: Equatable, Sendable {
+    let canonicalSources: [String: ProjectCanonicalSourceObservation]
+    let destinations: [String: ProjectDestinationDiskSnapshot]
+    let exactObjects: [String: ProjectFilesystemObjectObservation]
+
+    static func capture(
+        graph: ExpectedProjectGraph,
+        managedLinks: [ManagedProjectLinkSnapshot],
+        fileManager: FileManager = .default
+    ) -> ProjectBindingDiskSnapshot {
+        var canonicalSources: [String: ProjectCanonicalSourceObservation] = [:]
+        var destinations: [String: ProjectDestinationDiskSnapshot] = [:]
+        var exactObjects: [String: ProjectFilesystemObjectObservation] = [:]
+
+        for link in graph.links {
+            let sourcePath = link.canonicalSourceURL.standardizedFileURL.path
+            if canonicalSources[sourcePath] == nil {
+                canonicalSources[sourcePath] = inspectCanonicalSource(
+                    at: link.canonicalSourceURL,
+                    fileManager: fileManager
+                )
+            }
+
+            let destinationPath = link.key.physicalDestinationPath
+            if destinations[destinationPath] == nil {
+                destinations[destinationPath] = ProjectDestinationDiskSnapshot(
+                    projectID: link.key.projectID,
+                    physicalPath: destinationPath,
+                    volumeSupportsCaseSensitiveNames: link.volumeSupportsCaseSensitiveNames,
+                    state: inspectDestinationDirectory(
+                        at: URL(fileURLWithPath: destinationPath),
+                        fileManager: fileManager
+                    )
+                )
+            }
+
+            let linkPath = link.linkURL.standardizedFileURL.path
+            if exactObjects[linkPath] == nil {
+                exactObjects[linkPath] = inspectObject(
+                    at: link.linkURL,
+                    fileManager: fileManager
+                )
+            }
+        }
+
+        for ledger in managedLinks {
+            let path = URL(fileURLWithPath: ledger.linkPath).standardizedFileURL.path
+            if exactObjects[path] == nil {
+                exactObjects[path] = inspectObject(
+                    at: URL(fileURLWithPath: path),
+                    fileManager: fileManager
+                )
+            }
+        }
+
+        return ProjectBindingDiskSnapshot(
+            canonicalSources: canonicalSources,
+            destinations: destinations,
+            exactObjects: exactObjects
+        )
+    }
+
+    private static func inspectCanonicalSource(
+        at url: URL,
+        fileManager: FileManager
+    ) -> ProjectCanonicalSourceObservation {
+        let source = url.standardizedFileURL.resolvingSymlinksInPath()
+        switch inspectObject(at: source, fileManager: fileManager) {
+        case .missing:
+            return .missing
+        case let .unavailable(reason):
+            return .unavailable(reason)
+        case .directory:
+            let skillFile = source.appendingPathComponent("SKILL.md")
+            switch inspectObject(at: skillFile, fileManager: fileManager) {
+            case .missing:
+                return .missing
+            case let .unavailable(reason):
+                return .unavailable(reason)
+            case .realFile:
+                return .available
+            case .directory:
+                return .unavailable("SKILL.md is a directory")
+            case .symbolicLink:
+                let resolvedSkillFile = skillFile.resolvingSymlinksInPath().standardizedFileURL
+                guard resolvedSkillFile.path != skillFile.standardizedFileURL.path else {
+                    return .unavailable("SKILL.md symlink could not be resolved")
+                }
+                switch inspectObject(at: resolvedSkillFile, fileManager: fileManager) {
+                case .realFile:
+                    return .available
+                case .missing:
+                    return .missing
+                case .directory:
+                    return .unavailable("SKILL.md is a directory")
+                case .symbolicLink:
+                    return .unavailable("SKILL.md symlink could not be resolved")
+                case let .unavailable(reason):
+                    return .unavailable(reason)
+                }
+            }
+        case .realFile, .symbolicLink:
+            return .unavailable("Canonical source is not a directory")
+        }
+    }
+
+    private static func inspectDestinationDirectory(
+        at url: URL,
+        fileManager: FileManager
+    ) -> ProjectDestinationDirectoryState {
+        switch inspectObject(at: url, fileManager: fileManager) {
+        case .missing:
+            return .missing
+        case let .unavailable(reason):
+            return .unavailable(reason)
+        case .realFile:
+            return .notDirectory
+        case .symbolicLink:
+            let resolved = url.resolvingSymlinksInPath().standardizedFileURL
+            guard resolved.path != url.standardizedFileURL.path else {
+                return .unavailable("Destination symlink could not be resolved")
+            }
+            return inspectDestinationDirectory(at: resolved, fileManager: fileManager)
+        case .directory:
+            do {
+                let names = try fileManager.contentsOfDirectory(atPath: url.path).sorted()
+                return .available(entries: names.map { name in
+                    ProjectDirectoryEntryObservation(
+                        name: name,
+                        object: inspectObject(
+                            at: url.appendingPathComponent(name),
+                            fileManager: fileManager
+                        )
+                    )
+                })
+            } catch {
+                return .unavailable(error.localizedDescription)
+            }
+        }
+    }
+
+    private static func inspectObject(
+        at url: URL,
+        fileManager: FileManager
+    ) -> ProjectFilesystemObjectObservation {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else {
+            let code = errno
+            if code == ENOENT || code == ENOTDIR {
+                return .missing
+            }
+            return .unavailable(
+                POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO).localizedDescription
+            )
+        }
+
+        switch info.st_mode & S_IFMT {
+        case S_IFDIR:
+            return .directory
+        case S_IFLNK:
+            do {
+                return .symbolicLink(
+                    rawTargetPath: try fileManager.destinationOfSymbolicLink(atPath: url.path)
+                )
+            } catch {
+                return .unavailable(error.localizedDescription)
+            }
+        default:
+            return .realFile
+        }
+    }
+}
+
+struct ProjectLinkCreate: Equatable, Sendable {
+    let key: ExpectedProjectLinkKey
+    let linkPath: String
+    let targetPath: String
+    let bindingIDs: [UUID]
+    let destinationIDs: [String]
+    let skillIDs: [String]
+    let existingLedgerID: UUID?
+}
+
+struct ProjectLinkRemove: Equatable, Sendable {
+    let ledgerID: UUID
+    let projectID: UUID
+    let linkPath: String
+    let expectedRawTargetPath: String
+    let observedRawTargetPath: String?
+    let linkWasMissing: Bool
+}
+
+struct ProjectLinkRetarget: Equatable, Sendable {
+    let ledgerID: UUID
+    let key: ExpectedProjectLinkKey
+    let linkPath: String
+    let oldRawTargetPath: String
+    let newTargetPath: String
+    let bindingIDs: [UUID]
+    let destinationIDs: [String]
+    let skillIDs: [String]
+}
+
+enum UnresolvedOwnedLinkReason: Equatable, Sendable {
+    case cleanupDebt
+    case unknownCleanupState(String)
+    case duplicateLedgerRecords([UUID])
+    case projectUnavailable(ProjectUnavailableReason)
+    case incompleteExpectedGraph
+    case conflictedExpectedGraph
+    case changedExternally
+    case replacedByRealObject
+    case unavailable(String)
+}
+
+struct UnresolvedOwnedProjectLink: Equatable, Sendable {
+    let ledgerID: UUID
+    let projectID: UUID
+    let linkPath: String
+    let reason: UnresolvedOwnedLinkReason
+}
+
+struct ProjectBindingReaderOutcome: Equatable, Sendable {
+    let key: ExpectedProjectLinkKey
+    let destinationID: String
+    let surfaceID: String
+    let diagnostics: [ReaderDiagnostic]
+}
+
+struct ProjectBindingChangeSet: Equatable, Sendable {
+    let linksToCreate: [ProjectLinkCreate]
+    let linksToRemove: [ProjectLinkRemove]
+    let linksToRetarget: [ProjectLinkRetarget]
+    let excludeEntriesToAdd: [String]
+    let excludeEntriesToRemove: [String]
+    let conflicts: [ProjectBindingConflict]
+    let unavailableProjects: [ProjectBindingUnavailableProject]
+    let unresolvedOwnedLinks: [UnresolvedOwnedProjectLink]
+    let readerOutcomes: [ProjectBindingReaderOutcome]
+}
+
+struct ProjectBindingPlannerInput: Sendable {
+    let graph: ExpectedProjectGraph
+    let disk: ProjectBindingDiskSnapshot
+    let managedLinks: [ManagedProjectLinkSnapshot]
+    let readerOutcomes: [ProjectBindingReaderOutcome]
+
+    init(
+        graph: ExpectedProjectGraph,
+        disk: ProjectBindingDiskSnapshot,
+        managedLinks: [ManagedProjectLinkSnapshot],
+        readerOutcomes: [ProjectBindingReaderOutcome] = []
+    ) {
+        self.graph = graph
+        self.disk = disk
+        self.managedLinks = managedLinks
+        self.readerOutcomes = readerOutcomes
+    }
+}
+
+enum ProjectBindingService {
+    static func buildExpectedGraph(_ input: ProjectBindingGraphInput) -> ExpectedProjectGraph {
+        let projectsByID = firstValues(input.projects, identifiedBy: \.id)
+        let collectionsByID = firstValues(input.collections, identifiedBy: \.id)
+        var candidates: [ExpectedProjectLinkKey: [ExpectedCandidate]] = [:]
+        var conflicts: [ProjectBindingConflict] = []
+        var unavailable: [UUID: UnavailableAccumulator] = [:]
+
+        for binding in input.bindings.sorted(by: { $0.id.uuidString < $1.id.uuidString }) {
+            guard let project = projectsByID[binding.projectID] else {
+                unavailable[binding.projectID, default: .init(reason: .missingRecord)]
+                    .bindingIDs.insert(binding.id)
+                continue
+            }
+            guard case let .available(projectSnapshot) = project.availability else {
+                if case let .unavailable(issue) = project.availability {
+                    unavailable[binding.projectID, default: .init(reason: .validationFailed(issue))]
+                        .bindingIDs.insert(binding.id)
+                }
+                continue
+            }
+            guard let collection = collectionsByID[binding.collectionID] else {
+                conflicts.append(ProjectBindingConflict(
+                    projectID: binding.projectID,
+                    bindingIDs: [binding.id],
+                    destinationIDs: binding.destinationIDs.sorted(),
+                    skillIDs: [],
+                    linkPath: nil,
+                    kind: .missingCollection(binding.collectionID)
+                ))
+                continue
+            }
+
+            let resolution = CollectionSupport.resolveMemberIDs(
+                collection.memberSkillIDs,
+                skills: input.skills
+            )
+            for missingID in resolution.missingIDs {
+                conflicts.append(ProjectBindingConflict(
+                    projectID: binding.projectID,
+                    bindingIDs: [binding.id],
+                    destinationIDs: binding.destinationIDs.sorted(),
+                    skillIDs: [missingID],
+                    linkPath: nil,
+                    kind: .missingSkill(missingID)
+                ))
+            }
+
+            let projectRoot = URL(fileURLWithPath: projectSnapshot.resolvedPath)
+                .standardizedFileURL
+            let qualifiedDestinations = firstValues(
+                input.compatibility.stableProjectDestinations(
+                    projectURL: projectRoot,
+                    homeURL: input.homeURL
+                ),
+                identifiedBy: \.definition.id
+            )
+
+            for destinationID in binding.destinationIDs.sorted() {
+                guard let destination = qualifiedDestinations[destinationID] else {
+                    conflicts.append(ProjectBindingConflict(
+                        projectID: binding.projectID,
+                        bindingIDs: [binding.id],
+                        destinationIDs: [destinationID],
+                        skillIDs: resolution.members.map(\.persistenceID).sorted(),
+                        linkPath: nil,
+                        kind: .unsupportedDestination(destinationID)
+                    ))
+                    continue
+                }
+
+                let destinationURL = destination.destinationURL
+                    .standardizedFileURL
+                    .resolvingSymlinksInPath()
+                for skill in resolution.members {
+                    let linkName = SymlinkInstaller.sanitize(skill.name)
+                    let canonicalCandidate = ActivationService.canonicalPath(
+                        for: skill,
+                        canonicalDir: input.canonicalLibraryURL
+                    ).standardizedFileURL
+                    let sourceIdentity: String
+                    if skill.canonicalPath == nil {
+                        sourceIdentity = "unresolved-skill:\(skill.persistenceID)@\(canonicalCandidate.path)"
+                    } else {
+                        sourceIdentity = canonicalCandidate.resolvingSymlinksInPath().path
+                    }
+                    let key = ExpectedProjectLinkKey(
+                        projectID: binding.projectID,
+                        physicalDestinationPath: destinationURL.path,
+                        linkName: linkName
+                    )
+                    candidates[key, default: []].append(ExpectedCandidate(
+                        bindingID: binding.id,
+                        destinationID: destinationID,
+                        skillID: skill.persistenceID,
+                        canonicalSourceURL: canonicalCandidate,
+                        sourceIdentity: sourceIdentity,
+                        projectRootURL: projectRoot,
+                        volumeSupportsCaseSensitiveNames: projectSnapshot.volumeSupportsCaseSensitiveNames
+                    ))
+                }
+            }
+        }
+
+        var links: [ExpectedProjectLink] = []
+        for key in candidates.keys.sorted() {
+            let group = candidates[key, default: []]
+            let groupedSources = Dictionary(grouping: group) {
+                $0.sourceIdentity
+            }
+            if groupedSources.count > 1 {
+                let allBindingIDs = Set(group.map(\.bindingID)).sorted(by: uuidLess)
+                let allDestinationIDs = Set(group.map(\.destinationID)).sorted()
+                let allSkillIDs = Set(group.map(\.skillID)).sorted()
+                let sources = groupedSources.keys.sorted()
+                for bindingID in allBindingIDs {
+                    conflicts.append(ProjectBindingConflict(
+                        projectID: key.projectID,
+                        bindingIDs: [bindingID],
+                        destinationIDs: allDestinationIDs,
+                        skillIDs: allSkillIDs,
+                        linkPath: URL(fileURLWithPath: key.physicalDestinationPath)
+                            .appendingPathComponent(key.linkName).path,
+                        kind: .differentCanonicalSources(sources)
+                    ))
+                }
+                continue
+            }
+
+            guard let first = group.first else { continue }
+            links.append(ExpectedProjectLink(
+                key: key,
+                projectRootURL: first.projectRootURL,
+                linkURL: URL(fileURLWithPath: key.physicalDestinationPath)
+                    .appendingPathComponent(key.linkName),
+                canonicalSourceURL: first.canonicalSourceURL,
+                bindingIDs: Set(group.map(\.bindingID)).sorted(by: uuidLess),
+                destinationIDs: Set(group.map(\.destinationID)).sorted(),
+                skillIDs: Set(group.map(\.skillID)).sorted(),
+                volumeSupportsCaseSensitiveNames: group.allSatisfy {
+                    $0.volumeSupportsCaseSensitiveNames
+                }
+            ))
+        }
+
+        let unavailableProjects = unavailable.map { projectID, value in
+            ProjectBindingUnavailableProject(
+                projectID: projectID,
+                bindingIDs: value.bindingIDs.sorted(by: uuidLess),
+                reason: value.reason
+            )
+        }.sorted { $0.projectID.uuidString < $1.projectID.uuidString }
+
+        return ExpectedProjectGraph(
+            links: links.sorted { $0.key < $1.key },
+            conflicts: conflicts.sorted(by: conflictLess),
+            unavailableProjects: unavailableProjects
+        )
+    }
+
+    static func plan(_ input: ProjectBindingPlannerInput) -> ProjectBindingChangeSet {
+        let ledgerGroups = Dictionary(grouping: input.managedLinks) {
+            LedgerPathKey(projectID: $0.projectID, path: standardizedPath($0.linkPath))
+        }
+        var consumedLedgerIDs = Set<UUID>()
+        var creates: [ProjectLinkCreate] = []
+        var removes: [ProjectLinkRemove] = []
+        var retargets: [ProjectLinkRetarget] = []
+        var conflicts = input.graph.conflicts
+        var unresolved: [UnresolvedOwnedProjectLink] = []
+        let unavailableReasons = Dictionary(uniqueKeysWithValues: input.graph.unavailableProjects.map {
+            ($0.projectID, $0.reason)
+        })
+        let incompleteProjectIDs = Set<UUID>(input.graph.conflicts.compactMap { conflict -> UUID? in
+            guard let projectID = conflict.projectID,
+                  conflict.kind.preventsStaleRemoval
+            else { return nil }
+            return projectID
+        })
+        let conflictedLedgerKeys = Set<LedgerPathKey>(input.graph.conflicts.compactMap { conflict in
+            guard case .differentCanonicalSources = conflict.kind,
+                  let projectID = conflict.projectID,
+                  let linkPath = conflict.linkPath
+            else { return nil }
+            return LedgerPathKey(projectID: projectID, path: standardizedPath(linkPath))
+        })
+
+        for link in input.graph.links {
+            let ledgerKey = LedgerPathKey(
+                projectID: link.key.projectID,
+                path: link.linkURL.standardizedFileURL.path
+            )
+            let ledgers = ledgerGroups[ledgerKey, default: []].sorted { $0.id.uuidString < $1.id.uuidString }
+            for ledger in ledgers {
+                consumedLedgerIDs.insert(ledger.id)
+            }
+            if ledgers.count > 1 {
+                let ids = ledgers.map(\.id)
+                for ledger in ledgers {
+                    unresolved.append(unresolvedLink(
+                        ledger,
+                        reason: .duplicateLedgerRecords(ids)
+                    ))
+                }
+                continue
+            }
+            let ledger = ledgers.first
+            if let ledger, let debt = debtReason(for: ledger) {
+                unresolved.append(unresolvedLink(ledger, reason: debt))
+                continue
+            }
+
+            let sourcePath = link.canonicalSourceURL.standardizedFileURL.path
+            switch input.disk.canonicalSources[sourcePath] ?? .missing {
+            case .available:
+                break
+            case .missing:
+                conflicts.append(physicalConflict(link, kind: .canonicalSourceMissing(sourcePath)))
+                continue
+            case let .unavailable(reason):
+                conflicts.append(physicalConflict(link, kind: .canonicalSourceUnavailable(reason)))
+                continue
+            }
+
+            let actual = observation(for: link, disk: input.disk)
+            switch actual {
+            case .missing:
+                creates.append(createOperation(link, existingLedgerID: ledger?.id))
+            case let .symbolicLink(rawTargetPath):
+                if let ledger {
+                    guard rawTargetPath == ledger.lastWrittenTargetPath else {
+                        unresolved.append(unresolvedLink(ledger, reason: .changedExternally))
+                        continue
+                    }
+                    if rawTarget(rawTargetPath, at: link.linkURL, pointsTo: link.canonicalSourceURL) {
+                        continue
+                    }
+                    retargets.append(ProjectLinkRetarget(
+                        ledgerID: ledger.id,
+                        key: link.key,
+                        linkPath: link.linkURL.path,
+                        oldRawTargetPath: rawTargetPath,
+                        newTargetPath: link.canonicalSourceURL.path,
+                        bindingIDs: link.bindingIDs,
+                        destinationIDs: link.destinationIDs,
+                        skillIDs: link.skillIDs
+                    ))
+                } else if rawTarget(rawTargetPath, at: link.linkURL, pointsTo: link.canonicalSourceURL) {
+                    conflicts.append(physicalConflict(link, kind: .unownedCanonicalLink))
+                } else {
+                    conflicts.append(physicalConflict(
+                        link,
+                        kind: .wrongSourceSymlink(rawTargetPath: rawTargetPath)
+                    ))
+                }
+            case .realObject:
+                if let ledger {
+                    unresolved.append(unresolvedLink(ledger, reason: .replacedByRealObject))
+                } else {
+                    conflicts.append(physicalConflict(link, kind: .realObject))
+                }
+            case .destinationIsNotDirectory:
+                conflicts.append(physicalConflict(link, kind: .destinationIsNotDirectory))
+            case let .directoryNameCollision(names):
+                conflicts.append(physicalConflict(link, kind: .directoryNameCollision(names)))
+            case let .unavailable(reason):
+                if let ledger {
+                    unresolved.append(unresolvedLink(ledger, reason: .unavailable(reason)))
+                } else {
+                    conflicts.append(physicalConflict(link, kind: .destinationUnavailable(reason)))
+                }
+            }
+        }
+
+        for (key, ledgers) in ledgerGroups.sorted(by: { $0.key < $1.key }) {
+            let remaining = ledgers
+                .filter { !consumedLedgerIDs.contains($0.id) }
+                .sorted { $0.id.uuidString < $1.id.uuidString }
+            guard !remaining.isEmpty else { continue }
+            if remaining.count > 1 {
+                let ids = remaining.map(\.id)
+                for ledger in remaining {
+                    unresolved.append(unresolvedLink(
+                        ledger,
+                        reason: .duplicateLedgerRecords(ids)
+                    ))
+                }
+                continue
+            }
+            let ledger = remaining[0]
+            if conflictedLedgerKeys.contains(key) {
+                unresolved.append(unresolvedLink(
+                    ledger,
+                    reason: .conflictedExpectedGraph
+                ))
+                continue
+            }
+            if let reason = unavailableReasons[ledger.projectID] {
+                unresolved.append(unresolvedLink(
+                    ledger,
+                    reason: .projectUnavailable(reason)
+                ))
+                continue
+            }
+            if incompleteProjectIDs.contains(ledger.projectID) {
+                unresolved.append(unresolvedLink(
+                    ledger,
+                    reason: .incompleteExpectedGraph
+                ))
+                continue
+            }
+            if let debt = debtReason(for: ledger) {
+                unresolved.append(unresolvedLink(ledger, reason: debt))
+                continue
+            }
+
+            switch input.disk.exactObjects[key.path] ?? .missing {
+            case .missing:
+                removes.append(ProjectLinkRemove(
+                    ledgerID: ledger.id,
+                    projectID: ledger.projectID,
+                    linkPath: key.path,
+                    expectedRawTargetPath: ledger.lastWrittenTargetPath,
+                    observedRawTargetPath: nil,
+                    linkWasMissing: true
+                ))
+            case let .symbolicLink(rawTargetPath):
+                if rawTargetPath == ledger.lastWrittenTargetPath {
+                    removes.append(ProjectLinkRemove(
+                        ledgerID: ledger.id,
+                        projectID: ledger.projectID,
+                        linkPath: key.path,
+                        expectedRawTargetPath: ledger.lastWrittenTargetPath,
+                        observedRawTargetPath: rawTargetPath,
+                        linkWasMissing: false
+                    ))
+                } else {
+                    unresolved.append(unresolvedLink(ledger, reason: .changedExternally))
+                }
+            case .realFile, .directory:
+                unresolved.append(unresolvedLink(ledger, reason: .replacedByRealObject))
+            case let .unavailable(reason):
+                unresolved.append(unresolvedLink(ledger, reason: .unavailable(reason)))
+            }
+        }
+
+        return ProjectBindingChangeSet(
+            linksToCreate: creates.sorted { $0.key < $1.key },
+            linksToRemove: removes.sorted(by: removalLess),
+            linksToRetarget: retargets.sorted { $0.key < $1.key },
+            excludeEntriesToAdd: [],
+            excludeEntriesToRemove: [],
+            conflicts: conflicts.sorted(by: conflictLess),
+            unavailableProjects: input.graph.unavailableProjects,
+            unresolvedOwnedLinks: unresolved.sorted(by: unresolvedLess),
+            readerOutcomes: input.readerOutcomes.sorted(by: readerOutcomeLess)
+        )
+    }
+
+    static func assessReaderOutcomes(
+        graph: ExpectedProjectGraph,
+        compatibility: ProjectBindingCompatibility,
+        service: ReaderAssessmentService = ReaderAssessmentService(),
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) throws -> [ProjectBindingReaderOutcome] {
+        var outcomes: [ProjectBindingReaderOutcome] = []
+        for link in graph.links {
+            for destinationID in link.destinationIDs {
+                for edge in compatibility.stableEdges where edge.destinationID == destinationID {
+                    let request = ReaderAssessmentRequest(
+                        surfaceID: edge.surfaceID,
+                        destinationID: destinationID,
+                        projectURL: link.projectRootURL,
+                        invocationName: link.key.linkName,
+                        canonicalSourceURL: link.canonicalSourceURL,
+                        homeURL: homeURL
+                    )
+                    let diagnostics = try service.assess(request)
+                    outcomes.append(ProjectBindingReaderOutcome(
+                        key: link.key,
+                        destinationID: destinationID,
+                        surfaceID: edge.surfaceID,
+                        diagnostics: diagnostics
+                    ))
+                }
+            }
+        }
+        return outcomes.sorted(by: readerOutcomeLess)
+    }
+
+    private static func observation(
+        for link: ExpectedProjectLink,
+        disk: ProjectBindingDiskSnapshot
+    ) -> ProjectLinkObservation {
+        guard let destination = disk.destinations[link.key.physicalDestinationPath] else {
+            return ProjectLinkObservation(
+                disk.exactObjects[link.linkURL.standardizedFileURL.path] ?? .missing
+            )
+        }
+        switch destination.state {
+        case .missing:
+            return .missing
+        case .notDirectory:
+            return .destinationIsNotDirectory
+        case let .unavailable(reason):
+            return .unavailable(reason)
+        case let .available(entries):
+            let matches = entries.filter { $0.name == link.key.linkName }
+            if matches.count > 1 {
+                return .directoryNameCollision(matches.map(\.name).sorted())
+            }
+            return ProjectLinkObservation(
+                matches.first?.object
+                    ?? disk.exactObjects[link.linkURL.standardizedFileURL.path]
+                    ?? .missing
+            )
+        }
+    }
+
+    private static func rawTarget(
+        _ rawTargetPath: String,
+        at linkURL: URL,
+        pointsTo expectedURL: URL
+    ) -> Bool {
+        let target: URL
+        if rawTargetPath.hasPrefix("/") {
+            target = URL(fileURLWithPath: rawTargetPath)
+        } else {
+            target = linkURL.deletingLastPathComponent().appendingPathComponent(rawTargetPath)
+        }
+        return target.standardizedFileURL.path == expectedURL.standardizedFileURL.path
+    }
+
+    private static func createOperation(
+        _ link: ExpectedProjectLink,
+        existingLedgerID: UUID?
+    ) -> ProjectLinkCreate {
+        ProjectLinkCreate(
+            key: link.key,
+            linkPath: link.linkURL.path,
+            targetPath: link.canonicalSourceURL.path,
+            bindingIDs: link.bindingIDs,
+            destinationIDs: link.destinationIDs,
+            skillIDs: link.skillIDs,
+            existingLedgerID: existingLedgerID
+        )
+    }
+
+    private static func physicalConflict(
+        _ link: ExpectedProjectLink,
+        kind: ProjectBindingConflictKind
+    ) -> ProjectBindingConflict {
+        ProjectBindingConflict(
+            projectID: link.key.projectID,
+            bindingIDs: link.bindingIDs,
+            destinationIDs: link.destinationIDs,
+            skillIDs: link.skillIDs,
+            linkPath: link.linkURL.path,
+            kind: kind
+        )
+    }
+
+    private static func debtReason(
+        for ledger: ManagedProjectLinkSnapshot
+    ) -> UnresolvedOwnedLinkReason? {
+        switch ManagedProjectLinkCleanupState(rawValue: ledger.cleanupState) {
+        case .active:
+            return nil
+        case .unresolved:
+            return .cleanupDebt
+        case nil:
+            return .unknownCleanupState(ledger.cleanupState)
+        }
+    }
+
+    private static func unresolvedLink(
+        _ ledger: ManagedProjectLinkSnapshot,
+        reason: UnresolvedOwnedLinkReason
+    ) -> UnresolvedOwnedProjectLink {
+        UnresolvedOwnedProjectLink(
+            ledgerID: ledger.id,
+            projectID: ledger.projectID,
+            linkPath: standardizedPath(ledger.linkPath),
+            reason: reason
+        )
+    }
+
+    private static func standardizedPath(_ path: String) -> String {
+        URL(fileURLWithPath: path).standardizedFileURL.path
+    }
+
+    private static func uuidLess(_ lhs: UUID, _ rhs: UUID) -> Bool {
+        lhs.uuidString < rhs.uuidString
+    }
+
+    private static func conflictLess(_ lhs: ProjectBindingConflict, _ rhs: ProjectBindingConflict) -> Bool {
+        let left = [
+            lhs.projectID?.uuidString ?? "",
+            lhs.linkPath ?? "",
+            lhs.bindingIDs.first?.uuidString ?? "",
+            String(describing: lhs.kind),
+        ].joined(separator: "|")
+        let right = [
+            rhs.projectID?.uuidString ?? "",
+            rhs.linkPath ?? "",
+            rhs.bindingIDs.first?.uuidString ?? "",
+            String(describing: rhs.kind),
+        ].joined(separator: "|")
+        return left < right
+    }
+
+    private static func removalLess(_ lhs: ProjectLinkRemove, _ rhs: ProjectLinkRemove) -> Bool {
+        if lhs.projectID != rhs.projectID {
+            return lhs.projectID.uuidString < rhs.projectID.uuidString
+        }
+        if lhs.linkPath != rhs.linkPath {
+            return lhs.linkPath < rhs.linkPath
+        }
+        return lhs.ledgerID.uuidString < rhs.ledgerID.uuidString
+    }
+
+    private static func unresolvedLess(
+        _ lhs: UnresolvedOwnedProjectLink,
+        _ rhs: UnresolvedOwnedProjectLink
+    ) -> Bool {
+        if lhs.projectID != rhs.projectID {
+            return lhs.projectID.uuidString < rhs.projectID.uuidString
+        }
+        if lhs.linkPath != rhs.linkPath {
+            return lhs.linkPath < rhs.linkPath
+        }
+        return lhs.ledgerID.uuidString < rhs.ledgerID.uuidString
+    }
+
+    private static func readerOutcomeLess(
+        _ lhs: ProjectBindingReaderOutcome,
+        _ rhs: ProjectBindingReaderOutcome
+    ) -> Bool {
+        if lhs.key != rhs.key {
+            return lhs.key < rhs.key
+        }
+        if lhs.destinationID != rhs.destinationID {
+            return lhs.destinationID < rhs.destinationID
+        }
+        return lhs.surfaceID < rhs.surfaceID
+    }
+
+    private static func firstValues<Element, ID: Hashable>(
+        _ values: [Element],
+        identifiedBy keyPath: KeyPath<Element, ID>
+    ) -> [ID: Element] {
+        values.reduce(into: [:]) { result, value in
+            let id = value[keyPath: keyPath]
+            if result[id] == nil {
+                result[id] = value
+            }
+        }
+    }
+}
+
+private enum ProjectLinkObservation {
+    case missing
+    case symbolicLink(rawTargetPath: String)
+    case realObject
+    case destinationIsNotDirectory
+    case directoryNameCollision([String])
+    case unavailable(String)
+
+    init(_ observation: ProjectFilesystemObjectObservation) {
+        switch observation {
+        case .missing:
+            self = .missing
+        case let .symbolicLink(rawTargetPath):
+            self = .symbolicLink(rawTargetPath: rawTargetPath)
+        case .realFile, .directory:
+            self = .realObject
+        case let .unavailable(reason):
+            self = .unavailable(reason)
+        }
+    }
+}
+
+private struct ExpectedCandidate {
+    let bindingID: UUID
+    let destinationID: String
+    let skillID: String
+    let canonicalSourceURL: URL
+    let sourceIdentity: String
+    let projectRootURL: URL
+    let volumeSupportsCaseSensitiveNames: Bool
+}
+
+private struct UnavailableAccumulator {
+    var reason: ProjectUnavailableReason
+    var bindingIDs = Set<UUID>()
+}
+
+private struct LedgerPathKey: Hashable, Comparable {
+    let projectID: UUID
+    let path: String
+
+    static func < (lhs: LedgerPathKey, rhs: LedgerPathKey) -> Bool {
+        if lhs.projectID != rhs.projectID {
+            return lhs.projectID.uuidString < rhs.projectID.uuidString
+        }
+        return lhs.path < rhs.path
+    }
+}
+
+private extension ProjectBindingConflictKind {
+    var preventsStaleRemoval: Bool {
+        switch self {
+        case .missingCollection, .missingSkill, .unsupportedDestination:
+            true
+        case .differentCanonicalSources,
+             .canonicalSourceMissing,
+             .canonicalSourceUnavailable,
+             .destinationUnavailable,
+             .destinationIsNotDirectory,
+             .directoryNameCollision,
+             .realObject,
+             .wrongSourceSymlink,
+             .unownedCanonicalLink:
+            false
+        }
+    }
+}
