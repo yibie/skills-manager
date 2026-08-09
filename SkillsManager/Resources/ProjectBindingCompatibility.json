@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-08-09",
+  "edges": [
+    {
+      "readerID": "claude-code",
+      "surfaceID": "claude-code-cli",
+      "destinationID": "claude-project-skills",
+      "purpose": "stableQualification",
+      "status": "candidate",
+      "documentation": {
+        "sourceURL": "https://code.claude.com/docs/en/skills.md",
+        "section": "Where skills live",
+        "verifiedAt": "2026-08-09",
+        "verbatimEvidence": "A <skill-name> entry in the enterprise, personal, or project locations can be a symlink to a directory elsewhere on disk.",
+        "minimumCapabilityVersion": null
+      },
+      "validations": [
+        {
+          "readerVersion": "2.1.220 (Claude Code)",
+          "testedAt": "2026-08-09T03:09:50Z",
+          "result": "notRun",
+          "failureReason": "authenticationExpired",
+          "evidenceFile": "Tests/Compatibility/ProjectSkillReaders/evidence/claude-code-cli-2.1.220-project-only-not-run-2026-08-09.json",
+          "scenarios": []
+        }
+      ]
+    },
+    {
+      "readerID": "codex",
+      "surfaceID": "codex-cli",
+      "destinationID": "agents-project-skills",
+      "purpose": "stableQualification",
+      "status": "validated",
+      "documentation": {
+        "sourceURL": "https://developers.openai.com/codex/skills/",
+        "section": "Where Codex loads local skills",
+        "verifiedAt": "2026-08-09",
+        "verbatimEvidence": "Codex supports symlinked skill folders and follows the symlink target when scanning these locations.",
+        "minimumCapabilityVersion": null
+      },
+      "validations": [
+        {
+          "readerVersion": "codex-cli 0.147.0",
+          "testedAt": "2026-08-09T03:12:26Z",
+          "result": "passed",
+          "evidenceFiles": [
+            "Tests/Compatibility/ProjectSkillReaders/evidence/codex-cli-0.147.0-project-only-2026-08-09.json",
+            "Tests/Compatibility/ProjectSkillReaders/evidence/codex-cli-0.147.0-user-project-same-2026-08-09.json",
+            "Tests/Compatibility/ProjectSkillReaders/evidence/codex-cli-0.147.0-user-project-different-2026-08-09.json"
+          ],
+          "scenarios": [
+            {
+              "scenarioID": "project-only",
+              "result": "passed",
+              "symlinkResult": "followed",
+              "discoveryBehavior": "discoveredAndInvoked",
+              "invocationBehavior": "project",
+              "duplicateDiscovery": "notApplicable",
+              "verbatimOutput": "SM_CANARY_f888786bcb344783b4c0b5361f2988e7_PROJECT"
+            },
+            {
+              "scenarioID": "user-project-same",
+              "result": "passed",
+              "symlinkResult": "followed",
+              "discoveryBehavior": "discoveredAndInvoked",
+              "invocationBehavior": "sharedProjectUser",
+              "duplicateDiscovery": "unverified",
+              "verbatimOutput": "SM_CANARY_1376a5cebf274e259b6e829ca7dfc613_PROJECT"
+            },
+            {
+              "scenarioID": "user-project-different",
+              "result": "passed",
+              "symlinkResult": "followed",
+              "discoveryBehavior": "discoveredAndInvoked",
+              "invocationBehavior": "project",
+              "duplicateDiscovery": "unverified",
+              "verbatimOutput": "SM_CANARY_3476547b14814795a1c5e3d580a186e9_PROJECT"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "readerID": "codex",
+      "surfaceID": "codex-cli",
+      "destinationID": "codex-legacy-user-skills",
+      "purpose": "migrationImpact",
+      "status": "observed",
+      "documentation": null,
+      "evidenceReason": "Current official documentation does not claim the legacy root; runtime Canary evidence is required.",
+      "validations": [
+        {
+          "readerVersion": "codex-cli 0.147.0",
+          "testedAt": "2026-08-09T03:14:23Z",
+          "result": "passed",
+          "evidenceFiles": [
+            "Tests/Compatibility/ProjectSkillReaders/evidence/codex-cli-0.147.0-legacy-only-2026-08-09.json",
+            "Tests/Compatibility/ProjectSkillReaders/evidence/codex-cli-0.147.0-canonical-legacy-same-2026-08-09.json",
+            "Tests/Compatibility/ProjectSkillReaders/evidence/codex-cli-0.147.0-canonical-legacy-different-2026-08-09.json"
+          ],
+          "scenarios": [
+            {
+              "scenarioID": "legacy-only",
+              "result": "passed",
+              "symlinkResult": "followed",
+              "discoveryBehavior": "discoveredAndInvoked",
+              "invocationBehavior": "legacy",
+              "duplicateDiscovery": "notApplicable",
+              "verbatimOutput": "SM_CANARY_b9b62526951d4562a012daafe34da725_LEGACY"
+            },
+            {
+              "scenarioID": "canonical-legacy-same",
+              "result": "passed",
+              "symlinkResult": "followed",
+              "discoveryBehavior": "discoveredAndInvoked",
+              "invocationBehavior": "sharedCanonicalLegacy",
+              "duplicateDiscovery": "unverified",
+              "verbatimOutput": "SM_CANARY_eafb864e54e046a99cf69431a70124fd_USER"
+            },
+            {
+              "scenarioID": "canonical-legacy-different",
+              "result": "passed",
+              "symlinkResult": "followed",
+              "discoveryBehavior": "discoveredAndInvoked",
+              "invocationBehavior": "legacy",
+              "duplicateDiscovery": "unverified",
+              "verbatimOutput": "SM_CANARY_89c870b923bd4e9d9596bd8f6141b8b5_LEGACY"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

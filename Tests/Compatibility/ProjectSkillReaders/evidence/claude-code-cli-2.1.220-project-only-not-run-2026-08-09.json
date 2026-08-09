@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "readerID": "claude-code",
+  "readerVersion": "2.1.220 (Claude Code)",
+  "surfaceID": "claude-code-cli",
+  "purpose": "stableQualification",
+  "scenarioID": "project-only",
+  "probeID": "sm-canary-ea032e70864e",
+  "skillName": "sm-canary-ea032e70864e",
+  "startedAt": "2026-08-09T03:09:45Z",
+  "testedAt": "2026-08-09T03:09:50Z",
+  "commandExitCode": 1,
+  "result": "notRun",
+  "failureReason": "authenticationExpired",
+  "symlinkResult": "notObserved",
+  "discoveryBehavior": "notObserved",
+  "invocation": "/sm-canary-ea032e70864e",
+  "invocationBehavior": "none",
+  "duplicateDiscovery": "notApplicable",
+  "observedSource": "none",
+  "destinations": {
+    "project": ".claude/skills",
+    "user": "~/.claude/skills",
+    "legacy": "~/.codex/skills"
+  },
+  "expectedNonces": {
+    "project": "SM_CANARY_ea032e70864e423583441acde26b148a_PROJECT",
+    "user": "SM_CANARY_ea032e70864e423583441acde26b148a_USER",
+    "legacy": "SM_CANARY_ea032e70864e423583441acde26b148a_LEGACY"
+  },
+  "verbatimOutput": "Failed to authenticate: OAuth session expired and could not be refreshed"
+}

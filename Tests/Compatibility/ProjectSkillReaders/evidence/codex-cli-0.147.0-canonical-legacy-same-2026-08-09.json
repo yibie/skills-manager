@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "readerID": "codex",
+  "readerVersion": "codex-cli 0.147.0",
+  "surfaceID": "codex-cli",
+  "purpose": "migrationImpact",
+  "scenarioID": "canonical-legacy-same",
+  "probeID": "sm-canary-eafb864e54e0",
+  "skillName": "sm-canary-eafb864e54e0",
+  "startedAt": "2026-08-09T03:13:18Z",
+  "testedAt": "2026-08-09T03:13:49Z",
+  "commandExitCode": 0,
+  "result": "passed",
+  "symlinkResult": "followed",
+  "discoveryBehavior": "discoveredAndInvoked",
+  "invocation": "$sm-canary-eafb864e54e0",
+  "invocationBehavior": "sharedCanonicalLegacy",
+  "duplicateDiscovery": "unverified",
+  "observedSource": "sharedCanonicalLegacy",
+  "destinations": {
+    "project": ".agents/skills",
+    "user": "~/.agents/skills",
+    "legacy": "~/.codex/skills"
+  },
+  "expectedNonces": {
+    "project": "SM_CANARY_eafb864e54e046a99cf69431a70124fd_PROJECT",
+    "user": "SM_CANARY_eafb864e54e046a99cf69431a70124fd_USER",
+    "legacy": "SM_CANARY_eafb864e54e046a99cf69431a70124fd_USER"
+  },
+  "verbatimOutput": "SM_CANARY_eafb864e54e046a99cf69431a70124fd_USER"
+}
