@@ -163,6 +163,14 @@ struct CollectionMaterializer: Sendable {
         return desired
     }
 
+    /// The members `materialize` would refuse (outside the library, or a link-name collision).
+    /// Reads only; writes nothing.
+    func refusals(for members: [Skill]) -> [MaterializeReport.Refusal] {
+        var report = MaterializeReport()
+        _ = desiredLinks(for: members, report: &report)
+        return report.refused
+    }
+
     /// The library directory a link points at, when it points directly into this root's library.
     /// Works for dangling links too: only the parent directory is resolved.
     private func ownedLibraryDirectoryName(rawTarget: String, link: URL) -> String? {

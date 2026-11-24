@@ -112,6 +112,7 @@ struct ContentView: View {
     @Query private var boundProjectRecords: [BoundProjectRecord]
     @Query private var projectBindingRecords: [ProjectCollectionBindingRecord]
     @Query private var managedProjectLinkRecords: [ManagedProjectLinkRecord]
+    @Query private var nativeHarnessSettings: [NativeHarnessSettingsRecord]
     @AppStorage(AppSettings.descriptionLanguageModeKey) private var descriptionLanguageMode = DescriptionLanguageMode.system.rawValue
     @AppStorage(AppSettings.manualDescriptionLocaleKey) private var manualDescriptionLocale = ""
 
@@ -130,6 +131,7 @@ struct ContentView: View {
     @State private var projectPickerPurpose: ProjectPickerPurpose?
     @State private var pendingProjectLifecycle: PendingProjectLifecycleAction?
     @State private var pendingGlobalMountReaderImpact: GlobalMountReaderImpactPreview?
+    @State private var pendingNativeChange: NativeCollectionService.Preview?
     @State private var pendingLegacyMountMigration: PendingLegacyMountMigration?
     @State private var pendingProjectBindingSetup: PendingProjectBindingSetup?
     @State private var pendingProjectGitExclude: PendingProjectGitExclude?
@@ -386,6 +388,16 @@ struct ContentView: View {
                 preview: preview,
                 projectNames: projectNames,
                 onConfirm: { confirmGlobalMountReaderImpact(preview) }
+            )
+        }
+        .sheet(item: $pendingNativeChange) { preview in
+            NativeChangePreviewSheet(
+                preview: preview,
+                harnessName: AgentRegistry.agent(id: preview.harnessID)?.displayName ?? preview.harnessID,
+                skillName: { id in
+                    store.skills.first { $0.persistenceID == id || $0.id == id }?.name ?? id
+                },
+                onConfirm: { applyNativeChange(preview) }
             )
         }
         .sheet(item: $pendingLegacyMountMigration) { pending in
@@ -1435,6 +1447,12 @@ struct ContentView: View {
             modelContext.delete(collection)
             return
         }
+        // A harness config still names this Collection. Deleting it would strand that entry.
+        if (try? NativeCollectionService.liveClaudeCode(modelContext: modelContext)
+            .hasLedgerEntries(collectionID: collection.id)) != false {
+            store.errorMessage = "Turn \(collection.name) off in Claude Code before deleting it."
+            return
+        }
         do {
             let preview = try ProjectBindingService.collectionDeletionPreview(
                 collectionID: collection.id,
@@ -2034,6 +2052,10 @@ struct ContentView: View {
             _ = setMounted(collection: collection, agentID: agentID, mount: mount)
             return
         }
+        if usesNativeRoute(agentID: agentID) {
+            requestNativeChange(collection: collection, enable: mount)
+            return
+        }
         do {
             let preview = try ProjectBindingService.globalMountReaderImpactPreview(
                 collectionID: collection.id,
@@ -2264,7 +2286,64 @@ struct ContentView: View {
             return
         }
         #endif
-        store.refreshMountStatuses(collections: collectionRecords)
+        guard usesNativeRoute(agentID: ClaudeCodeNativeAdapter.harnessID) else {
+            store.refreshMountStatuses(collections: collectionRecords)
+            return
+        }
+        let service = NativeCollectionService.liveClaudeCode(modelContext: modelContext)
+        service.syncMaterialized(collections: collectionRecords, skills: store.skills)
+        let ledger = (try? service.ledger()) ?? []
+        let observation = service.adapter.observe(scope: .global, ledger: ledger)
+        store.refreshMountStatuses(collections: collectionRecords) { collection, agentID in
+            guard agentID == service.adapter.harnessID else { return nil }
+            let resolution = CollectionSupport.resolveMemberIDs(collection.memberSkillIDs, skills: store.skills)
+            return service.status(
+                collection: collection,
+                members: resolution.members,
+                missingMemberIDs: resolution.missingIDs,
+                observation: observation
+            )
+        }
+    }
+
+    // MARK: - Native harness route
+
+    /// Native only when the user switched this harness to it (Task 9). Default is Mount.
+    private func usesNativeRoute(agentID: String) -> Bool {
+        agentID == ClaudeCodeNativeAdapter.harnessID
+            && NativeHarnessSettingsRecord.mode(of: agentID, in: nativeHarnessSettings) == .native
+    }
+
+    private func requestNativeChange(collection: CollectionRecord, enable: Bool) {
+        let resolution = CollectionSupport.resolveMemberIDs(collection.memberSkillIDs, skills: store.skills)
+        do {
+            pendingNativeChange = try NativeCollectionService.liveClaudeCode(modelContext: modelContext).preview(
+                enable ? .enable : .disable,
+                collection: collection,
+                members: resolution.members,
+                missingMemberIDs: resolution.missingIDs,
+                allCollections: collectionRecords
+            )
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func applyNativeChange(_ preview: NativeCollectionService.Preview) {
+        guard let collection = collectionRecords.first(where: { $0.id == preview.collectionID }) else { return }
+        let members = CollectionSupport.resolveMemberIDs(collection.memberSkillIDs, skills: store.skills).members
+        let service = NativeCollectionService.liveClaudeCode(modelContext: modelContext)
+        Task { @MainActor in
+            do {
+                let result = try await service.apply(preview, collection: collection, members: members)
+                if !result.warnings.isEmpty {
+                    store.errorMessage = result.warnings.joined(separator: "\n")
+                }
+            } catch {
+                store.errorMessage = error.localizedDescription
+            }
+            refreshCollectionMountStatuses()
+        }
     }
 
     private func reconcileCollectionMemberIDs() {

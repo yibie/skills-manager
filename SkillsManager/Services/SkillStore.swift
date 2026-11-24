@@ -1453,7 +1453,11 @@ final class SkillStore {
     }
 
     /// 以磁盘为准重建所有「组 × agent」的状态灯数据。skills 刷新或分组变更后调用。
-    func refreshMountStatuses(collections: [CollectionRecord]) {
+    /// `native` returns the status for a harness on the native route, or `nil` for Mount.
+    func refreshMountStatuses(
+        collections: [CollectionRecord],
+        native: (CollectionRecord, String) -> (MountStatus, MountReport?)? = { _, _ in nil }
+    ) {
         var map: [String: MountStatus] = [:]
         var reports = mountReports.filter { key, _ in
             !collections.contains { collection in
@@ -1463,6 +1467,12 @@ final class SkillStore {
         for collection in collections {
             let resolution = CollectionSupport.resolveMemberIDs(collection.memberSkillIDs, skills: skills)
             for agentID in Set(collection.mountedAgentIDs) {
+                if let (status, report) = native(collection, agentID) {
+                    let key = "\(collection.id.uuidString):\(agentID)"
+                    map[key] = status
+                    reports[key] = report
+                    continue
+                }
                 guard let definition = AgentRegistry.agent(id: agentID) else { continue }
                 let probe = ActivationService.probeMount(
                     memberSkills: resolution.members,

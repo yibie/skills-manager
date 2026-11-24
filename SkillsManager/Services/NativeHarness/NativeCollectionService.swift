@@ -1,0 +1,259 @@
+import Foundation
+import SwiftData
+
+/// Owns the order of a native enable or disable. Adapters only plan, write and observe.
+///
+/// Enable: slug → refuse members outside the library → materialize → prepare (may write the
+/// harness config itself) → re-plan → compare with the preview → execute → ledger insert.
+/// Disable: plan → execute (remove owned key, then follow-up CLI calls) → ledger delete →
+/// remove the Collection directory once no harness uses it.
+@MainActor
+struct NativeCollectionService {
+    let materializer: CollectionMaterializer
+    let adapter: any NativeHarnessAdapter
+    let modelContext: ModelContext
+    /// Re-plan attempts when the config file changes between plan and write.
+    var maximumAttempts = 3
+
+    /// The real `~/.skills-manager` and Claude Code. Only the app calls this; tests inject.
+    static func liveClaudeCode(modelContext: ModelContext) -> NativeCollectionService {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let root = AgentRegistry.skillsManagerHome(home: home)
+        return NativeCollectionService(
+            materializer: CollectionMaterializer(root: root),
+            adapter: ClaudeCodeNativeAdapter(
+                home: home,
+                marketplaceRoot: root,
+                backupRoot: ConfigFileWriter.defaultBackupRoot,
+                runner: NativeProcessRunner()
+            ),
+            modelContext: modelContext
+        )
+    }
+
+    struct Preview: Identifiable, Equatable {
+        let id = UUID()
+        let collectionID: UUID
+        let collectionName: String
+        let harnessID: String
+        let action: NativeAction
+        /// Harness state changes `prepare` will make first (enable only).
+        let preparationSteps: [String]
+        /// `nil` when the request is blocked before planning.
+        let change: NativeConfigChange?
+        /// Members that keep the Collection off the native route.
+        let blockedMembers: [MaterializeReport.Refusal]
+        let missingMemberIDs: [String]
+
+        var isBlocked: Bool {
+            !blockedMembers.isEmpty || !missingMemberIDs.isEmpty || change?.refusal != nil
+        }
+    }
+
+    enum ServiceError: Error, Equatable, LocalizedError {
+        case blocked
+        case previewStale
+        case configKeptChanging(String)
+        case materializeIncomplete([String])
+
+        var errorDescription: String? {
+            switch self {
+            case .blocked:
+                "This change is blocked. Review the preview."
+            case .previewStale:
+                "The harness config changed after the preview. Review a fresh preview."
+            case let .configKeptChanging(path):
+                "\(path) kept changing while Skills Manager tried to edit it. Nothing was written. Try again."
+            case let .materializeIncomplete(names):
+                "Some Collection members could not be linked: \(names.joined(separator: ", ")). Nothing was enabled."
+            }
+        }
+    }
+
+    // MARK: - Ledger
+
+    func ledger() throws -> [ManagedConfigEntry] {
+        try modelContext.fetch(FetchDescriptor<ManagedConfigEntryRecord>()).compactMap(\.entry)
+    }
+
+    func hasLedgerEntries(collectionID: UUID) throws -> Bool {
+        try ledger().contains { $0.collectionID == collectionID }
+    }
+
+    // MARK: - Preview
+
+    func preview(
+        _ action: NativeAction,
+        collection: CollectionRecord,
+        members: [Skill],
+        missingMemberIDs: [String],
+        allCollections: [CollectionRecord]
+    ) throws -> Preview {
+        if CollectionSlug.assignMissing(allCollections) > 0 {
+            try modelContext.save()
+        }
+        let blocked = action == .enable ? materializer.refusals(for: members) : []
+        let missing = action == .enable ? missingMemberIDs : []
+        let change: NativeConfigChange? = blocked.isEmpty && missing.isEmpty
+            ? try adapter.plan(action, collection: reference(collection), scope: .global, ledger: ledger())
+            : nil
+        return Preview(
+            collectionID: collection.id,
+            collectionName: collection.name,
+            harnessID: adapter.harnessID,
+            action: action,
+            preparationSteps: action == .enable && change?.refusal == nil ? adapter.preparationPreview() : [],
+            change: change,
+            blockedMembers: blocked,
+            missingMemberIDs: missing
+        )
+    }
+
+    // MARK: - Apply
+
+    /// Re-checks the preview and runs it. Updates `mountedAgentIDs` and the ledger on success.
+    func apply(_ preview: Preview, collection: CollectionRecord, members: [Skill]) async throws -> NativeExecutionResult {
+        guard !preview.isBlocked, let previewed = preview.change else { throw ServiceError.blocked }
+        let ref = reference(collection)
+        let adapter = self.adapter
+
+        var preparationBackups: [URL] = []
+        if preview.action == .enable {
+            do {
+                let report = try materializer.materialize(slug: ref.slug, name: ref.name, members: members)
+                let problems = report.refused.map(\.linkName) + report.failed
+                guard problems.isEmpty else { throw ServiceError.materializeIncomplete(problems) }
+                let preparation = try await Task.detached { try adapter.prepare() }.value
+                preparationBackups = preparation.backups
+                try recordVersion(preparation.version)
+            } catch {
+                rollBackUnusedDirectory(collection)
+                throw error
+            }
+        }
+
+        do {
+            var result = try await execute(preview.action, previewed: previewed, ref: ref, collection: collection)
+            result.backups = preparationBackups + result.backups
+            return result
+        } catch {
+            if preview.action == .enable { rollBackUnusedDirectory(collection) }
+            throw error
+        }
+    }
+
+    /// A failed enable must not leave a directory no ledger row will ever clean up. The
+    /// marketplace registration stays: it is harmless with no enabledPlugins key, and the next
+    /// enable reuses it.
+    private func rollBackUnusedDirectory(_ collection: CollectionRecord) {
+        guard (try? hasLedgerEntries(collectionID: collection.id)) == false,
+              CollectionSlug.isValid(collection.slug) else { return }
+        _ = try? materializer.removeCollection(slug: collection.slug)
+    }
+
+    private func execute(
+        _ action: NativeAction,
+        previewed: NativeConfigChange,
+        ref: NativeCollectionRef,
+        collection: CollectionRecord
+    ) async throws -> NativeExecutionResult {
+        let adapter = self.adapter
+        for _ in 0..<maximumAttempts {
+            let change = try adapter.plan(action, collection: ref, scope: .global, ledger: ledger())
+            guard change.comparableEffect == previewed.comparableEffect else { throw ServiceError.previewStale }
+            let result: NativeExecutionResult
+            do {
+                result = try await Task.detached { try adapter.execute(change) }.value
+            } catch ConfigFileWriteError.changedSinceRead {
+                continue
+            }
+            try commit(result, collection: collection)
+            return result
+        }
+        throw ServiceError.configKeptChanging(previewed.edits.first?.snapshot.url.path ?? "")
+    }
+
+    private func commit(_ result: NativeExecutionResult, collection: CollectionRecord) throws {
+        for entry in result.insertedEntries {
+            modelContext.insert(ManagedConfigEntryRecord(entry))
+        }
+        if !result.deletedEntryIDs.isEmpty {
+            let deleted = Set(result.deletedEntryIDs)
+            for record in try modelContext.fetch(FetchDescriptor<ManagedConfigEntryRecord>())
+            where deleted.contains(record.id) {
+                modelContext.delete(record)
+            }
+        }
+        let harnessID = adapter.harnessID
+        let enabled = try modelContext.fetch(FetchDescriptor<ManagedConfigEntryRecord>()).contains {
+            $0.collectionID == collection.id && $0.harnessID == harnessID
+        }
+        if enabled {
+            if !collection.mountedAgentIDs.contains(harnessID) { collection.mountedAgentIDs.append(harnessID) }
+        } else {
+            collection.mountedAgentIDs.removeAll { $0 == harnessID }
+        }
+        try modelContext.save()
+        if try !hasLedgerEntries(collectionID: collection.id), CollectionSlug.isValid(collection.slug) {
+            // No harness reads it any more. Removal refuses anything it did not write.
+            _ = try? materializer.removeCollection(slug: collection.slug)
+        }
+    }
+
+    private func recordVersion(_ version: String?) throws {
+        let harnessID = adapter.harnessID
+        let records = try modelContext.fetch(FetchDescriptor<NativeHarnessSettingsRecord>())
+        let record = records.first { $0.harnessID == harnessID } ?? {
+            let created = NativeHarnessSettingsRecord(harnessID: harnessID)
+            modelContext.insert(created)
+            return created
+        }()
+        record.lastObservedVersion = version
+        try modelContext.save()
+    }
+
+    // MARK: - Status and sync
+
+    /// Green when intent and observation agree and every member is linked; yellow otherwise.
+    func status(
+        collection: CollectionRecord,
+        members: [Skill],
+        missingMemberIDs: [String],
+        observation: NativeObservation
+    ) -> (MountStatus, MountReport?) {
+        let intent = collection.mountedAgentIDs.contains(adapter.harnessID)
+        let enabled = observation.isEnabled(slug: collection.slug)
+        var report = MountReport()
+        report.skipped = missingMemberIDs.map { .init(skillID: $0, reason: ActivationService.missingLibraryMemberReason) }
+            + materializer.refusals(for: members).map { .init(skillID: $0.skillID, reason: "\($0.reason)") }
+        if let reason = observation.unreadableReason {
+            report.skipped.append(.init(skillID: collection.slug, reason: reason))
+        }
+        let status: MountStatus
+        if intent && enabled && report.skipped.isEmpty {
+            status = .mounted
+        } else if !intent && !enabled {
+            status = .unmounted
+        } else {
+            status = .diverged
+        }
+        if status == .mounted { report.changed = members.map(\.persistenceID) }
+        return (status, report.skipped.isEmpty ? nil : report)
+    }
+
+    /// Re-materializes Collections a harness reads, so member changes and renames reach it.
+    /// Only Collections with ledger entries are touched. Nothing is removed here: an empty or
+    /// reset store must never look like "every directory is orphaned". Errors surface in status.
+    func syncMaterialized(collections: [CollectionRecord], skills: [Skill]) {
+        guard let ledger = try? ledger() else { return }
+        let used = Set(ledger.map(\.collectionID))
+        for collection in collections where used.contains(collection.id) && CollectionSlug.isValid(collection.slug) {
+            let members = CollectionSupport.resolveMemberIDs(collection.memberSkillIDs, skills: skills).members
+            _ = try? materializer.materialize(slug: collection.slug, name: collection.name, members: members)
+        }
+    }
+
+    private func reference(_ collection: CollectionRecord) -> NativeCollectionRef {
+        NativeCollectionRef(id: collection.id, slug: collection.slug, name: collection.name)
+    }
+}

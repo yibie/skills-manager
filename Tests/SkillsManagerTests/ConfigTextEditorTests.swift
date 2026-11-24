@@ -327,7 +327,31 @@ struct ConfigFileWriterTests {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("config-writer-tests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url.resolvingSymlinksInPath()
+        return ConfigFileWriter.canonicalURL(url)
+    }
+
+    /// The ledger records `snapshot.url`. It must not change once the file is created,
+    /// including under a symlinked parent such as `/tmp` → `/private/tmp`.
+    @Test
+    func snapshotPathIsStableBeforeAndAfterCreation() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let real = directory.appendingPathComponent("real", isDirectory: true)
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        let link = directory.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let file = link.appendingPathComponent(".claude/settings.json")
+
+        let writer = ConfigFileWriter(backupRoot: directory.appendingPathComponent("backups"))
+        let before = try writer.read(file)
+        try FileManager.default.createDirectory(
+            at: real.appendingPathComponent(".claude"), withIntermediateDirectories: true)
+        try Data("{}\n".utf8).write(to: real.appendingPathComponent(".claude/settings.json"))
+        let after = try writer.read(file)
+
+        #expect(before.data == nil)
+        #expect(before.url.path == after.url.path)
+        #expect(after.url.path == real.appendingPathComponent(".claude/settings.json").path)
     }
 
     @Test

@@ -9,6 +9,8 @@ enum SkillsManagerSchema {
             BoundProjectRecord.self,
             ProjectCollectionBindingRecord.self,
             ManagedProjectLinkRecord.self,
+            NativeHarnessSettingsRecord.self,
+            ManagedConfigEntryRecord.self,
         ])
     }
 }

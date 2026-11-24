@@ -717,7 +717,7 @@ private struct Parser {
 // MARK: - File access
 
 /// The bytes of a harness config file as they were when it was read.
-struct ConfigFileSnapshot: Equatable {
+struct ConfigFileSnapshot: Equatable, Sendable {
     /// The file the edit targets. Symlinks are resolved, so a dotfiles link stays a link.
     let url: URL
     /// `nil` when the file does not exist.
@@ -763,8 +763,32 @@ struct ConfigFileWriter {
             .appendingPathComponent(".skills-manager/backups", isDirectory: true)
     }
 
+    /// Resolves symlinks with `realpath(3)` on the deepest existing ancestor and appends the
+    /// rest. A file gets the same path before and after it is created. Foundation's
+    /// `resolvingSymlinksInPath` does not: it maps `/private/tmp` to `/tmp` only for paths
+    /// that exist, so a ledger path recorded before `prepare()` created the file would no
+    /// longer match.
+    static func canonicalURL(_ url: URL) -> URL {
+        var existing = url.standardizedFileURL
+        var missing: [String] = []
+        while true {
+            if let resolved = Darwin.realpath(existing.path, nil) {
+                defer { free(resolved) }
+                var result = URL(fileURLWithPath: String(cString: resolved))
+                for component in missing.reversed() {
+                    result.appendPathComponent(component)
+                }
+                return result
+            }
+            let parent = existing.deletingLastPathComponent()
+            guard parent.path != existing.path else { return url.standardizedFileURL }
+            missing.append(existing.lastPathComponent)
+            existing = parent
+        }
+    }
+
     func read(_ url: URL) throws -> ConfigFileSnapshot {
-        let target = url.resolvingSymlinksInPath()
+        let target = Self.canonicalURL(url)
         var info = stat()
         guard Darwin.lstat(target.path, &info) == 0 else {
             if errno == ENOENT { return ConfigFileSnapshot(url: target, data: nil) }
@@ -786,6 +810,13 @@ struct ConfigFileWriter {
         let backup = try snapshot.data.map { try self.backup($0, of: snapshot.url) }
         try replace(snapshot, with: data)
         return backup
+    }
+
+    /// Backs up the file as it is now, before something other than this writer changes it
+    /// (for example `claude plugin marketplace add`). Returns `nil` when there is no file.
+    func backupCurrent(_ url: URL) throws -> URL? {
+        let snapshot = try read(url)
+        return try snapshot.data.map { try backup($0, of: snapshot.url) }
     }
 
     private func backup(_ data: Data, of url: URL) throws -> URL {
