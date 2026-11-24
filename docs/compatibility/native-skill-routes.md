@@ -1,0 +1,75 @@
+# Native skill route compatibility evidence
+
+The central skill store (spec `docs/superpowers/specs/2026-11-23-central-skill-store-design.md`)
+enables a Collection by writing a harness's own config so the harness reads skills from
+`~/.skills-manager/`. No skill is copied into a harness skills directory. Each harness route is
+qualified by repeatable canaries before its adapter may ship.
+
+The runtime matrix is `SkillsManager/Resources/NativeSkillRouteCompatibility.json`. It is
+derived from the per-run evidence files in `Tests/Compatibility/NativeSkillRoutes/evidence/`,
+which are immutable raw records. This document records the procedure, not a second copy of
+results.
+
+```sh
+Tests/Compatibility/NativeSkillRoutes/run-canary.sh <claude-code|pi|amp|opencode> --version
+Tests/Compatibility/NativeSkillRoutes/run-canary.sh claude-code all [--model-calls 0-6]
+Tests/Compatibility/NativeSkillRoutes/run-canary.sh pi all
+Tests/Compatibility/NativeSkillRoutes/run-canary.sh --build-matrix
+Tests/Compatibility/NativeSkillRoutes/run-canary.sh --validate-matrix
+```
+
+Exit codes: 64 usage, 69 missing tool, 70 cleanup or safety check failed, 75 lock held.
+
+## Evidence rules
+
+- A route is `validated` for a reader version only when every required scenario for that
+  harness has a passing evidence file for that exact version. Other versions are not
+  revalidated.
+- A missing credential, executable or network connection is `notRun`, never a pass.
+- Evidence files contain no personal paths: the fixture root is written as `<fixture>` and the
+  home directory as `~`. `--validate-matrix` rejects files that break this rule.
+- `--validate-matrix` also fails when the matrix is stale relative to the evidence.
+
+## Observation methods
+
+Listings avoid model calls wherever the harness offers a deterministic surface.
+
+| Harness | Method |
+| --- | --- |
+| Claude Code | `init` event of `claude -p --output-format stream-json --verbose` with an invalid model id; `claude plugin details`. Nonce checks use real model calls, capped by `--model-calls` (default 0). |
+| Pi | Pi's own `DefaultResourceLoader` / `SettingsManager` with `PI_OFFLINE=1`, a fake agent dir and a fake HOME. |
+| Amp | `script -q /dev/null amp --settings-file <fixture file> skill list --json`. Amp needs the real HOME for login; only fixture settings files are used. |
+| OpenCode | `opencode serve` with HOME and all four `XDG_*` variables inside the fixture, then `GET /api/skill`, polled past the first empty result. |
+
+## Safety rules
+
+- **Claude Code** changes real user state. The script backs up `~/.claude/settings.json` and
+  every `~/.claude/plugins/*.json`, uses a unique `smcanary-<hex>` marketplace per run, cleans
+  up after every scenario and in an EXIT trap, restores with `cp -p` and verifies with `cmp`.
+  It never edits `~/.claude.json`. Claude Code itself adds `declinedPlugins`, `pluginUsage` and
+  `projects` entries there during runs; these are harmless and can be pruned by hand when no
+  Claude session is running.
+- **Pi, Amp and OpenCode** never touch real config. Each script hashes
+  `~/.pi/agent/settings.json`, `~/.pi/agent/trust.json`, `~/.config/amp/settings.json`,
+  `~/.config/opencode/` and `~/.local/share/opencode/opencode.db*` at start and end, and exits
+  70 on any change.
+- **OpenCode** is started only through a wrapper that refuses to run unless HOME and all four
+  `XDG_*` variables point into the fixture. A Phase 0 call without them migrated the user's
+  real database.
+
+## Findings that shape the adapters
+
+- Claude Code disable order is fixed: remove the `enabledPlugins` key first, then run
+  `claude plugin uninstall --scope user`. With the key still present, uninstall rewrites
+  `~/.claude/settings.json` itself.
+- Each Claude Code uninstall appends the plugin to `declinedPlugins` in `~/.claude.json`. This
+  does not block re-enable.
+- No `local` install record was observed for project-level enable, including an interactive
+  session. `uninstall --scope local` runs only when such a record exists.
+- `claude plugin marketplace add` writes `extraKnownMarketplaces` into user settings.
+- A link chain that finally resolves outside the marketplace root is dropped silently by
+  Claude Code. `claude plugin validate` does not follow links; use `claude plugin details`.
+- Pi project entries are ignored silently in untrusted projects.
+- Amp project `amp.skills.path` replaces the user value; it does not merge.
+- OpenCode config `skills` entries beat native directories on the same ID, silently. A
+  malformed config file is dropped as a whole with only a log warning.

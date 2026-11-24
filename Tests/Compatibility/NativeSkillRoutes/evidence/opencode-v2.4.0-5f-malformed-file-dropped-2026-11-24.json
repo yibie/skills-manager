@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "harness": "opencode",
+  "readerVersion": "v2.4.0",
+  "scenario": "5f-malformed-file-dropped",
+  "probeID": "opencode-nsr98101c714e",
+  "observationMethod": "opencode serve with fixture HOME and XDG_CONFIG_HOME/XDG_DATA_HOME/XDG_STATE_HOME/XDG_CACHE_HOME, curl GET /api/skill after the first non-empty listing",
+  "startedAt": "2026-11-24T03:36:58Z",
+  "testedAt": "2026-11-24T03:37:00Z",
+  "result": "passed",
+  "failureReason": null,
+  "pathSubstitutions": {
+    "<fixture>": "per-run mktemp -d fixture root",
+    "~": "real HOME"
+  },
+  "verbatimOutput": [
+    "GLOBAL_MALFORMED {\"skills\": [\"<fixture>/sm/collections/sm-nsr98101c714e/skills\"",
+    "PROJECT {\"skills\":[\"<fixture>/sm/collections/sm-nsr98101c714e-proj/skills\"]}",
+    "PROBE malformed-global cwd=<fixture>/proj-b",
+    "SKILL nsr98101c714e-p name=nsr98101c714e-p path=<fixture>/sm/collections/sm-nsr98101c714e-proj/skills/nsr98101c714e-p/SKILL.md content=NSR_98101c714e144c3b9122fc9ac6ce1091_LIB_P",
+    "TOTAL skills=4 matching=1 builtinOpencodeSkill=yes",
+    "LOG_FILES under XDG_DATA_HOME before serve: 1",
+    "LOG timestamp=2026-11-24T03:36:58.788Z level=WARN run=11a7594f message=\"configuration normalization diagnostic\" source=<fixture>/xdg/config/opencode/opencode.json path=$ kind=invalid action=\"rejected malformed JSON or JSONC document\" http.span=16 role=server",
+    "LOG timestamp=2026-11-24T03:36:59.018Z level=WARN run=11a7594f message=\"configuration normalization diagnostic\" source=<fixture>/xdg/config/opencode/opencode.json path=$ kind=invalid action=\"rejected malformed JSON or JSONC document\" http.span=246 role=server"
+  ]
+}

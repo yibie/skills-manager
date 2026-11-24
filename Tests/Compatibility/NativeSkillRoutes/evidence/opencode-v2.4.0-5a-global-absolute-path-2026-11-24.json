@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "harness": "opencode",
+  "readerVersion": "v2.4.0",
+  "scenario": "5a-global-absolute-path",
+  "probeID": "opencode-nsr98101c714e",
+  "observationMethod": "opencode serve with fixture HOME and XDG_CONFIG_HOME/XDG_DATA_HOME/XDG_STATE_HOME/XDG_CACHE_HOME, curl GET /api/skill after the first non-empty listing",
+  "startedAt": "2026-11-24T03:36:37Z",
+  "testedAt": "2026-11-24T03:36:40Z",
+  "result": "passed",
+  "failureReason": null,
+  "pathSubstitutions": {
+    "<fixture>": "per-run mktemp -d fixture root",
+    "~": "real HOME"
+  },
+  "verbatimOutput": [
+    "GLOBAL {\"skills\":[\"<fixture>/sm/collections/sm-nsr98101c714e/skills\"]}",
+    "MEMBER nsr98101c714e-d frontmatter name=nsr98101c714e-d-front",
+    "PROBE global-absolute cwd=<fixture>/proj-empty",
+    "SKILL nsr98101c714e-a name=nsr98101c714e-a path=<fixture>/sm/collections/sm-nsr98101c714e/skills/nsr98101c714e-a/SKILL.md content=NSR_98101c714e144c3b9122fc9ac6ce1091_LIB_A",
+    "SKILL nsr98101c714e-b name=nsr98101c714e-b path=<fixture>/sm/collections/sm-nsr98101c714e/skills/nsr98101c714e-b/SKILL.md content=NSR_98101c714e144c3b9122fc9ac6ce1091_LIB_B",
+    "SKILL nsr98101c714e-d name=nsr98101c714e-d-front path=<fixture>/sm/collections/sm-nsr98101c714e/skills/nsr98101c714e-d/SKILL.md content=NSR_98101c714e144c3b9122fc9ac6ce1091_LIB_D",
+    "TOTAL skills=6 matching=3 builtinOpencodeSkill=yes"
+  ]
+}

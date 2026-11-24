@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "harness": "pi",
+  "readerVersion": "1.5.2",
+  "scenario": "2b-member-change-no-settings-change",
+  "probeID": "pi-nsr273d305f10",
+  "observationMethod": "Pi DefaultResourceLoader + SettingsManager + ProjectTrustStore from 1.5.2 dist, PI_OFFLINE=1, fixture HOME and PI_CODING_AGENT_DIR",
+  "startedAt": "2026-11-24T03:36:06Z",
+  "testedAt": "2026-11-24T03:36:06Z",
+  "result": "passed",
+  "failureReason": null,
+  "pathSubstitutions": {
+    "<fixture>": "per-run mktemp -d fixture root",
+    "~": "real HOME"
+  },
+  "verbatimOutput": [
+    "SETTINGS sha256=818e6f633efb010b3fc4ffccd027adf25c4b2414446261a85212eaa342c8b405",
+    "PROBE before-change cwd=<fixture>/proj-empty",
+    "TRUST stored=null requiresTrust=false projectTrusted=true",
+    "SKILL nsr273d305f10-a origin=package scope=user source=<fixture>/sm/collections/sm-nsr273d305f10 file=<fixture>/sm/collections/sm-nsr273d305f10/skills/nsr273d305f10-a/SKILL.md desc=Native route canary nsr273d305f10-a. Token NSR_273d305f10d34aee893e81a4c6427082_A.",
+    "SKILL nsr273d305f10-b origin=package scope=user source=<fixture>/sm/collections/sm-nsr273d305f10 file=<fixture>/sm/collections/sm-nsr273d305f10/skills/nsr273d305f10-b/SKILL.md desc=Native route canary nsr273d305f10-b. Token NSR_273d305f10d34aee893e81a4c6427082_B.",
+    "TOTAL skills=2 matching=2 diagnostics=0 settingsErrors=0",
+    "STDERR none",
+    "MEMBERS added nsr273d305f10-c removed nsr273d305f10-b",
+    "PROBE after-change cwd=<fixture>/proj-empty",
+    "TRUST stored=null requiresTrust=false projectTrusted=true",
+    "SKILL nsr273d305f10-a origin=package scope=user source=<fixture>/sm/collections/sm-nsr273d305f10 file=<fixture>/sm/collections/sm-nsr273d305f10/skills/nsr273d305f10-a/SKILL.md desc=Native route canary nsr273d305f10-a. Token NSR_273d305f10d34aee893e81a4c6427082_A.",
+    "SKILL nsr273d305f10-c origin=package scope=user source=<fixture>/sm/collections/sm-nsr273d305f10 file=<fixture>/sm/collections/sm-nsr273d305f10/skills/nsr273d305f10-c/SKILL.md desc=Native route canary nsr273d305f10-c. Token NSR_273d305f10d34aee893e81a4c6427082_C.",
+    "TOTAL skills=2 matching=2 diagnostics=0 settingsErrors=0",
+    "STDERR none",
+    "SETTINGS sha256=818e6f633efb010b3fc4ffccd027adf25c4b2414446261a85212eaa342c8b405 unchanged=yes"
+  ]
+}

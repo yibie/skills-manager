@@ -1,0 +1,264 @@
+{
+  "schemaVersion": 1,
+  "harnesses": [
+    {
+      "harness": "claude-code",
+      "route": "Local marketplace at ~/.skills-manager; enable via enabledPlugins only; never plugin install",
+      "status": "validated",
+      "validations": [
+        {
+          "readerVersion": "2.1.331 (Claude Code)",
+          "testedAt": "2026-11-24T03:36:12Z",
+          "result": "passed",
+          "scenarios": [
+            {
+              "scenarioID": "1a",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/claude-code-2.1.331-1a-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "1b",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/claude-code-2.1.331-1b-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "1c",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/claude-code-2.1.331-1c-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "1d",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/claude-code-2.1.331-1d-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "1e",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/claude-code-2.1.331-1e-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "1f",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/claude-code-2.1.331-1f-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "1g",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/claude-code-2.1.331-1g-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "1h",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/claude-code-2.1.331-1h-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "1i",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/claude-code-2.1.331-1i-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "4",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/claude-code-2.1.331-4-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "G1",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/claude-code-2.1.331-G1-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "G2",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/claude-code-2.1.331-G2-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "G3",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/claude-code-2.1.331-G3-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "G4",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/claude-code-2.1.331-G4-2026-11-24.json"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "harness": "pi",
+      "route": "settings.json packages entry with the absolute Collection path; never pi install",
+      "status": "validated",
+      "validations": [
+        {
+          "readerVersion": "1.5.2",
+          "testedAt": "2026-11-24T03:36:08Z",
+          "result": "passed",
+          "scenarios": [
+            {
+              "scenarioID": "2a",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/pi-1.5.2-2a-packages-absolute-and-tilde-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "2b",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/pi-1.5.2-2b-member-change-no-settings-change-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "2c-project-trust-gate",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/pi-1.5.2-2c-project-trust-gate-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "2c-project-disables-global",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/pi-1.5.2-2c-project-disables-global-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "3",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/pi-1.5.2-3-plugin-and-package-dir-2026-11-24.json"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "harness": "amp",
+      "route": "amp.skills.path entry <root>/collections/<slug>/skills; project value replaces user value",
+      "status": "validated",
+      "validations": [
+        {
+          "readerVersion": "0.0.1795420841-gc84765",
+          "testedAt": "2026-11-24T03:36:34Z",
+          "result": "passed",
+          "scenarios": [
+            {
+              "scenarioID": "user-skills-path",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/amp-0.0.1795420841-gc84765-user-skills-path-custom-path-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "2d",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/amp-0.0.1795420841-gc84765-2d-member-change-no-settings-change-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "project-skills-path-replaces-user",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/amp-0.0.1795420841-gc84765-project-skills-path-replaces-user-2026-11-24.json"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "harness": "opencode",
+      "route": "opencode.json(c) skills array entry <root>/collections/<slug>/skills; never run opencode",
+      "status": "validated",
+      "validations": [
+        {
+          "readerVersion": "v2.4.0",
+          "testedAt": "2026-11-24T03:37:00Z",
+          "result": "passed",
+          "scenarios": [
+            {
+              "scenarioID": "5a",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/opencode-v2.4.0-5a-global-absolute-path-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "5b",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/opencode-v2.4.0-5b-project-opencode-json-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "5c",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/opencode-v2.4.0-5c-global-and-project-combine-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "5d",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/opencode-v2.4.0-5d-live-content-and-member-change-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "5e",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/opencode-v2.4.0-5e-config-beats-native-same-id-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "5f-jsonc",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/opencode-v2.4.0-5f-jsonc-comments-trailing-comma-2026-11-24.json"
+              ]
+            },
+            {
+              "scenarioID": "5f-malformed",
+              "result": "passed",
+              "evidenceFiles": [
+                "Tests/Compatibility/NativeSkillRoutes/evidence/opencode-v2.4.0-5f-malformed-file-dropped-2026-11-24.json"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "harness": "pi",
+  "readerVersion": "1.5.2",
+  "scenario": "2a-packages-absolute-and-tilde",
+  "probeID": "pi-nsr273d305f10",
+  "observationMethod": "Pi DefaultResourceLoader + SettingsManager + ProjectTrustStore from 1.5.2 dist, PI_OFFLINE=1, fixture HOME and PI_CODING_AGENT_DIR",
+  "startedAt": "2026-11-24T03:36:05Z",
+  "testedAt": "2026-11-24T03:36:06Z",
+  "result": "passed",
+  "failureReason": null,
+  "pathSubstitutions": {
+    "<fixture>": "per-run mktemp -d fixture root",
+    "~": "real HOME"
+  },
+  "verbatimOutput": [
+    "HOME <fixture>/home (fixture HOME; ~ in settings resolves here, ~/smroot -> <fixture>/sm)",
+    "SETTINGS {\"packages\":[\"<fixture>/sm/collections/sm-nsr273d305f10\"]}",
+    "PROBE absolute cwd=<fixture>/proj-empty",
+    "TRUST stored=null requiresTrust=false projectTrusted=true",
+    "SKILL nsr273d305f10-a origin=package scope=user source=<fixture>/sm/collections/sm-nsr273d305f10 file=<fixture>/sm/collections/sm-nsr273d305f10/skills/nsr273d305f10-a/SKILL.md desc=Native route canary nsr273d305f10-a. Token NSR_273d305f10d34aee893e81a4c6427082_A.",
+    "SKILL nsr273d305f10-b origin=package scope=user source=<fixture>/sm/collections/sm-nsr273d305f10 file=<fixture>/sm/collections/sm-nsr273d305f10/skills/nsr273d305f10-b/SKILL.md desc=Native route canary nsr273d305f10-b. Token NSR_273d305f10d34aee893e81a4c6427082_B.",
+    "TOTAL skills=2 matching=2 diagnostics=0 settingsErrors=0",
+    "STDERR none",
+    "SETTINGS {\"packages\":[\"~/smroot/collections/sm-nsr273d305f10\"]}",
+    "PROBE tilde cwd=<fixture>/proj-empty",
+    "TRUST stored=null requiresTrust=false projectTrusted=true",
+    "SKILL nsr273d305f10-a origin=package scope=user source=~/smroot/collections/sm-nsr273d305f10 file=<fixture>/home/smroot/collections/sm-nsr273d305f10/skills/nsr273d305f10-a/SKILL.md desc=Native route canary nsr273d305f10-a. Token NSR_273d305f10d34aee893e81a4c6427082_A.",
+    "SKILL nsr273d305f10-b origin=package scope=user source=~/smroot/collections/sm-nsr273d305f10 file=<fixture>/home/smroot/collections/sm-nsr273d305f10/skills/nsr273d305f10-b/SKILL.md desc=Native route canary nsr273d305f10-b. Token NSR_273d305f10d34aee893e81a4c6427082_B.",
+    "TOTAL skills=2 matching=2 diagnostics=0 settingsErrors=0",
+    "STDERR none",
+    "SETTINGS {\"skills\":[\"<fixture>/sm/collections/sm-nsr273d305f10/skills\"]}",
+    "PROBE skills-key cwd=<fixture>/proj-empty",
+    "TRUST stored=null requiresTrust=false projectTrusted=true",
+    "SKILL nsr273d305f10-a origin=top-level scope=user source=local file=<fixture>/sm/collections/sm-nsr273d305f10/skills/nsr273d305f10-a/SKILL.md desc=Native route canary nsr273d305f10-a. Token NSR_273d305f10d34aee893e81a4c6427082_A.",
+    "SKILL nsr273d305f10-b origin=top-level scope=user source=local file=<fixture>/sm/collections/sm-nsr273d305f10/skills/nsr273d305f10-b/SKILL.md desc=Native route canary nsr273d305f10-b. Token NSR_273d305f10d34aee893e81a4c6427082_B.",
+    "TOTAL skills=2 matching=2 diagnostics=0 settingsErrors=0",
+    "STDERR none"
+  ]
+}

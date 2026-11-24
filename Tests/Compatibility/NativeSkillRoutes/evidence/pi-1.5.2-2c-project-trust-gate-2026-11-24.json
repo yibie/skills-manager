@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "harness": "pi",
+  "readerVersion": "1.5.2",
+  "scenario": "2c-project-trust-gate",
+  "probeID": "pi-nsr273d305f10",
+  "observationMethod": "Pi DefaultResourceLoader + SettingsManager + ProjectTrustStore from 1.5.2 dist, PI_OFFLINE=1, fixture HOME and PI_CODING_AGENT_DIR",
+  "startedAt": "2026-11-24T03:36:06Z",
+  "testedAt": "2026-11-24T03:36:07Z",
+  "result": "passed",
+  "failureReason": null,
+  "pathSubstitutions": {
+    "<fixture>": "per-run mktemp -d fixture root",
+    "~": "real HOME"
+  },
+  "verbatimOutput": [
+    "PROJECT_SETTINGS {\"packages\":[\"<fixture>/sm/collections/sm-nsr273d305f10-proj\"]}",
+    "TRUST_FILE {\"<fixture>/proj-gate\": true}",
+    "PROBE trusted cwd=<fixture>/proj-gate",
+    "TRUST stored=true requiresTrust=true projectTrusted=true",
+    "SKILL nsr273d305f10-p origin=package scope=project source=<fixture>/sm/collections/sm-nsr273d305f10-proj file=<fixture>/sm/collections/sm-nsr273d305f10-proj/skills/nsr273d305f10-p/SKILL.md desc=Native route canary nsr273d305f10-p. Token NSR_273d305f10d34aee893e81a4c6427082_P.",
+    "TOTAL skills=1 matching=1 diagnostics=0 settingsErrors=0",
+    "STDERR none",
+    "TRUST_FILE {\"<fixture>/proj-gate\": false}",
+    "PROBE untrusted cwd=<fixture>/proj-gate",
+    "TRUST stored=false requiresTrust=true projectTrusted=false",
+    "TOTAL skills=0 matching=0 diagnostics=0 settingsErrors=0",
+    "STDERR none",
+    "TRUST_FILE absent",
+    "PROBE no-decision cwd=<fixture>/proj-gate",
+    "TRUST stored=null requiresTrust=true projectTrusted=false",
+    "TOTAL skills=0 matching=0 diagnostics=0 settingsErrors=0",
+    "STDERR none",
+    "NOTE untrusted project settings are ignored silently: no diagnostic, no settings error, nothing on stderr",
+    "NOTE no-decision is the state before Pi's interactive trust prompt; main.js starts it untrusted"
+  ]
+}
