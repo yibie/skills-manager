@@ -150,6 +150,39 @@ enum ConfigTextEditor {
         }
     }
 
+    /// One element of a JSON array, as far as the native adapters need to read it.
+    enum ArrayElement: Equatable, Sendable {
+        case string(String)
+        /// An object element. `source` is its string `source` field, if any. `emptySkills`
+        /// is true when it has `"skills": []` (Pi's "hide every Skill" form).
+        case object(source: String?, emptySkills: Bool)
+        case other
+    }
+
+    /// Every element of the array at `path`, in order, or `nil` if it is missing.
+    static func arrayElements(at path: [String], in text: String) throws -> [ArrayElement]? {
+        guard let node = try value(at: path, in: text) else { return nil }
+        guard case let .array(elements) = node.kind else {
+            throw ConfigEditRefusal.unexpectedType(path: path)
+        }
+        return elements.map { element in
+            switch element.node.kind {
+            case let .string(value):
+                return .string(value)
+            case let .object(members):
+                var source: String?
+                var emptySkills = false
+                for member in members {
+                    if member.key == "source", case let .string(value) = member.node.kind { source = value }
+                    if member.key == "skills", case let .array(items) = member.node.kind { emptySkills = items.isEmpty }
+                }
+                return .object(source: source, emptySkills: emptySkills)
+            default:
+                return .other
+            }
+        }
+    }
+
     /// The keys with boolean values in the object at `path`, or `nil` if it is missing.
     /// Keys with values of other types are skipped.
     static func boolMap(at path: [String], in text: String) throws -> [String: Bool]? {

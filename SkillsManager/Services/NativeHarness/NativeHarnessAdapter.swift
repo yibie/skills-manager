@@ -96,6 +96,9 @@ struct NativeObservation: Equatable, Sendable {
     var entries: [Entry] = []
     /// The config could not be read; status cannot be green.
     var unreadableReason: String?
+    /// The config names Collections but the harness will not load them, for example an
+    /// untrusted Pi project. Status cannot be green. Shown to the user as is.
+    var inactiveReason: String?
 
     func isEnabled(slug: String) -> Bool {
         entries.contains { $0.slug == slug && $0.enabled }

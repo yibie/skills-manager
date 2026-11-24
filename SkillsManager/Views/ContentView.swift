@@ -1448,9 +1448,10 @@ struct ContentView: View {
             return
         }
         // A harness config still names this Collection. Deleting it would strand that entry.
-        if (try? NativeCollectionService.liveClaudeCode(modelContext: modelContext)
+        // The ledger is shared by every harness, so any service can answer.
+        if (try? NativeCollectionService.live(harnessID: ClaudeCodeNativeAdapter.harnessID, modelContext: modelContext)?
             .hasLedgerEntries(collectionID: collection.id)) != false {
-            store.errorMessage = "Turn \(collection.name) off in Claude Code before deleting it."
+            store.errorMessage = "Turn \(collection.name) off in every agent that loads it natively before deleting it."
             return
         }
         do {
@@ -2053,7 +2054,7 @@ struct ContentView: View {
             return
         }
         if usesNativeRoute(agentID: agentID) {
-            requestNativeChange(collection: collection, enable: mount)
+            requestNativeChange(collection: collection, agentID: agentID, enable: mount)
             return
         }
         do {
@@ -2286,16 +2287,21 @@ struct ContentView: View {
             return
         }
         #endif
-        guard usesNativeRoute(agentID: ClaudeCodeNativeAdapter.harnessID) else {
+        let services = NativeCollectionService.supportedHarnessIDs
+            .filter(usesNativeRoute(agentID:))
+            .compactMap { NativeCollectionService.live(harnessID: $0, modelContext: modelContext) }
+        guard let first = services.first else {
             store.refreshMountStatuses(collections: collectionRecords)
             return
         }
-        let service = NativeCollectionService.liveClaudeCode(modelContext: modelContext)
-        service.syncMaterialized(collections: collectionRecords, skills: store.skills)
-        let ledger = (try? service.ledger()) ?? []
-        let observation = service.adapter.observe(scope: .global, ledger: ledger)
+        // One materialized tree serves every harness; sync it once.
+        first.syncMaterialized(collections: collectionRecords, skills: store.skills)
+        let ledger = (try? first.ledger()) ?? []
+        let observations = Dictionary(uniqueKeysWithValues: services.map {
+            ($0.adapter.harnessID, ($0, $0.adapter.observe(scope: .global, ledger: ledger)))
+        })
         store.refreshMountStatuses(collections: collectionRecords) { collection, agentID in
-            guard agentID == service.adapter.harnessID else { return nil }
+            guard let (service, observation) = observations[agentID] else { return nil }
             let resolution = CollectionSupport.resolveMemberIDs(collection.memberSkillIDs, skills: store.skills)
             return service.status(
                 collection: collection,
@@ -2310,14 +2316,15 @@ struct ContentView: View {
 
     /// Native only when the user switched this harness to it (Task 9). Default is Mount.
     private func usesNativeRoute(agentID: String) -> Bool {
-        agentID == ClaudeCodeNativeAdapter.harnessID
+        NativeCollectionService.supportedHarnessIDs.contains(agentID)
             && NativeHarnessSettingsRecord.mode(of: agentID, in: nativeHarnessSettings) == .native
     }
 
-    private func requestNativeChange(collection: CollectionRecord, enable: Bool) {
+    private func requestNativeChange(collection: CollectionRecord, agentID: String, enable: Bool) {
         let resolution = CollectionSupport.resolveMemberIDs(collection.memberSkillIDs, skills: store.skills)
+        guard let service = NativeCollectionService.live(harnessID: agentID, modelContext: modelContext) else { return }
         do {
-            pendingNativeChange = try NativeCollectionService.liveClaudeCode(modelContext: modelContext).preview(
+            pendingNativeChange = try service.preview(
                 enable ? .enable : .disable,
                 collection: collection,
                 members: resolution.members,
@@ -2332,7 +2339,7 @@ struct ContentView: View {
     private func applyNativeChange(_ preview: NativeCollectionService.Preview) {
         guard let collection = collectionRecords.first(where: { $0.id == preview.collectionID }) else { return }
         let members = CollectionSupport.resolveMemberIDs(collection.memberSkillIDs, skills: store.skills).members
-        let service = NativeCollectionService.liveClaudeCode(modelContext: modelContext)
+        guard let service = NativeCollectionService.live(harnessID: preview.harnessID, modelContext: modelContext) else { return }
         Task { @MainActor in
             do {
                 let result = try await service.apply(preview, collection: collection, members: members)

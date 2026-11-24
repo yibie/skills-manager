@@ -70,6 +70,10 @@ Listings avoid model calls wherever the harness offers a deterministic surface.
 - A link chain that finally resolves outside the marketplace root is dropped silently by
   Claude Code. `claude plugin validate` does not follow links; use `claude plugin details`.
 - Pi project entries are ignored silently in untrusted projects.
+- Pi reads `settings.json` with `JSON.parse` (a leading BOM is stripped). A comment or a
+  trailing comma makes Pi drop the whole file, silently. Skills Manager refuses to edit such a
+  file and shows the entry to add by hand. Relative `packages` entries resolve against
+  `~/.pi/agent` (user) and `<project>/.pi` (project). Found by the Task 5 gate, Pi 1.5.2.
 - Amp project `amp.skills.path` replaces the user value; it does not merge.
 - OpenCode config `skills` entries beat native directories on the same ID, silently. A
   malformed config file is dropped as a whole with only a log warning.

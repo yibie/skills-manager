@@ -307,6 +307,47 @@ struct NativeHarnessAdapterTests {
         #expect(FileManager.default.fileExists(atPath: alpha.directoryPath.appendingPathComponent("SKILL.md").path))
     }
 
+    @Test
+    func disablingOneHarnessKeepsTheDirectoryAnotherHarnessStillLoads() async throws {
+        let fixture = try NativeFixture()
+        defer { fixture.remove() }
+        let context = try Self.context()
+        let collection = CollectionRecord(name: "C", slug: "sm-c1")
+        context.insert(collection)
+        let alpha = try fixture.librarySkill("alpha")
+        fixture.runner.respond = Self.cliWithMarketplace(fixture.marketplaceRoot.path)
+        try FileManager.default.createDirectory(
+            at: fixture.root.appendingPathComponent(".pi/agent"), withIntermediateDirectories: true)
+        let claude = fixture.service(context)
+        let pi = NativeCollectionService(
+            materializer: fixture.materializer,
+            adapter: PiNativeAdapter(
+                home: fixture.root,
+                collectionsDirectory: fixture.materializer.collectionsDirectory,
+                backupRoot: fixture.marketplaceRoot.appendingPathComponent("backups")
+            ),
+            modelContext: context
+        )
+        let directory = fixture.materializer.collectionsDirectory.appendingPathComponent("sm-c1")
+
+        for service in [claude, pi] {
+            let preview = try service.preview(.enable, collection: collection, members: [alpha], missingMemberIDs: [], allCollections: [collection])
+            _ = try await service.apply(preview, collection: collection, members: [alpha])
+        }
+        #expect(Set(collection.mountedAgentIDs) == ["claude-code", "pi"])
+
+        let offClaude = try claude.preview(.disable, collection: collection, members: [alpha], missingMemberIDs: [], allCollections: [collection])
+        _ = try await claude.apply(offClaude, collection: collection, members: [alpha])
+        #expect(collection.mountedAgentIDs == ["pi"])
+        #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent("skills/alpha/SKILL.md").path))
+
+        let offPi = try pi.preview(.disable, collection: collection, members: [alpha], missingMemberIDs: [], allCollections: [collection])
+        _ = try await pi.apply(offPi, collection: collection, members: [alpha])
+        #expect(collection.mountedAgentIDs.isEmpty)
+        #expect(try claude.ledger().isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+    }
+
     static let cliWithoutMarketplace: ([String]) -> (Int32, String) = { arguments in
         switch arguments {
         case ["--version"]: (0, "2.1.331 (Claude Code)")

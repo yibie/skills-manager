@@ -15,20 +15,35 @@ struct NativeCollectionService {
     /// Re-plan attempts when the config file changes between plan and write.
     var maximumAttempts = 3
 
-    /// The real `~/.skills-manager` and Claude Code. Only the app calls this; tests inject.
-    static func liveClaudeCode(modelContext: ModelContext) -> NativeCollectionService {
+    /// Harnesses with a native route. A new adapter is added here and nowhere else.
+    static let supportedHarnessIDs = [ClaudeCodeNativeAdapter.harnessID, PiNativeAdapter.harnessID]
+
+    /// The real `~/.skills-manager` and the real harness config. Only the app calls this;
+    /// tests inject. `nil` for a harness without a native route.
+    static func live(harnessID: String, modelContext: ModelContext) -> NativeCollectionService? {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let root = AgentRegistry.skillsManagerHome(home: home)
-        return NativeCollectionService(
-            materializer: CollectionMaterializer(root: root),
-            adapter: ClaudeCodeNativeAdapter(
+        let materializer = CollectionMaterializer(root: root)
+        let adapter: any NativeHarnessAdapter
+        switch harnessID {
+        case ClaudeCodeNativeAdapter.harnessID:
+            adapter = ClaudeCodeNativeAdapter(
                 home: home,
                 marketplaceRoot: root,
                 backupRoot: ConfigFileWriter.defaultBackupRoot,
                 runner: NativeProcessRunner()
-            ),
-            modelContext: modelContext
-        )
+            )
+        case PiNativeAdapter.harnessID:
+            // A Finder-launched app cannot see PI_CODING_AGENT_DIR from the user's shell.
+            adapter = PiNativeAdapter(
+                home: home,
+                collectionsDirectory: materializer.collectionsDirectory,
+                backupRoot: ConfigFileWriter.defaultBackupRoot
+            )
+        default:
+            return nil
+        }
+        return NativeCollectionService(materializer: materializer, adapter: adapter, modelContext: modelContext)
     }
 
     struct Preview: Identifiable, Equatable {
@@ -226,7 +241,7 @@ struct NativeCollectionService {
         var report = MountReport()
         report.skipped = missingMemberIDs.map { .init(skillID: $0, reason: ActivationService.missingLibraryMemberReason) }
             + materializer.refusals(for: members).map { .init(skillID: $0.skillID, reason: "\($0.reason)") }
-        if let reason = observation.unreadableReason {
+        if let reason = observation.unreadableReason ?? observation.inactiveReason {
             report.skipped.append(.init(skillID: collection.slug, reason: reason))
         }
         let status: MountStatus
