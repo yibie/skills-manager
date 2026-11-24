@@ -16,13 +16,15 @@ struct ClaudeCodeNativeAdapterTests {
     func enableRoundTripKeepsTheRestOfTheFile() throws {
         let fixture = try NativeFixture()
         defer { fixture.remove() }
+        // Claude Code reads settings.json as plain JSON, so no comments here; the odd spacing
+        // and key order stand in for "the user's own formatting".
         let original = """
         {
-          // user comment
-          "model": "opus",
-          "enabledPlugins": {
-            "other@market": true,
-          },
+            "model":"opus",
+            "enabledPlugins": {
+                "other@market": true
+            },
+            "theme": "dark"
         }
         """
         try fixture.writeSettings(original)
@@ -39,8 +41,9 @@ struct ClaudeCodeNativeAdapterTests {
         #expect(result.backups.count == 1)
         #expect(try String(contentsOf: try #require(result.backups.first), encoding: .utf8) == original)
         let written = try fixture.settings()
-        #expect(written.contains("// user comment"))
-        #expect(written.contains("\"other@market\": true,"))
+        #expect(written.hasPrefix("{\n    \"model\":\"opus\",\n    \"enabledPlugins\": {\n        \"other@market\": true,"))
+        #expect(written.hasSuffix("    },\n    \"theme\": \"dark\"\n}"))
+        #expect(StrictJSON.isObject(written))
         #expect(try ConfigTextEditor.boolMap(at: ["enabledPlugins"], in: written)?[key] == true)
 
         let observed = fixture.adapter.observe(scope: .global, ledger: result.insertedEntries)
@@ -48,6 +51,30 @@ struct ClaudeCodeNativeAdapterTests {
         #expect(observed.isEnabled(slug: "sm-ab12cd34"))
         // No CLI call on enable: never `claude plugin install`.
         #expect(fixture.runner.calls.isEmpty)
+    }
+
+    /// Claude Code 2.1.331 ignores `enabledPlugins` in a settings.json with a comment or a
+    /// trailing comma (`plugin details` reports the plugin not found). Never edit such a file.
+    @Test
+    func enableAndObserveRefuseAFileClaudeCodeCannotParse() throws {
+        let fixture = try NativeFixture()
+        defer { fixture.remove() }
+        let original = "{\n  // mine\n  \"enabledPlugins\": {\"\(key)\": true,},\n}\n"
+        try fixture.writeSettings(original)
+
+        let change = try fixture.adapter.plan(.enable, collection: collection, scope: .global, ledger: [])
+
+        guard case let .configNotEditable(_, reason, manualEntry) = change.refusal else {
+            Issue.record("expected configNotEditable, got \(String(describing: change.refusal))")
+            return
+        }
+        #expect(reason.contains("not plain JSON"))
+        #expect(manualEntry.contains(key))
+        #expect(change.edits.isEmpty)
+        #expect(try fixture.settings() == original)
+        let observed = fixture.adapter.observe(scope: .global, ledger: [])
+        #expect(observed.unreadableReason?.contains("not plain JSON") == true)
+        #expect(!observed.isEnabled(slug: "sm-ab12cd34"))
     }
 
     @Test

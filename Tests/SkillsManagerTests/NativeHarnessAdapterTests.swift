@@ -254,7 +254,7 @@ struct NativeHarnessAdapterTests {
     func enableBacksUpSettingsBeforeTheCLIRewritesThem() async throws {
         let fixture = try NativeFixture()
         defer { fixture.remove() }
-        let original = "{\n  // mine\n  \"model\": \"opus\",\n}\n"
+        let original = "{\n    \"model\":   \"opus\"\n}\n"
         try fixture.writeSettings(original)
         let context = try Self.context()
         let collection = CollectionRecord(name: "C", slug: "sm-c1")

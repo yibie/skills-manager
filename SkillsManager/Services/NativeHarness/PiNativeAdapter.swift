@@ -85,7 +85,7 @@ struct PiNativeAdapter: NativeHarnessAdapter {
         let text: String
         let elements: [ConfigTextEditor.ArrayElement]
         do {
-            text = try Self.strictJSONText(snapshot)
+            text = try StrictJSON.text(of: snapshot, harness: "Pi")
             elements = try ConfigTextEditor.arrayElements(at: [Self.packagesKey], in: text) ?? []
         } catch {
             change.refusal = .configNotEditable(file: file, reason: error.localizedDescription, manualEntry: manualEntry)
@@ -122,8 +122,8 @@ struct PiNativeAdapter: NativeHarnessAdapter {
                 change.refusal = .configNotEditable(file: file, reason: error.localizedDescription, manualEntry: manualEntry)
                 return change
             }
-            guard Self.isStrictJSONObject(newText) else {
-                change.refusal = .configNotEditable(file: file, reason: PiSettingsError.notStrictJSON.localizedDescription, manualEntry: manualEntry)
+            guard StrictJSON.isObject(newText) else {
+                change.refusal = .configNotEditable(file: file, reason: StrictJSON.Failure.notStrictJSON(harness: "Pi").localizedDescription, manualEntry: manualEntry)
                 return change
             }
             change.edits = [.init(snapshot: snapshot, operation: .appendString(path: [Self.packagesKey], value: value), newText: newText)]
@@ -157,8 +157,8 @@ struct PiNativeAdapter: NativeHarnessAdapter {
                     change.refusal = .configNotEditable(file: file, reason: error.localizedDescription, manualEntry: manualEntry)
                     return change
                 }
-                guard Self.isStrictJSONObject(newText) else {
-                    change.refusal = .configNotEditable(file: file, reason: PiSettingsError.notStrictJSON.localizedDescription, manualEntry: manualEntry)
+                guard StrictJSON.isObject(newText) else {
+                    change.refusal = .configNotEditable(file: file, reason: StrictJSON.Failure.notStrictJSON(harness: "Pi").localizedDescription, manualEntry: manualEntry)
                     return change
                 }
                 change.edits = [.init(snapshot: snapshot, operation: .removeString(path: [Self.packagesKey], value: value), newText: newText)]
@@ -170,33 +170,6 @@ struct PiNativeAdapter: NativeHarnessAdapter {
             change.ledgerDeletes = [owned.id]
         }
         return change
-    }
-
-    /// Pi reads settings with `JSON.parse` (a leading BOM is stripped), so comments or trailing
-    /// commas make Pi drop the whole file. Such a file is refused, never edited: an edit could
-    /// not make Pi load it.
-    static func strictJSONText(_ snapshot: ConfigFileSnapshot) throws -> String {
-        let text = try snapshot.text
-        var body = text
-        if body.hasPrefix("\u{FEFF}") { body.removeFirst() }
-        guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return text }
-        guard isStrictJSONObject(text) else { throw PiSettingsError.notStrictJSON }
-        return text
-    }
-
-    /// True when Pi's `JSON.parse(stripBom(text))` yields an object.
-    static func isStrictJSONObject(_ text: String) -> Bool {
-        var body = text
-        if body.hasPrefix("\u{FEFF}") { body.removeFirst() }
-        return (try? JSONSerialization.jsonObject(with: Data(body.utf8), options: [.fragmentsAllowed])) is [String: Any]
-    }
-
-    enum PiSettingsError: Error, LocalizedError {
-        case notStrictJSON
-
-        var errorDescription: String? {
-            "Pi cannot read this file: it is not plain JSON (comments or trailing commas). Pi ignores it until it is fixed."
-        }
     }
 
     // MARK: - Execute
@@ -223,7 +196,7 @@ struct PiNativeAdapter: NativeHarnessAdapter {
         do {
             let snapshot = try writer.read(settingsFile(for: scope))
             let file = snapshot.url.path
-            let elements = try ConfigTextEditor.arrayElements(at: [Self.packagesKey], in: try Self.strictJSONText(snapshot)) ?? []
+            let elements = try ConfigTextEditor.arrayElements(at: [Self.packagesKey], in: try StrictJSON.text(of: snapshot, harness: "Pi")) ?? []
             for element in elements {
                 let source: String
                 let enabled: Bool

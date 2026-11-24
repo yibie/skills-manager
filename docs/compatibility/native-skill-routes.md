@@ -69,6 +69,11 @@ Listings avoid model calls wherever the harness offers a deterministic surface.
 - `claude plugin marketplace add` writes `extraKnownMarketplaces` into user settings.
 - A link chain that finally resolves outside the marketplace root is dropped silently by
   Claude Code. `claude plugin validate` does not follow links; use `claude plugin details`.
+- Claude Code reads `settings.json` as plain JSON. With a `//` or `/* */` comment or a
+  trailing comma, `enabledPlugins` has no effect and `claude plugin details` reports the plugin
+  as not found, while the marketplace from `known_marketplaces.json` is still listed. Skills
+  Manager refuses to edit such a file and shows the entry to add by hand. Claude Code 2.1.331,
+  isolated HOME, each variant checked against a plain-JSON control.
 - Pi project entries are ignored silently in untrusted projects.
 - Pi reads `settings.json` with `JSON.parse` (a leading BOM is stripped). A comment or a
   trailing comma makes Pi drop the whole file, silently. Skills Manager refuses to edit such a

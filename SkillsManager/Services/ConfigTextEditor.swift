@@ -750,6 +750,40 @@ private struct Parser {
 // MARK: - File access
 
 /// The bytes of a harness config file as they were when it was read.
+/// Harnesses that read their config with a plain JSON parser (Claude Code 2.1.331, Pi 1.5.2):
+/// one comment or trailing comma and the harness ignores the file. Such a file is refused,
+/// never edited, because no edit would make the harness load it.
+enum StrictJSON {
+    enum Failure: Error, Equatable, LocalizedError {
+        case notStrictJSON(harness: String)
+
+        var errorDescription: String? {
+            switch self {
+            case let .notStrictJSON(harness):
+                "\(harness) cannot read this file: it is not plain JSON (comments or trailing commas). \(harness) ignores it until it is fixed."
+            }
+        }
+    }
+
+    /// True when `JSON.parse(stripBom(text))` yields an object.
+    static func isObject(_ text: String) -> Bool {
+        var body = text
+        if body.hasPrefix("\u{FEFF}") { body.removeFirst() }
+        return (try? JSONSerialization.jsonObject(with: Data(body.utf8), options: [.fragmentsAllowed])) is [String: Any]
+    }
+
+    /// The snapshot text, or a throw when the harness could not parse it. Missing, empty and
+    /// whitespace-only files pass: the editor creates `{}` for them.
+    static func text(of snapshot: ConfigFileSnapshot, harness: String) throws -> String {
+        let text = try snapshot.text
+        var body = text
+        if body.hasPrefix("\u{FEFF}") { body.removeFirst() }
+        guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return text }
+        guard isObject(text) else { throw Failure.notStrictJSON(harness: harness) }
+        return text
+    }
+}
+
 struct ConfigFileSnapshot: Equatable, Sendable {
     /// The file the edit targets. Symlinks are resolved, so a dotfiles link stays a link.
     let url: URL

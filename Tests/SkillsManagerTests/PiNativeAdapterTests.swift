@@ -201,7 +201,7 @@ struct PiNativeAdapterTests {
         let text = try fixture.global()
         #expect(try ConfigTextEditor.stringElements(at: ["packages"], in: text) == [])
         #expect(text.hasPrefix("{\n  \"theme\": \"dark\""))
-        #expect(PiNativeAdapter.isStrictJSONObject(text))
+        #expect(StrictJSON.isObject(text))
     }
 
     @Test

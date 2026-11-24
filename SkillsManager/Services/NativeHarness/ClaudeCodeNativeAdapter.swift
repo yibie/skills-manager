@@ -138,7 +138,7 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
         let text: String
         let plugins: [String: Bool]
         do {
-            text = try snapshot.text
+            text = try StrictJSON.text(of: snapshot, harness: "Claude Code")
             plugins = try ConfigTextEditor.boolMap(at: ["enabledPlugins"], in: text) ?? [:]
         } catch {
             change.refusal = .configNotEditable(file: file, reason: error.localizedDescription, manualEntry: manualEntry)
@@ -161,6 +161,9 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
             }
             do {
                 let newText = try ConfigTextEditor.setBool(true, at: keyPath, in: text)
+                guard StrictJSON.isObject(newText) else {
+                    throw StrictJSON.Failure.notStrictJSON(harness: "Claude Code")
+                }
                 change.edits = [.init(snapshot: snapshot, operation: .setBool(path: keyPath, value: true), newText: newText)]
             } catch {
                 change.refusal = .configNotEditable(file: file, reason: error.localizedDescription, manualEntry: manualEntry)
@@ -193,6 +196,9 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
             case .some(true):
                 do {
                     let newText = try ConfigTextEditor.removeKey(at: keyPath, in: text)
+                    guard StrictJSON.isObject(newText) else {
+                        throw StrictJSON.Failure.notStrictJSON(harness: "Claude Code")
+                    }
                     change.edits = [.init(snapshot: snapshot, operation: .removeKey(path: keyPath), newText: newText)]
                 } catch {
                     change.refusal = .configNotEditable(
@@ -280,7 +286,7 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
         var observation = NativeObservation()
         do {
             let snapshot = try writer.read(settingsFile)
-            let plugins = try ConfigTextEditor.boolMap(at: ["enabledPlugins"], in: try snapshot.text) ?? [:]
+            let plugins = try ConfigTextEditor.boolMap(at: ["enabledPlugins"], in: try StrictJSON.text(of: snapshot, harness: "Claude Code")) ?? [:]
             let suffix = "@\(Self.marketplaceName)"
             for (key, enabled) in plugins.sorted(by: { $0.key < $1.key }) where key.hasSuffix(suffix) {
                 let owned = ledger.first {
