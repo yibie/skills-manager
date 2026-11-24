@@ -252,7 +252,9 @@ final class SkillStore {
 
     init(
         claudeAdapter: ClaudeCodeAdapter = ClaudeCodeAdapter(),
-        universalAdapter: UniversalAdapter = UniversalAdapter(),
+        universalAdapter: UniversalAdapter = UniversalAdapter(
+            librarySkillsDirectory: AgentRegistry.librarySkillsDir()
+        ),
         directoryService: SkillsDirectoryService = SkillsDirectoryService(),
         discoverCache: DiscoverDirectoryCache = DiscoverDirectoryCache(),
         openClawAdapter: OpenClawAdapter = OpenClawAdapter(),
@@ -267,7 +269,9 @@ final class SkillStore {
         self.openClawAdapter = openClawAdapter
         self.descriptionLocalizer = descriptionLocalizer
         self.translationDebugLogger = translationDebugLogger
-        let lifecycleService = SkillLifecycleService()
+        let lifecycleService = SkillLifecycleService(
+            librarySkillsDirectory: AgentRegistry.librarySkillsDir()
+        )
         self.lifecycleService = lifecycleService
         self.discoverInstaller = discoverInstaller ?? { skill, agentIDs, appendLog in
             try await lifecycleService.installDiscover(
@@ -313,6 +317,7 @@ final class SkillStore {
                 }
                 if merged[index].canonicalPath == nil {
                     merged[index].canonicalPath = skill.canonicalPath
+                    merged[index].storeRoot = skill.storeRoot
                 }
                 indexByPath[path] = index
             } else {

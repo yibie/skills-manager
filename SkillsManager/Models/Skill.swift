@@ -63,6 +63,8 @@ struct Skill: Identifiable, Hashable, Sendable {
     /// Path to the canonical .agents/skills/<name>/ directory, if known.
     /// Nil for skills that were not installed via the universal symlink mechanism.
     var canonicalPath: URL? = nil
+    /// Which managed root holds `canonicalPath`. Nil when the Skill is not managed there.
+    var storeRoot: SkillStoreRoot? = nil
     var provenance: SkillProvenance = .manual
     var compatibleAgents: [String]
     var tags: [String]
@@ -109,6 +111,21 @@ struct Skill: Identifiable, Hashable, Sendable {
 
         let url = isDedicatedDirectory ? directoryPath : filePath
         return "path:\(url.resolvingSymlinksInPath().standardizedFileURL.path)"
+    }
+}
+
+/// The managed root a Skill's real directory lives in.
+enum SkillStoreRoot: String, Hashable, Sendable {
+    /// `~/.skills-manager/library/skills`. New installs go here.
+    case library
+    /// `~/.config/agents/skills`. Installs from before 2.2 stay and update here.
+    case canonical
+
+    var displayName: String {
+        switch self {
+        case .library: "Library"
+        case .canonical: "Canonical"
+        }
     }
 }
 

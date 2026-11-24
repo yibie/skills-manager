@@ -105,6 +105,8 @@ struct ClaudeCodeAdapter: AgentAdapter {
         for pluginSourceURL in pluginSourceDirectories {
             guard isDirectory(pluginSourceURL) else { continue }
             let pluginSource = pluginSourceURL.lastPathComponent
+            // Skills Manager's own marketplace: its Skills are already listed from the library.
+            guard pluginSource != AgentRegistry.skillsManagerMarketplaceName else { continue }
 
             guard let plugins = try? fm.contentsOfDirectory(
                 at: pluginSourceURL,

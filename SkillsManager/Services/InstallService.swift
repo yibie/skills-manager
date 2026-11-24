@@ -32,6 +32,8 @@ struct SkillLifecycleService: Sendable {
 
     private let home: URL
     private let canonicalSkillsDirectory: URL
+    /// Where new installs land. Nil keeps every install in canonical (the pre-2.2 layout).
+    private let librarySkillsDirectory: URL?
     private let environment: [String: String]
     private let installNative: NativeInstaller
     private let removeNative: NativeRemover
@@ -42,6 +44,7 @@ struct SkillLifecycleService: Sendable {
     init(
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         canonicalSkillsDirectory: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        librarySkillsDirectory: URL? = nil,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         installNative: NativeInstaller? = nil,
         removeNative: NativeRemover? = nil,
@@ -53,19 +56,25 @@ struct SkillLifecycleService: Sendable {
     ) {
         self.home = home.standardizedFileURL
         self.canonicalSkillsDirectory = canonicalSkillsDirectory.standardizedFileURL
+        self.librarySkillsDirectory = librarySkillsDirectory?.standardizedFileURL
         self.environment = environment
         self.installNative = installNative ?? { skill, agentIDs, appendLog in
             try await NativeSkillPackageInstaller.install(
                 skill,
                 agentIDs: agentIDs,
-                canonicalSkillsDirectory: canonicalSkillsDirectory,
+                canonicalSkillsDirectory: SkillLifecycleService.installRoot(
+                    forSkillNamed: skill.skillId,
+                    canonicalSkillsDirectory: canonicalSkillsDirectory,
+                    librarySkillsDirectory: librarySkillsDirectory
+                ),
                 appendLog: appendLog
             )
         }
         self.removeNative = removeNative ?? { skill in
             try SkillLifecycleService.removeNatively(
                 skill,
-                canonicalSkillsDirectory: canonicalSkillsDirectory,
+                canonicalSkillsDirectory: skill.canonicalPath?.deletingLastPathComponent()
+                    ?? canonicalSkillsDirectory,
                 home: home,
                 trashItem: trashItem
             )
@@ -73,6 +82,42 @@ struct SkillLifecycleService: Sendable {
         self.trashItem = trashItem
         self.runProviderCommand = runProviderCommand
         self.isSkillsCLIAvailable = isSkillsCLIAvailable
+    }
+
+    /// The root that holds, or will hold, `name`. Same precedence as the scanner: an entry in
+    /// the library wins; an entry only in canonical keeps updating there; anything new goes to
+    /// the library when one is configured. A canonical back-link into the library counts as
+    /// the library entry, because the library entry is checked first.
+    static func installRoot(
+        forSkillNamed name: String,
+        canonicalSkillsDirectory: URL,
+        librarySkillsDirectory: URL?
+    ) -> URL {
+        guard let librarySkillsDirectory else { return canonicalSkillsDirectory }
+        let safe = SymlinkInstaller.sanitize(name)
+        if itemExists(librarySkillsDirectory.appendingPathComponent(safe)) {
+            return librarySkillsDirectory
+        }
+        if itemExists(canonicalSkillsDirectory.appendingPathComponent(safe)) {
+            return canonicalSkillsDirectory
+        }
+        return librarySkillsDirectory
+    }
+
+    private static func itemExists(_ url: URL) -> Bool {
+        let fm = FileManager.default
+        return fm.fileExists(atPath: url.path)
+            || (try? fm.destinationOfSymbolicLink(atPath: url.path)) != nil
+    }
+
+    /// The root for an existing Skill: where its managed copy is, else where a new one would go.
+    private func root(for skill: Skill) -> URL {
+        skill.canonicalPath?.deletingLastPathComponent().standardizedFileURL
+            ?? Self.installRoot(
+                forSkillNamed: skill.name,
+                canonicalSkillsDirectory: canonicalSkillsDirectory,
+                librarySkillsDirectory: librarySkillsDirectory
+            )
     }
 
     func annotate(_ skills: [Skill]) -> [Skill] {
@@ -121,7 +166,8 @@ struct SkillLifecycleService: Sendable {
 
         let shouldTakeOver = skill.provenance.provider == .skillsCLI
             && isSkillsCLIInstallation(skill)
-        let canonical = canonicalSkillsDirectory
+        let targetRoot = root(for: skill)
+        let canonical = targetRoot
             .appendingPathComponent(SymlinkInstaller.sanitize(skill.name))
         let takeoverNeedsInstall = try shouldTakeOver
             ? prepareSkillsCLITakeover(skill, canonical: canonical)
@@ -133,14 +179,14 @@ struct SkillLifecycleService: Sendable {
                     sourceDirectory: skill.directoryPath,
                     skillName: skill.name,
                     agentIDs: agentIDs,
-                    canonicalSkillsDirectory: canonicalSkillsDirectory
+                    canonicalSkillsDirectory: targetRoot
                 )
             } else {
                 try SymlinkInstaller.install(
                     content: skill.markdownContent,
                     skillName: skill.name,
                     agentIDs: agentIDs,
-                    canonicalSkillsDirectory: canonicalSkillsDirectory
+                    canonicalSkillsDirectory: targetRoot
                 )
             }
 
@@ -164,7 +210,7 @@ struct SkillLifecycleService: Sendable {
                 if removeCanonicalOnFailure {
                     try? SymlinkInstaller.removeFromLibrary(
                         skillName: skill.name,
-                        canonicalSkillsDirectory: canonicalSkillsDirectory
+                        canonicalSkillsDirectory: targetRoot
                     )
                 }
                 throw error
@@ -194,13 +240,24 @@ struct SkillLifecycleService: Sendable {
 
         let shouldTakeOver = skill.provenance.provider == .skillsCLI
             && isSkillsCLIInstallation(skill)
-        let canonical = canonicalSkillsDirectory
+        let targetRoot = root(for: skill)
+        let canonical = targetRoot
             .appendingPathComponent(SymlinkInstaller.sanitize(skill.name))
         let takeoverNeedsInstall = try shouldTakeOver
             ? prepareSkillsCLITakeover(skill, canonical: canonical)
             : true
 
         if takeoverNeedsInstall {
+            // The native installer picks its root by name. If that is not where this Skill lives
+            // (a duplicate name shadowed by the library), it would overwrite the other copy.
+            let nativeRoot = Self.installRoot(
+                forSkillNamed: skillID,
+                canonicalSkillsDirectory: canonicalSkillsDirectory,
+                librarySkillsDirectory: librarySkillsDirectory
+            ).standardizedFileURL
+            guard nativeRoot.resolvingSymlinksInPath() == targetRoot.resolvingSymlinksInPath() else {
+                throw SkillLifecycleError.ambiguousStoreRoot(skill.name)
+            }
             appendLog("The original provider is unavailable; taking over management in Skills Manager.")
             try await installNative(
                 DiscoverSkill(
@@ -230,7 +287,7 @@ struct SkillLifecycleService: Sendable {
                 if removeCanonicalOnFailure {
                     try? SymlinkInstaller.removeFromLibrary(
                         skillName: skill.name,
-                        canonicalSkillsDirectory: canonicalSkillsDirectory
+                        canonicalSkillsDirectory: targetRoot
                     )
                 }
                 throw error
@@ -251,7 +308,7 @@ struct SkillLifecycleService: Sendable {
     /// manifest 缺 hash(旧安装)或内容读不到时视为无漂移——没有证据不阻断。
     func hasLocalDrift(_ skill: Skill) -> Bool {
         let canonical = skill.canonicalPath
-            ?? canonicalSkillsDirectory.appendingPathComponent(SymlinkInstaller.sanitize(skill.name))
+            ?? root(for: skill).appendingPathComponent(SymlinkInstaller.sanitize(skill.name))
         guard let manifest = ManagedSkillManifest.load(from: canonical),
               let recorded = manifest.contentHash,
               let current = try? String(contentsOf: canonical.appendingPathComponent("SKILL.md"), encoding: .utf8)
@@ -802,6 +859,7 @@ enum SkillLifecycleError: LocalizedError {
     case providerCommandFailed(Int32)
     case externalSkillRequiresExplicitRemoval(URL)
     case invalidProviderMetadata
+    case ambiguousStoreRoot(String)
 
     var errorDescription: String? {
         switch self {
@@ -809,6 +867,8 @@ enum SkillLifecycleError: LocalizedError {
             "Unable to find the external provider executable `\(command)`."
         case .missingSource(let skill):
             "No update source is known for \(skill)."
+        case .ambiguousStoreRoot(let skill):
+            "\(skill) exists in both the Skills Manager library and the canonical folder. Remove one copy before updating."
         case .unsupportedSource(let url):
             "Skills Manager cannot yet acquire skill packages from \(url.host ?? url.absoluteString)."
         case .downloadFailed(let url):

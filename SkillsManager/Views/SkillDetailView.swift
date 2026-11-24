@@ -126,6 +126,10 @@ private struct DetailContent: View {
                 SkillMetaBadge(text: "Translated", tint: .blue)
             }
             sourceBadge
+            if let storeRoot = skill.storeRoot {
+                SkillMetaBadge(text: storeRoot.displayName)
+                    .help(skill.canonicalPath?.path ?? "")
+            }
             if [.skillsManager, .skillsCLI, .manual].contains(skill.provenance.provider) {
                 SkillMetaBadge(text: skill.provenance.provider.displayName)
             }

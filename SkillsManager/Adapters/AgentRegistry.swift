@@ -145,6 +145,28 @@ enum AgentRegistry {
         xdgConfig.appendingPathComponent("agents/skills")
     }
 
+    /// Skills Manager's own store. It is also the Claude Code marketplace root.
+    static func skillsManagerHome(home: URL = home) -> URL {
+        home.appendingPathComponent(".skills-manager", isDirectory: true)
+    }
+
+    /// The library: a second skill root beside canonical. New installs land here.
+    static func libraryRoot(home: URL = home) -> URL {
+        skillsManagerHome(home: home).appendingPathComponent("library", isDirectory: true)
+    }
+
+    static func librarySkillsDir(home: URL = home) -> URL {
+        libraryRoot(home: home).appendingPathComponent("skills", isDirectory: true)
+    }
+
+    /// Collection directories. Never scanned for Skills: members are links into the library.
+    static func collectionsRoot(home: URL = home) -> URL {
+        skillsManagerHome(home: home).appendingPathComponent("collections", isDirectory: true)
+    }
+
+    /// Name of the Claude Code marketplace that `skillsManagerHome` registers.
+    static let skillsManagerMarketplaceName = "skills-manager"
+
     /// Physical migration roots only. Their Reader inventories live in the versioned
     /// compatibility evidence so product write targets cannot become compatibility claims.
     static let codexLegacyGlobalDestination = GlobalSkillDestinationDefinition(

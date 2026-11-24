@@ -5,21 +5,27 @@ struct UniversalAdapter: AgentAdapter {
     let agentName = "Universal"
     let agentIcon = "square.grid.2x2"
     private let canonicalSkillsDirectory: URL
+    /// Skills Manager's library. Nil skips it, so a test that overrides roots never reads the real home.
+    private let librarySkillsDirectory: URL?
     private let sharedSkillsDirectories: [URL]
     private let installedAgentsOverride: [AgentDefinition]?
     private let importedPathsOverride: [String: String]?
 
     init(
         canonicalSkillsDirectory: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        librarySkillsDirectory: URL? = nil,
         sharedSkillsDirectories: [URL]? = nil,
         installedAgents: [AgentDefinition]? = nil,
         importedPaths: [String: String]? = nil
     ) {
         self.canonicalSkillsDirectory = canonicalSkillsDirectory
-        self.sharedSkillsDirectories = sharedSkillsDirectories ?? [
-            canonicalSkillsDirectory,
-            AgentRegistry.home.appendingPathComponent(".agents/skills"),
-        ]
+        self.librarySkillsDirectory = librarySkillsDirectory
+        // The library comes first: the first entry seen for a resolved path becomes its directoryPath.
+        self.sharedSkillsDirectories = (librarySkillsDirectory.map { [$0] } ?? [])
+            + (sharedSkillsDirectories ?? [
+                canonicalSkillsDirectory,
+                AgentRegistry.home.appendingPathComponent(".agents/skills"),
+            ])
         installedAgentsOverride = installedAgents
         importedPathsOverride = importedPaths
     }
@@ -108,14 +114,21 @@ struct UniversalAdapter: AgentAdapter {
         let agentDisplayNames = agentIDs.map { id in
             AgentRegistry.agent(id: id)?.displayName ?? id
         }
-        let canonical = canonicalSkillsDirectory.appendingPathComponent(dirName)
         let resolvedDirectory = dirURL.resolvingSymlinksInPath().standardizedFileURL
-        let canonicalPath = resolvedDirectory.path
-            == canonical.resolvingSymlinksInPath().standardizedFileURL.path
-            && SymlinkInstaller.isManagedCanonicalDirectory(canonical)
-            ? canonical
-            : nil
-        let id = canonicalPath == nil ? "universal:\(resolvedDirectory.path)" : "universal:\(dirName)"
+        let storeRoot = managedStoreRoot(dirName: dirName, resolvedDirectory: resolvedDirectory)
+        let canonicalPath: URL? = switch storeRoot {
+        case .library: librarySkillsDirectory?.appendingPathComponent(dirName)
+        case .canonical: canonicalSkillsDirectory.appendingPathComponent(dirName)
+        case nil: nil
+        }
+        // The same name in both roots would give two Skills one ID. The library copy keeps the
+        // short ID; the canonical copy falls back to its path ID.
+        let shadowedByLibrary = storeRoot == .canonical && librarySkillsDirectory.map {
+            SymlinkInstaller.isManagedCanonicalDirectory($0.appendingPathComponent(dirName))
+        } == true
+        let id = canonicalPath == nil || shadowedByLibrary
+            ? "universal:\(resolvedDirectory.path)"
+            : "universal:\(dirName)"
 
         return Skill(
             id: id,
@@ -129,10 +142,27 @@ struct UniversalAdapter: AgentAdapter {
             filePath: dirURL.appendingPathComponent("SKILL.md"),
             directoryPath: dirURL,
             canonicalPath: canonicalPath,
+            storeRoot: storeRoot,
             compatibleAgents: agentDisplayNames.isEmpty ? ["Universal"] : agentDisplayNames,
             tags: tags,
             markdownContent: content,
             frontmatter: fm
         )
+    }
+
+    /// A directory is managed only when it is `<root>/<dirName>` itself and carries the managed marker.
+    private func managedStoreRoot(dirName: String, resolvedDirectory: URL) -> SkillStoreRoot? {
+        let candidates: [(SkillStoreRoot, URL)] = [
+            librarySkillsDirectory.map { (.library, $0) },
+            (.canonical, canonicalSkillsDirectory),
+        ].compactMap { $0 }
+        for (root, directory) in candidates {
+            let expected = directory.appendingPathComponent(dirName)
+            if resolvedDirectory.path == expected.resolvingSymlinksInPath().standardizedFileURL.path,
+               SymlinkInstaller.isManagedCanonicalDirectory(expected) {
+                return root
+            }
+        }
+        return nil
     }
 }
