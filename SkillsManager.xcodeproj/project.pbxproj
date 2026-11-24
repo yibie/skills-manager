@@ -39,6 +39,7 @@
 		46E9706555825CD59454BF7B /* CollectionDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 173609835B7213D0EB893C9C /* CollectionDetailView.swift */; };
 		4BFB23D2FABDBE68C5BEC0C9 /* AgentDocsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B11B49FC95FC15D490981568 /* AgentDocsService.swift */; };
 		4D0CE89328823B5F87A08042 /* CONVENTIONS.txt in Resources */ = {isa = PBXBuildFile; fileRef = B8ADDE8461206B90369BF1AF /* CONVENTIONS.txt */; };
+		4D7E3A5EE30331A762BD2165 /* CollectionMaterializer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24329661A923C1CF379A4BC4 /* CollectionMaterializer.swift */; };
 		5197340BCF8AD974C6FDD533 /* ProjectBindingCompatibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A0CF813A81F1CBD60A0C4EE /* ProjectBindingCompatibilityTests.swift */; };
 		520D358428BB88C8C0E18878 /* UniversalAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9EEAF71C03E3193B9568101 /* UniversalAdapter.swift */; };
 		532D95E2EC1FA1898D496635 /* GitExcludeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D024F4BB5B3B03B0BE1C1FFC /* GitExcludeService.swift */; };
@@ -91,6 +92,7 @@
 		B5B708ED0875BA8358F12ECC /* Skill.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5427F0708C634AC8F5F4B080 /* Skill.swift */; };
 		B70021700185C42AB4070C8A /* SkillStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 541163F5E744A67FA92AE00F /* SkillStore.swift */; };
 		B82F3B43E935D1499D1FFF22 /* OpenClawAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D967A5962BEEE7981921A4F /* OpenClawAdapter.swift */; };
+		BD902FDB932C4D20713D84E5 /* CollectionMaterializerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE5E5507E48F28247C17791B /* CollectionMaterializerTests.swift */; };
 		BF93EBAAEED1BABBEB4865A3 /* ProjectBindingExecutionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DAF8A55BCF1AA63B7D99BCE /* ProjectBindingExecutionTests.swift */; };
 		C0005E88366B4B9D8F24675C /* DiscoverLibraryMatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = D40869C03E465E47AEAD3368 /* DiscoverLibraryMatch.swift */; };
 		C48CE379CB3F1C6C6E0C70B7 /* SharedStarredStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F03A07304D3060BBA283AB3 /* SharedStarredStateTests.swift */; };
@@ -159,6 +161,7 @@
 		1BCDCC5D3CA0926A51A3D84B /* DiscoverSkill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverSkill.swift; sourceTree = "<group>"; };
 		2129FFAF3F40ED40F749F688 /* AgentEntryFileRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentEntryFileRegistry.swift; sourceTree = "<group>"; };
 		21990AC9C07FF8EC42405D37 /* ActivationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivationService.swift; sourceTree = "<group>"; };
+		24329661A923C1CF379A4BC4 /* CollectionMaterializer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionMaterializer.swift; sourceTree = "<group>"; };
 		26A71B0EE126043DD285A068 /* UpgradeCompatibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpgradeCompatibilityTests.swift; sourceTree = "<group>"; };
 		2B014D7B3684DF21EA82ED79 /* AgentDocsServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDocsServiceTests.swift; sourceTree = "<group>"; };
 		2D967A5962BEEE7981921A4F /* OpenClawAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenClawAdapter.swift; sourceTree = "<group>"; };
@@ -234,6 +237,7 @@
 		B9F4DD17FD00BD98E6D23656 /* InstallToAgentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallToAgentView.swift; sourceTree = "<group>"; };
 		BC251E68A274FA576778D3FD /* DiscoverInstallToAgentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverInstallToAgentView.swift; sourceTree = "<group>"; };
 		BD0A7FC283F9F1C51A22254E /* KeychainService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainService.swift; sourceTree = "<group>"; };
+		BE5E5507E48F28247C17791B /* CollectionMaterializerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionMaterializerTests.swift; sourceTree = "<group>"; };
 		C12D2413CCD83C7EC8E03F9C /* Skill+Mock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Skill+Mock.swift"; sourceTree = "<group>"; };
 		C471621958512C86DD74AE10 /* SkillDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillDetailView.swift; sourceTree = "<group>"; };
 		C49AA13371B5FB2C72888B6B /* ConfigTextEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigTextEditor.swift; sourceTree = "<group>"; };
@@ -314,6 +318,7 @@
 				9FA9FD4FDE8838B1C7B2CD68 /* AgentHomeTests.swift */,
 				11082393DF7F47D3C4F712F5 /* AlignmentSweepTests.swift */,
 				D7DAA3C69B3FD8982F27E7E2 /* BoundProjectSupportTests.swift */,
+				BE5E5507E48F28247C17791B /* CollectionMaterializerTests.swift */,
 				EDDE03F82292C440BB0981D9 /* CollectionSupportTests.swift */,
 				A5912E34E92D8E004094B962 /* CollectionTests.swift */,
 				6A9C4A8CBFBC4DFBA35CEC8C /* ConfigTextEditorTests.swift */,
@@ -441,6 +446,7 @@
 				B11B49FC95FC15D490981568 /* AgentDocsService.swift */,
 				18E520ED45DC34F0AE73390A /* AgentDocTemplateService.swift */,
 				3737CFE14DD107428D120081 /* BoundProjectSupport.swift */,
+				24329661A923C1CF379A4BC4 /* CollectionMaterializer.swift */,
 				F4566AEFD1D0E380D76D2047 /* CollectionSupport.swift */,
 				C49AA13371B5FB2C72888B6B /* ConfigTextEditor.swift */,
 				109884F853F35BE813AA1494 /* DiscoverDirectoryCache.swift */,
@@ -591,6 +597,7 @@
 				ECD828B3232F731EFA57BE09 /* AgentHomeTests.swift in Sources */,
 				185EA30676566AF782727FB8 /* AlignmentSweepTests.swift in Sources */,
 				8FA3D105388F9C4A42AB11F5 /* BoundProjectSupportTests.swift in Sources */,
+				BD902FDB932C4D20713D84E5 /* CollectionMaterializerTests.swift in Sources */,
 				714DBE08E0560ECDFD2BF39D /* CollectionSupportTests.swift in Sources */,
 				1F0D66EEA4F32E24B33555E3 /* CollectionTests.swift in Sources */,
 				2B4B010C224F31195D827F2E /* ConfigTextEditorTests.swift in Sources */,
@@ -644,6 +651,7 @@
 				85E646533EC754C4C02414FE /* ClaudeCodeAdapter.swift in Sources */,
 				937C0843E5A8018B36B11316 /* Collection.swift in Sources */,
 				46E9706555825CD59454BF7B /* CollectionDetailView.swift in Sources */,
+				4D7E3A5EE30331A762BD2165 /* CollectionMaterializer.swift in Sources */,
 				75552FBF2A57AE5444C642F6 /* CollectionPickerSheet.swift in Sources */,
 				F1AE16771D504723C953335A /* CollectionSupport.swift in Sources */,
 				D2253FA0A6AEF1F0A381A145 /* ConfigTextEditor.swift in Sources */,

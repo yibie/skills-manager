@@ -360,10 +360,13 @@ struct ContentView: View {
                 onCreate: { name in
                     let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !trimmed.isEmpty else { return }
+                    let id = UUID()
                     let record = CollectionRecord(
+                        id: id,
                         name: trimmed,
                         sortOrder: collectionRecords.count,
-                        memberSkillIDs: [skill.persistenceID]
+                        memberSkillIDs: [skill.persistenceID],
+                        slug: CollectionSlug.unique(for: id, taken: Set(collectionRecords.map(\.slug)))
                     )
                     modelContext.insert(record)
                     refreshCollectionMountStatuses()
@@ -2011,7 +2014,13 @@ struct ContentView: View {
     private func createCollection(name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let record = CollectionRecord(name: trimmed, sortOrder: collectionRecords.count)
+        let id = UUID()
+        let record = CollectionRecord(
+            id: id,
+            name: trimmed,
+            sortOrder: collectionRecords.count,
+            slug: CollectionSlug.unique(for: id, taken: Set(collectionRecords.map(\.slug)))
+        )
         modelContext.insert(record)
         refreshCollectionMountStatuses()
     }

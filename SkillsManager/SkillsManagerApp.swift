@@ -16,10 +16,16 @@ struct SkillsManagerApp: App {
         let config = ModelConfiguration(
             "SkillsManager",
             schema: schema,
-            isStoredInMemoryOnly: Self.usesUIStateMatrixFixture
+            isStoredInMemoryOnly: Self.usesUIStateMatrixFixture || Self.isHostingTests
         )
         do {
-            return try ModelContainer(for: schema, configurations: [config])
+            let container = try ModelContainer(for: schema, configurations: [config])
+            // Stores from before 2.2 have empty slugs. A failed backfill is retried next launch;
+            // nothing reads a slug until a Collection is materialized.
+            try? MainActor.assumeIsolated {
+                try CollectionSlug.backfill(in: container.mainContext)
+            }
+            return container
         } catch {
             fatalError("Could not create ModelContainer: \(error)")
         }
@@ -38,6 +44,15 @@ struct SkillsManagerApp: App {
             SettingsView()
                 .disabled(Self.usesUIStateMatrixFixture)
         }
+    }
+
+    /// The unit tests run inside this app. They must never open, migrate or backfill the
+    /// user's real store. `xcodebuild test` sets XCTestConfigurationFilePath;
+    /// scripts/run-tests.sh sets XCTestBundlePath.
+    private static var isHostingTests: Bool {
+        let environment = ProcessInfo.processInfo.environment
+        return environment["XCTestConfigurationFilePath"] != nil
+            || environment["XCTestBundlePath"] != nil
     }
 
     private static var usesUIStateMatrixFixture: Bool {

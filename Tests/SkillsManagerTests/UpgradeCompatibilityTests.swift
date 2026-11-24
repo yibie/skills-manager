@@ -237,4 +237,43 @@ struct UpgradeCompatibilityTests {
             }
         }
     }
+
+    /// No v2.1 release store exists as a fixture, so the v2.0.0 store stands in for "a store
+    /// written before 2.2": both lack the slug column.
+    @Test @MainActor
+    func preSlugStoreGetsSlugsOnceAndKeepsThemAcrossReopen() throws {
+        let manifest = try loadManifest()
+        let releasedStore = fixtureDirectory.appendingPathComponent(manifest.store.file)
+        let temporaryDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("skills-manager-slug-backfill-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
+        let storeURL = temporaryDirectory.appendingPathComponent(manifest.store.file)
+        try FileManager.default.copyItem(at: releasedStore, to: storeURL)
+
+        var assigned: [UUID: String] = [:]
+        do {
+            let context = try makeCurrentContext(storeURL: storeURL)
+            let before = try context.fetch(FetchDescriptor<CollectionRecord>())
+            #expect(!before.isEmpty)
+            #expect(before.allSatisfy { $0.slug.isEmpty })
+
+            try CollectionSlug.backfill(in: context)
+
+            let after = try context.fetch(FetchDescriptor<CollectionRecord>())
+            #expect(after.allSatisfy { CollectionSlug.isValid($0.slug) })
+            #expect(Set(after.map(\.slug)).count == after.count)
+            assigned = Dictionary(uniqueKeysWithValues: after.map { ($0.id, $0.slug) })
+            let released = try #require(after.first { $0.id == manifest.expected.collections[0].id })
+            #expect(released.slug == "sm-11111111")
+        }
+
+        do {
+            let context = try makeCurrentContext(storeURL: storeURL)
+            let reopened = try context.fetch(FetchDescriptor<CollectionRecord>())
+            #expect(Dictionary(uniqueKeysWithValues: reopened.map { ($0.id, $0.slug) }) == assigned)
+            #expect(CollectionSlug.assignMissing(reopened) == 0)
+            try verifyReleasedRows(in: context, expected: manifest.expected)
+        }
+    }
 }
