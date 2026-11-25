@@ -12,10 +12,13 @@ struct LegacyMountCollectionSnapshot: Equatable, Sendable {
     let memberSkillIDs: [String]
     let mountedAgentIDs: [String]
 
-    init(_ record: CollectionRecord) {
+    /// Native edges are left out: they load from harness config and hold no links.
+    init(_ record: CollectionRecord, nativeEdges: Set<CollectionMountIntentEdge> = []) {
         id = record.id
         memberSkillIDs = record.memberSkillIDs
-        mountedAgentIDs = record.mountedAgentIDs
+        mountedAgentIDs = record.mountedAgentIDs.filter {
+            !nativeEdges.contains(CollectionMountIntentEdge(collectionID: record.id, agentID: $0))
+        }
     }
 }
 
@@ -135,8 +138,9 @@ enum LegacyMountMigrationService {
         releaseGateOverride: Bool? = nil,
         fileManager: FileManager = .default
     ) throws -> LegacyMountMigrationChangeSet {
+        let nativeEdges = NativeCollectionService.nativeEdges(modelContext: modelContext)
         let collections = try modelContext.fetch(FetchDescriptor<CollectionRecord>())
-            .map(LegacyMountCollectionSnapshot.init)
+            .map { LegacyMountCollectionSnapshot($0, nativeEdges: nativeEdges) }
         let installedVersion = try installedReaderVersion
             ?? ReaderAssessmentService().detectInstalledVersion(
                 surfaceID: "codex-cli",

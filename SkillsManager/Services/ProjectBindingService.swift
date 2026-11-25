@@ -2208,7 +2208,10 @@ enum ProjectBindingService {
         )
         var previouslyRemovedAgentIDs = Set<String>()
         var globalMountReaderImpacts: [GlobalMountReaderImpactPreview] = []
-        for agentID in collection.mountedAgentIDs.sorted() {
+        let nativeEdges = NativeCollectionService.nativeEdges(modelContext: modelContext)
+        // A native edge has no global links to remove; its config entry is a native disable.
+        for agentID in collection.mountedAgentIDs.sorted()
+        where !nativeEdges.contains(CollectionMountIntentEdge(collectionID: collection.id, agentID: agentID)) {
             globalMountReaderImpacts.append(try globalMountReaderImpactPreview(
                 collectionID: collection.id,
                 agentID: agentID,
@@ -4549,7 +4552,8 @@ enum ProjectBindingService {
             excluding: excludedEdges,
             collections: collections,
             skills: skills,
-            importedPaths: importedPaths
+            importedPaths: importedPaths,
+            nativeEdges: NativeCollectionService.nativeEdges(modelContext: modelContext)
         )
         let protectedIDs = projectProtectedIDs.union(otherGlobalIntentProtectedIDs)
         let changes = try projectedGlobalReaderOutcomeChanges(

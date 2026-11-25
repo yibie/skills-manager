@@ -121,6 +121,22 @@ struct CollectionSupportTests {
         ) == [shared.persistenceID])
     }
 
+    /// Another Collection enabled natively for the same agent holds no link, so it protects none.
+    @Test
+    func aNativeEdgeProtectsNoLink() {
+        let shared = skill(id: "local:shared", name: "shared")
+        let mine = CollectionRecord(name: "Mine", memberSkillIDs: [shared.persistenceID], mountedAgentIDs: ["claude-code"])
+        let native = CollectionRecord(name: "Native", memberSkillIDs: [shared.persistenceID], mountedAgentIDs: ["claude-code"])
+
+        #expect(CollectionSupport.protectedMountedMemberIDs(
+            excluding: mine, agentID: "claude-code", collections: [mine, native], skills: [shared], importedPaths: [:]
+        ) == [shared.persistenceID])
+        #expect(CollectionSupport.protectedMountedMemberIDs(
+            excluding: mine, agentID: "claude-code", collections: [mine, native], skills: [shared], importedPaths: [:],
+            nativeEdges: [CollectionMountIntentEdge(collectionID: native.id, agentID: "claude-code")]
+        ).isEmpty)
+    }
+
     @Test
     func protectsMembersMountedByOtherCollectionsThroughSharedDestination() {
         let shared = skill(id: "local:shared", name: "shared")

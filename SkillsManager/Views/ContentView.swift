@@ -2085,7 +2085,7 @@ struct ContentView: View {
             _ = setMounted(collection: collection, agentID: agentID, mount: mount)
             return
         }
-        if usesNativeRoute(agentID: agentID) {
+        if usesNativeRoute(collection: collection, agentID: agentID) {
             requestNativeChange(collection: collection, agentID: agentID, enable: mount)
             return
         }
@@ -2255,7 +2255,8 @@ struct ContentView: View {
                 excluding: collection,
                 agentID: agentID,
                 collections: collectionRecords,
-                skills: store.skills
+                skills: store.skills,
+                nativeEdges: NativeCollectionService.nativeEdges(modelContext: modelContext)
             )
             let projectProtectedIDs: Set<String>
             do {
@@ -2319,8 +2320,12 @@ struct ContentView: View {
             return
         }
         #endif
+        let nativeEdges = NativeCollectionService.nativeEdges(modelContext: modelContext)
         let services = NativeCollectionService.supportedHarnessIDs
-            .filter(usesNativeRoute(agentID:))
+            .filter { harnessID in
+                NativeHarnessSettingsRecord.mode(of: harnessID, in: nativeHarnessSettings) == .native
+                    || nativeEdges.contains { $0.agentID == harnessID }
+            }
             .compactMap { NativeCollectionService.live(harnessID: $0, modelContext: modelContext) }
         guard let first = services.first else {
             store.refreshMountStatuses(collections: collectionRecords)
@@ -2335,6 +2340,16 @@ struct ContentView: View {
         store.refreshMountStatuses(collections: collectionRecords) { collection, agentID in
             guard let (service, observation) = observations[agentID] else { return nil }
             let resolution = CollectionSupport.resolveMemberIDs(collection.memberSkillIDs, skills: store.skills)
+            // A Collection on the Mount route keeps Mount status, even on a native harness.
+            guard NativeCollectionService.usesNativeRoute(
+                collectionID: collection.id,
+                harnessID: agentID,
+                mode: NativeHarnessSettingsRecord.mode(of: agentID, in: nativeHarnessSettings),
+                nativeEdges: nativeEdges,
+                members: resolution.members,
+                missingMemberIDs: resolution.missingIDs,
+                materializer: service.materializer
+            ) else { return nil }
             return service.status(
                 collection: collection,
                 members: resolution.members,
@@ -2346,10 +2361,19 @@ struct ContentView: View {
 
     // MARK: - Native harness route
 
-    /// Native only when the user switched this harness to it (Task 9). Default is Mount.
-    private func usesNativeRoute(agentID: String) -> Bool {
-        NativeCollectionService.supportedHarnessIDs.contains(agentID)
-            && NativeHarnessSettingsRecord.mode(of: agentID, in: nativeHarnessSettings) == .native
+    /// Per Collection: see NativeCollectionService.usesNativeRoute. Default is Mount.
+    private func usesNativeRoute(collection: CollectionRecord, agentID: String) -> Bool {
+        guard NativeCollectionService.supportedHarnessIDs.contains(agentID) else { return false }
+        let resolution = CollectionSupport.resolveMemberIDs(collection.memberSkillIDs, skills: store.skills)
+        return NativeCollectionService.usesNativeRoute(
+            collectionID: collection.id,
+            harnessID: agentID,
+            mode: NativeHarnessSettingsRecord.mode(of: agentID, in: nativeHarnessSettings),
+            nativeEdges: NativeCollectionService.nativeEdges(modelContext: modelContext),
+            members: resolution.members,
+            missingMemberIDs: resolution.missingIDs,
+            materializer: CollectionMaterializer(root: AgentRegistry.skillsManagerHome())
+        )
     }
 
     private func requestNativeChange(collection: CollectionRecord, agentID: String, enable: Bool) {

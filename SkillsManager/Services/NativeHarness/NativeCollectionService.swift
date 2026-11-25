@@ -123,6 +123,35 @@ struct NativeCollectionService {
         }
     }
 
+    // MARK: - Route
+
+    /// (Collection, harness) pairs enabled through user-level harness config: a global ledger
+    /// row. The one definition of "native edge"; mode and `mountedAgentIDs` do not decide it.
+    @MainActor
+    static func nativeEdges(modelContext: ModelContext) -> Set<CollectionMountIntentEdge> {
+        let rows = (try? modelContext.fetch(FetchDescriptor<ManagedConfigEntryRecord>())) ?? []
+        return Set(rows.filter { $0.scope == NativeConfigScope.global.storageName }.map {
+            CollectionMountIntentEdge(collectionID: $0.collectionID, agentID: $0.harnessID)
+        })
+    }
+
+    /// Native when the edge exists (it stays native, and turns yellow, if a member later falls
+    /// outside the library); else native when the harness is switched to native and every
+    /// member is in the library; else Mount.
+    static func usesNativeRoute(
+        collectionID: UUID,
+        harnessID: String,
+        mode: NativeHarnessMode,
+        nativeEdges: Set<CollectionMountIntentEdge>,
+        members: [Skill],
+        missingMemberIDs: [String],
+        materializer: CollectionMaterializer
+    ) -> Bool {
+        guard supportedHarnessIDs.contains(harnessID) else { return false }
+        if nativeEdges.contains(CollectionMountIntentEdge(collectionID: collectionID, agentID: harnessID)) { return true }
+        return mode == .native && missingMemberIDs.isEmpty && materializer.refusals(for: members).isEmpty
+    }
+
     // MARK: - Ledger
 
     func ledger() throws -> [ManagedConfigEntry] {

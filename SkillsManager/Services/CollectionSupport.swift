@@ -49,7 +49,8 @@ enum CollectionSupport {
         agentID: String,
         collections: [CollectionRecord],
         skills: [Skill],
-        importedPaths: [String: String] = AgentRegistry.storedImportedAgentFolders()
+        importedPaths: [String: String] = AgentRegistry.storedImportedAgentFolders(),
+        nativeEdges: Set<CollectionMountIntentEdge> = []
     ) -> Set<String> {
         protectedMountedMemberIDs(
             atDestinationOf: agentID,
@@ -59,7 +60,8 @@ enum CollectionSupport {
             )],
             collections: collections,
             skills: skills,
-            importedPaths: importedPaths
+            importedPaths: importedPaths,
+            nativeEdges: nativeEdges
         )
     }
 
@@ -68,8 +70,11 @@ enum CollectionSupport {
         excluding excludedEdges: Set<CollectionMountIntentEdge>,
         collections: [CollectionRecord],
         skills: [Skill],
-        importedPaths: [String: String] = AgentRegistry.storedImportedAgentFolders()
+        importedPaths: [String: String] = AgentRegistry.storedImportedAgentFolders(),
+        nativeEdges: Set<CollectionMountIntentEdge> = []
     ) -> Set<String> {
+        // A native edge loads from harness config, not links: it protects no link.
+        let excludedEdges = excludedEdges.union(nativeEdges)
         guard let currentAgent = AgentRegistry.agent(id: agentID) else { return [] }
         let currentDestination = AgentRegistry.resolvedSkillsDir(
             for: currentAgent,

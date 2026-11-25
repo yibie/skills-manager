@@ -180,6 +180,45 @@ struct NativeHarnessAdapterTests {
         #expect(collection.mountedAgentIDs.isEmpty)
     }
 
+    @Test
+    func routeIsNativeForAnEdgeOrForALibraryCollectionOnANativeHarness() throws {
+        let fixture = try NativeFixture()
+        defer { fixture.remove() }
+        let library = try fixture.librarySkill("alpha")
+        var outside = library
+        outside.canonicalPath = fixture.root.appendingPathComponent(".agents/skills/alpha")
+        let id = UUID()
+        let edge = CollectionMountIntentEdge(collectionID: id, agentID: "claude-code")
+        func route(_ mode: NativeHarnessMode, _ edges: Set<CollectionMountIntentEdge>, _ members: [Skill], missing: [String] = [], harness: String = "claude-code") -> Bool {
+            NativeCollectionService.usesNativeRoute(
+                collectionID: id, harnessID: harness, mode: mode, nativeEdges: edges,
+                members: members, missingMemberIDs: missing, materializer: fixture.materializer)
+        }
+
+        #expect(!route(.mount, [], [library]))
+        #expect(route(.native, [], [library]))
+        #expect(!route(.native, [], [outside]))
+        #expect(!route(.native, [], [library], missing: ["gone"]))
+        // An enabled Collection stays native, and turns yellow, when a member leaves the library.
+        #expect(route(.mount, [edge], [outside]))
+        #expect(!route(.native, [], [library], harness: "cursor"))
+    }
+
+    @Test
+    func nativeEdgesAreGlobalLedgerRowsOnly() throws {
+        let context = try Self.context()
+        let collectionID = UUID()
+        for scope in ["global", "project", "project-mirror"] {
+            context.insert(ManagedConfigEntryRecord(ManagedConfigEntry(
+                id: UUID(), harnessID: scope == "global" ? "pi" : "amp", scope: scope,
+                projectID: scope == "global" ? nil : UUID(), collectionID: collectionID, filePath: "/x",
+                entryKind: .arrayElement, keyPath: ["packages"], writtenValue: "/y", createdAt: Date())))
+        }
+        try context.save()
+        #expect(NativeCollectionService.nativeEdges(modelContext: context)
+            == [CollectionMountIntentEdge(collectionID: collectionID, agentID: "pi")])
+    }
+
     /// A project row is a Project Binding, not a global enable: after the global disable the
     /// agent leaves `mountedAgentIDs`, while the directory and the marketplace stay for the project.
     @Test

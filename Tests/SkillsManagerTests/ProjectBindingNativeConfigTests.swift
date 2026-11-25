@@ -225,6 +225,28 @@ struct ProjectBindingNativeConfigTests {
         #expect(fixture.observe("opencode").entries.isEmpty)
     }
 
+    /// A natively enabled agent has no global links, so deletion shows no link impact for it.
+    @Test
+    func collectionDeletionSkipsLinkImpactForANativeEdge() throws {
+        let fixture = try NativeBindingFixture()
+        defer { fixture.remove() }
+        let skill = try fixture.librarySkill("writer")
+        let collection = try fixture.makeCollection([skill])
+        collection.mountedAgentIDs = ["claude-code", "cursor"]
+        fixture.context.insert(ManagedConfigEntryRecord(ManagedConfigEntry(
+            id: UUID(), harnessID: "claude-code", scope: "global", projectID: nil, collectionID: collection.id,
+            filePath: "/settings.json", entryKind: .objectKey, keyPath: ["enabledPlugins", "x"],
+            writtenValue: "true", createdAt: Date())))
+        try fixture.context.save()
+
+        let preview = try fixture.withEnvironment {
+            try ProjectBindingService.collectionDeletionPreview(
+                collectionID: collection.id, modelContext: fixture.context, skills: [skill],
+                compatibility: fixture.compatibility, canonicalLibraryURL: fixture.canonical, homeURL: fixture.home)
+        }
+        #expect(preview.globalMountReaderImpacts.map(\.agentID) == ["cursor"])
+    }
+
     @Test
     func forceForgetDropsProjectRowsAndTouchesNoFile() throws {
         let fixture = try NativeBindingFixture()
