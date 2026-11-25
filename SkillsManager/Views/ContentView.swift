@@ -132,6 +132,8 @@ struct ContentView: View {
     @State private var pendingProjectLifecycle: PendingProjectLifecycleAction?
     @State private var pendingGlobalMountReaderImpact: GlobalMountReaderImpactPreview?
     @State private var pendingNativeChange: NativeCollectionService.Preview?
+    @State private var pendingAgentSwitch: MountToNativeSwitch.Plan?
+    @State private var pendingAmpAgentsToggle: Bool?
     @State private var pendingLegacyMountMigration: PendingLegacyMountMigration?
     @State private var pendingProjectBindingSetup: PendingProjectBindingSetup?
     @State private var pendingProjectGitExclude: PendingProjectGitExclude?
@@ -305,6 +307,38 @@ struct ContentView: View {
                 .help("Preview explicit Project Binding changes")
             }
 
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    ForEach(NativeCollectionService.supportedHarnessIDs, id: \.self) { harnessID in
+                        let name = AgentRegistry.agent(id: harnessID)?.displayName ?? harnessID
+                        if NativeHarnessSettingsRecord.mode(of: harnessID, in: nativeHarnessSettings) == .native {
+                            Button("\(name): Move Remaining Collections to Native…") {
+                                prepareAgentSwitch(harnessID, .toNative, keepLinks: false)
+                            }
+                            Button("\(name): Switch Back to Links…") {
+                                prepareAgentSwitch(harnessID, .toMount, keepLinks: false)
+                            }
+                        } else {
+                            Button("\(name): Load Natively…") {
+                                prepareAgentSwitch(harnessID, .toNative, keepLinks: false)
+                            }
+                        }
+                    }
+                    if NativeHarnessSettingsRecord.mode(of: AmpNativeAdapter.harnessID, in: nativeHarnessSettings) == .native {
+                        Divider()
+                        let hidden = nativeHarnessSettings.first { $0.harnessID == AmpNativeAdapter.harnessID }?
+                            .disableGlobalAgentsSkills == true
+                        Button(hidden ? "Amp: Show ~/.config/agents/skills Again…" : "Amp: Hide ~/.config/agents/skills…") {
+                            pendingAmpAgentsToggle = !hidden
+                        }
+                    }
+                } label: {
+                    Label("Agent Loading", systemImage: "arrow.left.arrow.right")
+                }
+                .disabled(usesUIStateMatrixFixture)
+                .help("Move an agent between links and loading from the Skills Manager library")
+            }
+
             if hasLegacyCodexMountIntent {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
@@ -389,6 +423,29 @@ struct ContentView: View {
                 projectNames: projectNames,
                 onConfirm: { confirmGlobalMountReaderImpact(preview) }
             )
+        }
+        .sheet(item: $pendingAgentSwitch) { plan in
+            MountToNativeSwitchSheet(
+                plan: plan,
+                collectionName: { id in collectionRecords.first { $0.id == id }?.name ?? id.uuidString },
+                onKeepLinksChange: { keep in prepareAgentSwitch(plan.harnessID, plan.direction, keepLinks: keep) },
+                onConfirm: { executeAgentSwitch(plan) }
+            )
+        }
+        .confirmationDialog(
+            pendingAmpAgentsToggle == true ? "Hide ~/.config/agents/skills in Amp?" : "Show ~/.config/agents/skills in Amp again?",
+            isPresented: Binding(get: { pendingAmpAgentsToggle != nil }, set: { if !$0 { pendingAmpAgentsToggle = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button(pendingAmpAgentsToggle == true ? "Hide" : "Show") {
+                if let enabled = pendingAmpAgentsToggle { setAmpAgentsToggle(enabled) }
+                pendingAmpAgentsToggle = nil
+            }
+            Button("Cancel", role: .cancel) { pendingAmpAgentsToggle = nil }
+        } message: {
+            Text(pendingAmpAgentsToggle == true
+                ? "Sets \(AmpNativeAdapter.disableGlobalAgentsSkillsKey): true in ~/.config/amp/settings.json (backed up first). Amp stops loading every Skill in ~/.config/agents/skills, including Skills of other tools and Collections still on links."
+                : "Removes \(AmpNativeAdapter.disableGlobalAgentsSkillsKey), which Skills Manager set, from ~/.config/amp/settings.json.")
         }
         .sheet(item: $pendingNativeChange) { preview in
             NativeChangePreviewSheet(
@@ -2438,6 +2495,64 @@ struct ContentView: View {
             missingMemberIDs: resolution.missingIDs,
             materializer: CollectionMaterializer(root: AgentRegistry.skillsManagerHome())
         )
+    }
+
+    // MARK: - Agent switch
+
+    private func prepareAgentSwitch(_ harnessID: String, _ direction: MountToNativeSwitch.Direction, keepLinks: Bool) {
+        do {
+            guard let switcher = MountToNativeSwitch.live(
+                harnessID: harnessID, modelContext: modelContext, skills: store.skills,
+                compatibility: try projectBindingCompatibility())
+            else { return }
+            pendingAgentSwitch = try switcher.plan(direction, keepLinks: keepLinks, skills: store.skills)
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func executeAgentSwitch(_ plan: MountToNativeSwitch.Plan) {
+        Task { @MainActor in
+            do {
+                guard let switcher = MountToNativeSwitch.live(
+                    harnessID: plan.harnessID, modelContext: modelContext, skills: store.skills,
+                    compatibility: try projectBindingCompatibility())
+                else { return }
+                let result = try await switcher.execute(plan, skills: store.skills)
+                let lines = result.failed.map(\.1) + result.warnings
+                    + (result.keptLinks.isEmpty ? [] : ["Links kept: \(result.keptLinks.joined(separator: ", "))"])
+                if !lines.isEmpty { store.errorMessage = lines.joined(separator: "\n") }
+            } catch {
+                store.errorMessage = error.localizedDescription
+            }
+            refreshCollectionMountStatuses()
+            await store.reloadSkills()
+            refreshCollectionMountStatuses()
+        }
+    }
+
+    /// Amp's `disableGlobalAgentsSkills`, offered only once Amp is native: it hides canonical,
+    /// which is Amp's Mount folder (spec §4.4). The record marks that Skills Manager set it.
+    private func setAmpAgentsToggle(_ enabled: Bool) {
+        guard NativeHarnessSettingsRecord.mode(of: AmpNativeAdapter.harnessID, in: nativeHarnessSettings) == .native,
+              let amp = NativeCollectionService.liveAdapter(harnessID: AmpNativeAdapter.harnessID) as? AmpNativeAdapter
+        else { return }
+        let record = nativeHarnessSettings.first { $0.harnessID == AmpNativeAdapter.harnessID }
+        switch amp.planToggle(key: AmpNativeAdapter.disableGlobalAgentsSkillsKey, enabled: enabled,
+                              setByApp: record?.disableGlobalAgentsSkills == true) {
+        case .unchanged:
+            record?.disableGlobalAgentsSkills = enabled ? record?.disableGlobalAgentsSkills : nil
+        case let .edit(edit):
+            do {
+                _ = try ConfigFileWriter(backupRoot: amp.backupRoot).write(edit.newText, replacing: edit.snapshot)
+                record?.disableGlobalAgentsSkills = enabled ? true : nil
+            } catch {
+                store.errorMessage = error.localizedDescription
+            }
+        case let .refused(refusal):
+            store.errorMessage = ProjectNativeConfigPlanner.describe(refusal)
+        }
+        try? modelContext.save()
     }
 
     private func requestNativeChange(collection: CollectionRecord, agentID: String, enable: Bool) {

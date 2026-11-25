@@ -67,6 +67,12 @@ Listings avoid model calls wherever the harness offers a deterministic surface.
 - No `local` install record was observed for project-level enable, including an interactive
   session. `uninstall --scope local` runs only when such a record exists.
 - `claude plugin marketplace add` writes `extraKnownMarketplaces` into user settings.
+- Claude Code deduplicates Skills by real path. A Mount link in `~/.claude/skills` that
+  resolves to the same library directory as an enabled Collection member hides the prefixed
+  copy: only the bare name loads. A different directory with the same name loads beside the
+  prefixed copy (Phase 0 1d). Claude Code 2.1.332, isolated HOME, Task 9 gate.
+- `claude plugin details <key>` exits 1 with `Plugin "<key>" not found` when the key has no
+  effect, and exits 0 listing `Skills (N)  <directory names>` when it loads. 2.1.332.
 - A link chain that finally resolves outside the marketplace root is dropped silently by
   Claude Code. `claude plugin validate` does not follow links; use `claude plugin details`.
 - Claude Code reads `settings.json` as plain JSON. With a `//` or `/* */` comment or a

@@ -13,8 +13,8 @@ struct NativeChangePreviewSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
                 Text(preview.action == .enable
-                    ? "Claude Code will load \(preview.collectionName) from Skills Manager. No Skill is copied."
-                    : "Claude Code will stop loading \(preview.collectionName). Skills stay in the library.")
+                    ? "\(harnessName) will load \(preview.collectionName) from Skills Manager. No Skill is copied."
+                    : "\(harnessName) will stop loading \(preview.collectionName). Skills stay in the library.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -47,14 +47,14 @@ struct NativeChangePreviewSheet: View {
                                 Text("\(harnessName) already matches. Only the Collection's intent is updated.")
                             }
                             ForEach(Array(change.edits.enumerated()), id: \.offset) { _, edit in
-                                Text(editText(edit)).textSelection(.enabled)
+                                Text(nativeEditText(edit)).textSelection(.enabled)
                             }
                             if change.edits.isEmpty && !change.ledgerDeletes.isEmpty {
                                 Text("The entry is already gone from the config; Skills Manager forgets it.")
                             }
                             ForEach(change.notes, id: \.self) { Text($0).textSelection(.enabled) }
                             ForEach(change.followUps, id: \.arguments) { command in
-                                Text("\(command.summary): claude \(command.arguments.joined(separator: " "))")
+                                Text("\(command.summary): \(command.arguments.joined(separator: " "))")
                                     .textSelection(.enabled)
                             }
                         }
@@ -80,7 +80,25 @@ struct NativeChangePreviewSheet: View {
         .frame(minWidth: 620, minHeight: 360)
     }
 
-    private func editText(_ edit: NativeConfigEdit) -> String {
+    private func reasonText(_ reason: MaterializeReport.Refusal.Reason) -> String {
+        nativeRefusalReasonText(reason)
+    }
+
+    private func refusalText(_ refusal: NativePlanRefusal) -> String {
+        ProjectNativeConfigPlanner.describe(refusal)
+    }
+}
+
+func nativeRefusalReasonText(_ reason: MaterializeReport.Refusal.Reason) -> String {
+    switch reason {
+    case .outsideLibrary: "not in the Skills Manager library"
+    case .nameCollision: "another member has the same name"
+    case .occupiedByForeignEntry: "the Collection folder holds a file with this name"
+    }
+}
+
+/// One config edit, as every native preview shows it.
+func nativeEditText(_ edit: NativeConfigEdit) -> String {
         let file = edit.snapshot.url.path
         switch edit.operation {
         case let .setBool(path, value):
@@ -96,24 +114,4 @@ struct NativeChangePreviewSheet: View {
             let from = previous.map { " from \"\($0)\"" } ?? ""
             return "Set \(path.joined(separator: "."))\(from) to \"\(value)\" in \(file) (original backed up)"
         }
-    }
-
-    private func reasonText(_ reason: MaterializeReport.Refusal.Reason) -> String {
-        switch reason {
-        case .outsideLibrary: "not in the Skills Manager library"
-        case .nameCollision: "another member has the same name"
-        case .occupiedByForeignEntry: "the Collection folder holds a file with this name"
-        }
-    }
-
-    private func refusalText(_ refusal: NativePlanRefusal) -> String {
-        switch refusal {
-        case let .unownedEntry(file, keyPath):
-            "\(keyPath.joined(separator: ".")) in \(file) was not written by Skills Manager. It is left as it is."
-        case let .changedExternally(file, keyPath, expected):
-            "\(keyPath.joined(separator: ".")) in \(file) no longer holds \(expected). It was changed outside Skills Manager and is left as it is."
-        case let .configNotEditable(file, reason, manualEntry):
-            "\(file.isEmpty ? "" : file + ": ")\(reason)\nAdd this by hand instead: \(manualEntry)"
-        }
-    }
 }

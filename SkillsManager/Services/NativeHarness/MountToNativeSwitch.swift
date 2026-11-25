@@ -289,7 +289,8 @@ struct MountToNativeSwitch {
     private func keptLinksWarning(_ names: [String]) -> String {
         switch harnessID {
         case ClaudeCodeNativeAdapter.harnessID:
-            "The old links stay, so Claude Code lists each of these twice, as the bare name and as <collection>:<name>: \(names.joined(separator: ", "))."
+            // Measured (2.1.332): Claude Code deduplicates by real path, and the bare link wins.
+            "The old links stay. Claude Code loads each of these once, under its bare name, not as <collection>:<name>, because the link and the Collection point at the same folder: \(names.joined(separator: ", "))."
         case AmpNativeAdapter.harnessID:
             "The old links stay, and Amp loads its native folder first, so it keeps using the linked copy of: \(names.joined(separator: ", "))."
         default:

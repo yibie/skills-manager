@@ -59,7 +59,7 @@ struct MountToNativeSwitchTests {
     }
 
     @Test
-    func keptLinksAreAKnownDuplicate() async throws {
+    func keptLinksKeepTheBareNames() async throws {
         let fixture = try SwitchFixture()
         defer { fixture.remove() }
         try fixture.native.writeSettings("{}")
@@ -69,7 +69,7 @@ struct MountToNativeSwitchTests {
         let plan = try fixture.switcher().plan(.toNative, keepLinks: true, skills: [alpha])
         #expect(plan.linkRemovals.isEmpty)
         #expect(plan.readers.isEmpty)
-        #expect(plan.warnings.contains { $0.contains("twice") && $0.contains("alpha") })
+        #expect(plan.warnings.contains { $0.contains("under its bare name") && $0.contains("alpha") })
         _ = try await fixture.switcher().execute(plan, skills: [alpha])
         #expect(fixture.links() == ["alpha"])
     }

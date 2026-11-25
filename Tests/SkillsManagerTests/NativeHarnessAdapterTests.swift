@@ -213,10 +213,10 @@ struct NativeHarnessAdapterTests {
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("beta"), withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("alpha"), withDestinationURL: alpha.canonicalPath!)
 
-        // Claude Code lists both: a link to the member itself, and another Skill of that name.
+        // Claude Code deduplicates by real path: only a different Skill of that name shows twice.
         let claude = NativeCollectionService.shadowing(harnessID: "claude-code", members: [alpha, beta], folders: [folder])
-        #expect(claude.map(\.skillID) == [alpha.persistenceID, beta.persistenceID])
-        #expect(claude.first?.reason.contains("twice") == true)
+        #expect(claude.map(\.skillID) == [beta.persistenceID])
+        #expect(claude.first?.reason.contains("two different") == true)
         // Amp and OpenCode only care about a different Skill of that name.
         let amp = NativeCollectionService.shadowing(harnessID: "amp", members: [alpha, beta], folders: [folder])
         #expect(amp.map(\.skillID) == [beta.persistenceID])

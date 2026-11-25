@@ -174,8 +174,9 @@ struct NativeCollectionService {
     }
 
     /// What a same-named Skill in a native folder does, read from disk. One function for the
-    /// kept-links duplicate (Claude Code), the Amp notice and the OpenCode notice. A link that
-    /// resolves to the member itself is harmless except in Claude Code, which lists it twice.
+    /// Claude Code duplicate, the Amp notice and the OpenCode notice. An entry that resolves
+    /// to the member itself is harmless: Claude Code deduplicates by real path (2.1.332), and
+    /// the others load the same files.
     static func shadowing(harnessID: String, members: [Skill], folders: [URL]) -> [MountReport.Skipped] {
         members.flatMap { member -> [MountReport.Skipped] in
             let name = SymlinkInstaller.sanitize(member.name)
@@ -185,10 +186,8 @@ struct NativeCollectionService {
                 guard (try? FileManager.default.attributesOfItem(atPath: entry.path)) != nil else { return nil }
                 let same = entry.resolvingSymlinksInPath().standardizedFileURL.path == own
                 switch harnessID {
-                case ClaudeCodeNativeAdapter.harnessID:
-                    return .init(skillID: member.persistenceID, reason: same
-                        ? "Claude Code also loads the link \(entry.path), so it lists \(name) twice."
-                        : "Claude Code also loads \(entry.path), so it lists two different \(name) Skills.")
+                case ClaudeCodeNativeAdapter.harnessID where !same:
+                    return .init(skillID: member.persistenceID, reason: "Claude Code also loads \(entry.path), so it lists two different \(name) Skills: \(name) and <collection>:\(name).")
                 case AmpNativeAdapter.harnessID where !same:
                     return .init(skillID: member.persistenceID, reason: "Amp loads \(entry.path) instead of the library copy of \(name).")
                 case OpenCodeNativeAdapter.harnessID where !same:
