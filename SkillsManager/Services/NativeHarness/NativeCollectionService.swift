@@ -16,7 +16,9 @@ struct NativeCollectionService {
     var maximumAttempts = 3
 
     /// Harnesses with a native route. A new adapter is added here and nowhere else.
-    static let supportedHarnessIDs = [ClaudeCodeNativeAdapter.harnessID, PiNativeAdapter.harnessID]
+    static let supportedHarnessIDs = [
+        ClaudeCodeNativeAdapter.harnessID, PiNativeAdapter.harnessID, AmpNativeAdapter.harnessID,
+    ]
 
     /// The real `~/.skills-manager` and the real harness config. Only the app calls this;
     /// tests inject. `nil` for a harness without a native route.
@@ -36,6 +38,13 @@ struct NativeCollectionService {
         case PiNativeAdapter.harnessID:
             // A Finder-launched app cannot see PI_CODING_AGENT_DIR from the user's shell.
             adapter = PiNativeAdapter(
+                home: home,
+                collectionsDirectory: materializer.collectionsDirectory,
+                backupRoot: ConfigFileWriter.defaultBackupRoot
+            )
+        case AmpNativeAdapter.harnessID:
+            // Project values are fanned out once Project Binding supplies them (Task 8).
+            adapter = AmpNativeAdapter(
                 home: home,
                 collectionsDirectory: materializer.collectionsDirectory,
                 backupRoot: ConfigFileWriter.defaultBackupRoot

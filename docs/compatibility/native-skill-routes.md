@@ -79,6 +79,13 @@ Listings avoid model calls wherever the harness offers a deterministic surface.
   trailing comma makes Pi drop the whole file, silently. Skills Manager refuses to edit such a
   file and shows the entry to add by hand. Relative `packages` entries resolve against
   `~/.pi/agent` (user) and `<project>/.pi` (project). Found by the Task 5 gate, Pi 1.5.2.
-- Amp project `amp.skills.path` replaces the user value; it does not merge.
+- Amp project `amp.skills.path` replaces the user value; it does not merge. An empty project
+  value (`""`) also replaces it and hides every user path, so Skills Manager keeps an empty
+  project value as the user left it and removes the key only when the project value equals the
+  user value. Amp reads both the user and the project file as JSONC (comments and trailing
+  commas load). The default user file is `~/.config/amp/settings.json` (`amp --help`).
+  `amp.skills.disableGlobalAgentsSkills: true` hides `~/.config/agents/skills`, which is the
+  canonical directory and Amp's Mount target (114 to 94 skills on the test machine). Found by
+  the Task 6 probes, Amp 0.0.1795420841-gc84765.
 - OpenCode config `skills` entries beat native directories on the same ID, silently. A
   malformed config file is dropped as a whole with only a log warning.

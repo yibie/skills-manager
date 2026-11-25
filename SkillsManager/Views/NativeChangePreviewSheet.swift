@@ -52,6 +52,7 @@ struct NativeChangePreviewSheet: View {
                             if change.edits.isEmpty && !change.ledgerDeletes.isEmpty {
                                 Text("The entry is already gone from the config; Skills Manager forgets it.")
                             }
+                            ForEach(change.notes, id: \.self) { Text($0).textSelection(.enabled) }
                             ForEach(change.followUps, id: \.arguments) { command in
                                 Text("\(command.summary): claude \(command.arguments.joined(separator: " "))")
                                     .textSelection(.enabled)
@@ -91,7 +92,9 @@ struct NativeChangePreviewSheet: View {
         case let .removeString(path, value):
             return "Remove \"\(value)\" from \(path.joined(separator: ".")) in \(file) (original backed up)"
         case let .setString(path, value):
-            return "Set \(path.joined(separator: ".")) = \"\(value)\" in \(file) (original backed up)"
+            let previous = (try? edit.snapshot.text).flatMap { try? ConfigTextEditor.string(at: path, in: $0) }
+            let from = previous.map { " from \"\($0)\"" } ?? ""
+            return "Set \(path.joined(separator: "."))\(from) to \"\(value)\" in \(file) (original backed up)"
         }
     }
 

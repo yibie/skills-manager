@@ -137,6 +137,15 @@ enum ConfigTextEditor {
         return value
     }
 
+    /// The boolean at `path`, or `nil` if it is missing.
+    static func bool(at path: [String], in text: String) throws -> Bool? {
+        guard let node = try value(at: path, in: text) else { return nil }
+        guard case let .bool(value) = node.kind else {
+            throw ConfigEditRefusal.unexpectedType(path: path)
+        }
+        return value
+    }
+
     /// The string elements of the array at `path`, or `nil` if it is missing.
     /// Elements of other types (for example Pi's `{"source": …}` objects) are skipped.
     static func stringElements(at path: [String], in text: String) throws -> [String]? {

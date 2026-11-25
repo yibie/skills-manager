@@ -55,6 +55,12 @@ struct NativeConfigChange: Equatable, Sendable {
     var ledgerInserts: [ManagedConfigEntry] = []
     var ledgerDeletes: [UUID] = []
     var followUps: [NativeFollowUpCommand] = []
+    /// The file each `ledgerDeletes` row belongs to, when a change spans several files. A row
+    /// is deleted only when its file was written (or needed no edit).
+    var ledgerDeleteFiles: [UUID: String] = [:]
+    /// Things the preview must say that are not edits, for example entries copied from the
+    /// user's settings into a project file, or a project this change cannot update.
+    var notes: [String] = []
     var refusal: NativePlanRefusal?
 
     /// Nothing to write and nothing refused: the harness already matches the request.
@@ -69,6 +75,7 @@ struct NativeConfigChange: Equatable, Sendable {
             + ledgerInserts.map { "+ledger \($0.filePath) \($0.keyPath)" }
             + ledgerDeletes.map { "-ledger \($0)" }
             + followUps.map { "run \($0.arguments)" }
+            + notes.map { "note \($0)" }
             + [refusal.map { "\($0)" } ?? ""]
     }
 }
