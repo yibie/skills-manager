@@ -133,6 +133,7 @@ struct ContentView: View {
     @State private var pendingGlobalMountReaderImpact: GlobalMountReaderImpactPreview?
     @State private var pendingNativeChange: NativeCollectionService.Preview?
     @State private var pendingAgentSwitch: MountToNativeSwitch.Plan?
+    @State private var pendingImport: ImportRequest?
     @State private var pendingAmpAgentsToggle: Bool?
     @State private var pendingLegacyMountMigration: PendingLegacyMountMigration?
     @State private var pendingProjectBindingSetup: PendingProjectBindingSetup?
@@ -308,6 +309,16 @@ struct ContentView: View {
             }
 
             ToolbarItem(placement: .primaryAction) {
+                Button {
+                    pendingImport = ImportRequest(preselected: [])
+                } label: {
+                    Label("Import Skills…", systemImage: "tray.and.arrow.down")
+                }
+                .disabled(usesUIStateMatrixFixture)
+                .help("Move chosen Skills into the Skills Manager library")
+            }
+
+            ToolbarItem(placement: .primaryAction) {
                 Menu {
                     ForEach(NativeCollectionService.supportedHarnessIDs, id: \.self) { harnessID in
                         let name = AgentRegistry.agent(id: harnessID)?.displayName ?? harnessID
@@ -424,6 +435,23 @@ struct ContentView: View {
                 onConfirm: { confirmGlobalMountReaderImpact(preview) }
             )
         }
+        .sheet(item: $pendingImport) { request in
+            let service = LibraryImportService.live(modelContext: modelContext, openProject: store.currentProjectURL)
+            ImportSkillsSheet(
+                service: service,
+                skills: store.skills,
+                preselected: request.preselected,
+                runImport: { preview in
+                    // Re-check against a fresh scan; rebuild native Collections afterwards.
+                    await store.reloadSkills()
+                    let result = service.execute(preview, skills: store.skills)
+                    await store.reloadSkills()
+                    refreshCollectionMountStatuses()
+                    refreshProjectBindingOverview()
+                    return result
+                }
+            )
+        }
         .sheet(item: $pendingAgentSwitch) { plan in
             MountToNativeSwitchSheet(
                 plan: plan,
@@ -454,7 +482,8 @@ struct ContentView: View {
                 skillName: { id in
                     store.skills.first { $0.persistenceID == id || $0.id == id }?.name ?? id
                 },
-                onConfirm: { applyNativeChange(preview) }
+                onConfirm: { applyNativeChange(preview) },
+                onImportMembers: { ids in pendingImport = ImportRequest(preselected: Set(ids)) }
             )
         }
         .sheet(item: $pendingLegacyMountMigration) { pending in
@@ -1033,6 +1062,9 @@ struct ContentView: View {
                         scope = .skill(id: skill.id)
                     }
                     await store.translateDescriptions(using: locale, scope: scope)
+                },
+                onImportToLibrary: usesUIStateMatrixFixture ? nil : { skill in
+                    pendingImport = ImportRequest(preselected: [skill.persistenceID])
                 }
             )
         }
@@ -3483,4 +3515,10 @@ private func legacyMigrationSkipReasonText(
             inMemory: true
         )
         .frame(width: 1100, height: 700)
+}
+
+/// Opens the Import panel, optionally with Skills already selected.
+struct ImportRequest: Identifiable {
+    let id = UUID()
+    let preselected: Set<String>
 }

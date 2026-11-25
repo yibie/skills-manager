@@ -10,6 +10,8 @@ struct SkillDetailView: View {
     var onInstallToAgent: (Skill, [String]) async -> Void = { _, _ in }
     var onUpdate: (Skill) async -> Void = { _ in }
     var onTranslate: (Skill) async -> Void = { _ in }
+    /// Opens the Import panel with this Skill selected. Shown only outside the library.
+    var onImportToLibrary: ((Skill) -> Void)? = nil
 
     var body: some View {
         Group {
@@ -22,7 +24,8 @@ struct SkillDetailView: View {
                     onPromote: { Task { await onPromote(skill) } },
                     onInstallToAgent: { agentIDs in Task { await onInstallToAgent(skill, agentIDs) } },
                     onUpdate: { Task { await onUpdate(skill) } },
-                    onTranslate: { Task { await onTranslate(skill) } }
+                    onTranslate: { Task { await onTranslate(skill) } },
+                    onImportToLibrary: skill.storeRoot == .library ? nil : onImportToLibrary.map { action in { action(skill) } }
                 )
             } else {
                 placeholder
@@ -50,6 +53,7 @@ private struct DetailContent: View {
     let onInstallToAgent: ([String]) -> Void
     let onUpdate: () -> Void
     let onTranslate: () -> Void
+    var onImportToLibrary: (() -> Void)? = nil
 
     @State private var showInstallToAgent = false
 
@@ -161,6 +165,14 @@ private struct DetailContent: View {
 
             if skill.canUpdate {
                 updateButton
+            }
+            if let onImportToLibrary {
+                Button(action: onImportToLibrary) {
+                    Label("Import to Library", systemImage: "tray.and.arrow.down")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help("Move this Skill into the Skills Manager library and leave a link at its current path")
             }
             installButton
         }

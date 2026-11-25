@@ -46,6 +46,7 @@
 		4D7E3A5EE30331A762BD2165 /* CollectionMaterializer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24329661A923C1CF379A4BC4 /* CollectionMaterializer.swift */; };
 		5197340BCF8AD974C6FDD533 /* ProjectBindingCompatibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A0CF813A81F1CBD60A0C4EE /* ProjectBindingCompatibilityTests.swift */; };
 		520D358428BB88C8C0E18878 /* UniversalAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9EEAF71C03E3193B9568101 /* UniversalAdapter.swift */; };
+		52966C44D7018061130827B0 /* ImportSkillsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 228D1DE7DB7BB10B1850B539 /* ImportSkillsSheet.swift */; };
 		532D95E2EC1FA1898D496635 /* GitExcludeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D024F4BB5B3B03B0BE1C1FFC /* GitExcludeService.swift */; };
 		53CD952BFF8AF199EC6220AE /* BoundProjectSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3737CFE14DD107428D120081 /* BoundProjectSupport.swift */; };
 		5407109449B814A8F2658F23 /* SkillListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 072BA9F86FFF3B545CCC344D /* SkillListView.swift */; };
@@ -183,6 +184,7 @@
 		1BCDCC5D3CA0926A51A3D84B /* DiscoverSkill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverSkill.swift; sourceTree = "<group>"; };
 		2129FFAF3F40ED40F749F688 /* AgentEntryFileRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentEntryFileRegistry.swift; sourceTree = "<group>"; };
 		21990AC9C07FF8EC42405D37 /* ActivationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivationService.swift; sourceTree = "<group>"; };
+		228D1DE7DB7BB10B1850B539 /* ImportSkillsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportSkillsSheet.swift; sourceTree = "<group>"; };
 		24329661A923C1CF379A4BC4 /* CollectionMaterializer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionMaterializer.swift; sourceTree = "<group>"; };
 		26A71B0EE126043DD285A068 /* UpgradeCompatibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpgradeCompatibilityTests.swift; sourceTree = "<group>"; };
 		26EC9D7B96AABE7DF0B0DF6A /* NativeChangePreviewSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeChangePreviewSheet.swift; sourceTree = "<group>"; };
@@ -348,6 +350,7 @@
 				BC251E68A274FA576778D3FD /* DiscoverInstallToAgentView.swift */,
 				42BA7574CDF65767B64E1FEE /* DiscoverView.swift */,
 				8813500160440D0FCB9E5DD9 /* FlowLayout.swift */,
+				228D1DE7DB7BB10B1850B539 /* ImportSkillsSheet.swift */,
 				B9F4DD17FD00BD98E6D23656 /* InstallToAgentView.swift */,
 				79AD60FF9A233C0D7ACE6A3F /* MountToNativeSwitchSheet.swift */,
 				26EC9D7B96AABE7DF0B0DF6A /* NativeChangePreviewSheet.swift */,
@@ -748,6 +751,7 @@
 				67760A8B31C1AA2B7744DF2D /* FileWatcher.swift in Sources */,
 				2639C198F4FBE87057F9AD62 /* FlowLayout.swift in Sources */,
 				532D95E2EC1FA1898D496635 /* GitExcludeService.swift in Sources */,
+				52966C44D7018061130827B0 /* ImportSkillsSheet.swift in Sources */,
 				79C92DE48CAF4F5BBAEDF299 /* InstallService.swift in Sources */,
 				30A6A3694F3DA4EA5B1103E4 /* InstallToAgentView.swift in Sources */,
 				C6DC3A6B68E77586746DF502 /* KeychainService.swift in Sources */,

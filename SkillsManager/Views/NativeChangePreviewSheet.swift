@@ -8,6 +8,8 @@ struct NativeChangePreviewSheet: View {
     let harnessName: String
     let skillName: (String) -> String
     let onConfirm: () -> Void
+    /// Opens the Import panel with the blocked members selected.
+    var onImportMembers: (([String]) -> Void)? = nil
 
     var body: some View {
         NavigationStack {
@@ -29,6 +31,13 @@ struct NativeChangePreviewSheet: View {
                             }
                             Text("Import these Skills into the library, or remove them from the Collection, then try again.")
                                 .foregroundStyle(.secondary)
+                            if let onImportMembers, !preview.blockedMembers.isEmpty {
+                                Button("Import These Skills…") {
+                                    let ids = preview.blockedMembers.map(\.skillID)
+                                    dismiss()
+                                    onImportMembers(ids)
+                                }
+                            }
                         }
                     }
                     if let refusal = preview.change?.refusal {
