@@ -229,6 +229,7 @@ struct NativeCollectionService {
                 let names = members.map { SymlinkInstaller.sanitize($0.name) }
                 let slug = ref.slug
                 let health = await Task.detached { adapter.verify(slug: slug, expectedSkillNames: names) }.value
+                result.health = health
                 switch health {
                 case .healthy, .notChecked: break
                 case let .broken(reason): result.warnings.append(reason)

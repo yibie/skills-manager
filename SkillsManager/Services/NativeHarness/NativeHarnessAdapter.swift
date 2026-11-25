@@ -102,6 +102,8 @@ struct NativeExecutionResult: Equatable, Sendable {
     var backups: [URL] = []
     /// Follow-up commands that failed. They do not undo the config edit.
     var warnings: [String] = []
+    /// What the harness said after an enable (NativeCollectionService.apply).
+    var health: NativeHealth = .notChecked
 }
 
 /// What the harness config says, for one scope.
