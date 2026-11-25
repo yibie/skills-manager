@@ -392,9 +392,12 @@ struct MountToNativeSwitch {
                 let applied = try await service.apply(now, collection: collection, members: resolution.members)
                 writtenFiles.formUnion(nowChange.edits.map(\.snapshot.url.path))
                 result.warnings += applied.warnings
-                if case .broken = applied.health {
-                    // Loaded wrongly or not at all: keep the links so nothing disappears.
-                    result.failed.append((collection.id, "\(collection.name): kept its links, because the check failed."))
+                switch applied.health {
+                case .healthy, .notChecked:
+                    break
+                case .broken, .unverified:
+                    // Not shown to load: keep the links so nothing disappears.
+                    result.failed.append((collection.id, "\(collection.name): kept its links, because \(AgentRegistry.agent(id: harnessID)?.displayName ?? harnessID) was not shown to load it."))
                     result.keptLinks += previewed.linkRemovals.filter { $0.collectionID == collection.id }.map(\.linkName)
                     continue
                 }

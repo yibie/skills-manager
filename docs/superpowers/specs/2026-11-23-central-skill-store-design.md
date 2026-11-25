@@ -126,7 +126,7 @@
 **切换动作。** Collection 对某 harness 改为原生启用时,该 harness 上同一批技能的旧 Mount link 怎么办,有取舍:
 
 - 旧 link 所在目录常被多个 harness 共读。`~/.claude/skills` 同时被 Amp、OpenCode、Cursor 读(本机 `~/.cursor/skills` 的 link 也全指向它);`~/.agents/skills` 也是多家共用。
-- 删 link:别的 harness 会少技能。不删:Claude Code 里同一技能出现裸名和带前缀两份。
+- 删 link:别的 harness 会少技能。不删:Claude Code 按真实路径去重,link 和 Collection 指向同一 library 目录时只加载裸名那份,带前缀的不出现(Task 9 gate,2.1.332 实测);只有同名但不同目录的技能才会出现两份。
 - 因此切换不直接删。走现有的 Reader 影响预览(`GlobalMountReaderImpactPreview`),列出删掉后哪些 harness 会失去哪些技能,由用户确认。
 
 **Claude Code 的 cache 副本:v1 不产生。**

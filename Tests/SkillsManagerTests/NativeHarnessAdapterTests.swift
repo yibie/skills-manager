@@ -253,9 +253,9 @@ struct NativeHarnessAdapterTests {
         outside.canonicalPath = fixture.root.appendingPathComponent(".agents/skills/alpha")
         let id = UUID()
         let edge = CollectionMountIntentEdge(collectionID: id, agentID: "claude-code")
-        func route(_ mode: NativeHarnessMode, _ edges: Set<CollectionMountIntentEdge>, _ members: [Skill], missing: [String] = [], harness: String = "claude-code") -> Bool {
+        func route(_ mode: NativeHarnessMode, _ edges: Set<CollectionMountIntentEdge>, _ members: [Skill], missing: [String] = [], harness: String = "claude-code", intent: Bool = false) -> Bool {
             NativeCollectionService.usesNativeRoute(
-                collectionID: id, harnessID: harness, mode: mode, nativeEdges: edges,
+                collectionID: id, harnessID: harness, mode: mode, nativeEdges: edges, hasMountIntent: intent,
                 members: members, missingMemberIDs: missing, materializer: fixture.materializer)
         }
 
@@ -266,6 +266,9 @@ struct NativeHarnessAdapterTests {
         // An enabled Collection stays native, and turns yellow, when a member leaves the library.
         #expect(route(.mount, [edge], [outside]))
         #expect(!route(.native, [], [library], harness: "cursor"))
+        // On for the agent without an edge: still on links until the switch moves it.
+        #expect(!route(.native, [], [library], intent: true))
+        #expect(route(.native, [edge], [library], intent: true))
     }
 
     @Test

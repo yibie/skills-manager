@@ -136,19 +136,22 @@ struct NativeCollectionService {
     }
 
     /// Native when the edge exists (it stays native, and turns yellow, if a member later falls
-    /// outside the library); else native when the harness is switched to native and every
-    /// member is in the library; else Mount.
+    /// outside the library). Mount when the Collection is on for the agent without an edge: its
+    /// links are there until the switch moves it. Otherwise (a new enable) native when the
+    /// harness is switched to native and every member is in the library; else Mount.
     static func usesNativeRoute(
         collectionID: UUID,
         harnessID: String,
         mode: NativeHarnessMode,
         nativeEdges: Set<CollectionMountIntentEdge>,
+        hasMountIntent: Bool,
         members: [Skill],
         missingMemberIDs: [String],
         materializer: CollectionMaterializer
     ) -> Bool {
         guard supportedHarnessIDs.contains(harnessID) else { return false }
         if nativeEdges.contains(CollectionMountIntentEdge(collectionID: collectionID, agentID: harnessID)) { return true }
+        if hasMountIntent { return false }
         return mode == .native && missingMemberIDs.isEmpty && materializer.refusals(for: members).isEmpty
     }
 

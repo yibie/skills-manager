@@ -1690,9 +1690,23 @@ struct ContentView: View {
                         .disable, collection: collection, members: resolution.members,
                         missingMemberIDs: resolution.missingIDs, allCollections: collectionRecords)
                     guard !disable.isBlocked else {
-                        store.errorMessage = "\(collection.name) could not be turned off in \(AgentRegistry.agent(id: harnessID)?.displayName ?? harnessID): "
-                            + (disable.change?.refusal.map(ProjectNativeConfigPlanner.describe) ?? "blocked") + " The Collection was kept."
-                        return
+                        let reason = disable.change?.refusal.map(ProjectNativeConfigPlanner.describe) ?? "blocked"
+                        let agent = AgentRegistry.agent(id: harnessID)?.displayName ?? harnessID
+                        guard forceForget else {
+                            store.errorMessage = "\(collection.name) could not be turned off in \(agent): \(reason) The Collection was kept. Use Delete Anyway to forget the entry and leave it in the file."
+                            return
+                        }
+                        // Force Forget (plan §2): drop the rows, touch no file, name what is left.
+                        let rows = try modelContext.fetch(FetchDescriptor<ManagedConfigEntryRecord>()).filter {
+                            $0.collectionID == collection.id && $0.harnessID == harnessID
+                                && $0.scope == NativeConfigScope.global.storageName
+                        }
+                        let left = rows.map { "\($0.keyPath.joined(separator: ".")) in \($0.filePath)" }
+                        rows.forEach(modelContext.delete)
+                        collection.mountedAgentIDs.removeAll { $0 == harnessID }
+                        try modelContext.save()
+                        store.errorMessage = "Left in \(agent)'s config, no longer managed: \(left.joined(separator: ", ")). \(reason)"
+                        continue
                     }
                     let result = try await service.apply(disable, collection: collection, members: resolution.members)
                     if !result.warnings.isEmpty { store.errorMessage = result.warnings.joined(separator: "\n") }
@@ -2461,6 +2475,7 @@ struct ContentView: View {
                 harnessID: agentID,
                 mode: NativeHarnessSettingsRecord.mode(of: agentID, in: nativeHarnessSettings),
                 nativeEdges: nativeEdges,
+                hasMountIntent: collection.mountedAgentIDs.contains(agentID),
                 members: resolution.members,
                 missingMemberIDs: resolution.missingIDs,
                 materializer: service.materializer
@@ -2491,6 +2506,7 @@ struct ContentView: View {
             harnessID: agentID,
             mode: NativeHarnessSettingsRecord.mode(of: agentID, in: nativeHarnessSettings),
             nativeEdges: NativeCollectionService.nativeEdges(modelContext: modelContext),
+            hasMountIntent: collection.mountedAgentIDs.contains(agentID),
             members: resolution.members,
             missingMemberIDs: resolution.missingIDs,
             materializer: CollectionMaterializer(root: AgentRegistry.skillsManagerHome())
@@ -2580,6 +2596,11 @@ struct ContentView: View {
                 let result = try await service.apply(preview, collection: collection, members: members)
                 if !result.warnings.isEmpty {
                     store.errorMessage = result.warnings.joined(separator: "\n")
+                }
+                // Links kept by the switch (or left by a failed check) would keep loading the
+                // bare names. Off means off: remove the ones Mount owns and nothing else needs.
+                if preview.action == .disable, !collection.mountedAgentIDs.contains(preview.harnessID) {
+                    _ = setMounted(collection: collection, agentID: preview.harnessID, mount: false)
                 }
             } catch {
                 store.errorMessage = error.localizedDescription

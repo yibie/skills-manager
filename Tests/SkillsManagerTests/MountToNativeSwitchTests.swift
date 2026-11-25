@@ -114,6 +114,21 @@ struct MountToNativeSwitchTests {
     }
 
     @Test
+    func aCheckThatCannotDecideAlsoKeepsTheLinks() async throws {
+        let fixture = try SwitchFixture(detailsGarbled: true)
+        defer { fixture.remove() }
+        try fixture.native.writeSettings("{}")
+        let alpha = try fixture.native.librarySkill("alpha")
+        _ = try fixture.mountedCollection("First", [alpha])
+
+        let result = try await fixture.switcher().execute(try fixture.switcher().plan(.toNative, skills: [alpha]), skills: [alpha])
+
+        #expect(result.keptLinks == ["alpha"])
+        #expect(fixture.links() == ["alpha"])
+        #expect(!result.modeChanged)
+    }
+
+    @Test
     func ampSwitchesTwoCollectionsInOneFileAndBack() async throws {
         let fixture = try SwitchFixture(harness: "amp")
         defer { fixture.remove() }
@@ -135,6 +150,32 @@ struct MountToNativeSwitchTests {
         #expect(restored.failed.isEmpty)
         #expect(fixture.links() == ["alpha", "beta"])
         #expect(try String(contentsOf: fixture.ampSettings, encoding: .utf8) == original)
+    }
+
+    @Test(arguments: ["pi", "opencode"])
+    func piAndOpenCodeSwitchTwoCollectionsAndBack(harness: String) async throws {
+        let fixture = try SwitchFixture(harness: harness)
+        defer { fixture.remove() }
+        try FileManager.default.createDirectory(at: fixture.native.root.appendingPathComponent(".pi/agent"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: fixture.native.root.appendingPathComponent(".config/opencode"), withIntermediateDirectories: true)
+        let alpha = try fixture.native.librarySkill("alpha")
+        let beta = try fixture.native.librarySkill("beta")
+        let first = try fixture.mountedCollection("First", [alpha])
+        let second = try fixture.mountedCollection("Second", [beta])
+        let switcher = fixture.switcher()
+
+        let result = try await switcher.execute(try switcher.plan(.toNative, skills: [alpha, beta]), skills: [alpha, beta])
+        #expect(result.failed.isEmpty)
+        #expect(result.modeChanged)
+        #expect(fixture.links().isEmpty)
+        let observation = fixture.service().adapter.observe(scope: .global, ledger: try fixture.service().ledger())
+        #expect(observation.isEnabled(slug: first.slug) && observation.isEnabled(slug: second.slug))
+
+        let back = try await switcher.execute(try switcher.plan(.toMount, skills: [alpha, beta]), skills: [alpha, beta])
+        #expect(back.failed.isEmpty)
+        #expect(fixture.links() == ["alpha", "beta"])
+        #expect(fixture.service().adapter.observe(scope: .global, ledger: []).entries.isEmpty)
+        #expect(Set(first.mountedAgentIDs) == [harness])
     }
 
     @Test
@@ -184,7 +225,7 @@ private final class SwitchFixture {
     var canonical: URL { native.root.appendingPathComponent(".agents/skills") }
     var ampSettings: URL { native.root.appendingPathComponent(".config/amp/settings.json") }
 
-    init(harness: String = "claude-code", detailsFail: Bool = false) throws {
+    init(harness: String = "claude-code", detailsFail: Bool = false, detailsGarbled: Bool = false) throws {
         native = try NativeFixture()
         self.harness = harness
         let schema = SkillsManagerSchema.current
@@ -199,6 +240,7 @@ private final class SwitchFixture {
                 return (0, "[{\"name\":\"skills-manager\",\"path\":\"\(marketplace)\"}]")
             case ["plugin", "details"]:
                 if detailsFail { return (1, "Plugin \"\(arguments[2])\" not found.") }
+                if detailsGarbled { return (0, "a format nobody parses") }
                 let slug = String(arguments[2].split(separator: "@")[0])
                 let names = ((try? FileManager.default.contentsOfDirectory(atPath: collections.appendingPathComponent("\(slug)/skills").path)) ?? []).sorted()
                 return (0, "  Skills (\(names.count))  \(names.joined(separator: ", "))")
@@ -211,10 +253,17 @@ private final class SwitchFixture {
     func remove() { native.remove() }
 
     func service() -> NativeCollectionService {
-        let adapter: any NativeHarnessAdapter = harness == "amp"
-            ? AmpNativeAdapter(home: native.root, collectionsDirectory: native.materializer.collectionsDirectory,
-                               backupRoot: native.root.appendingPathComponent(".skills-manager/backups"))
-            : native.adapter
+        let collections = native.materializer.collectionsDirectory
+        let backups = native.root.appendingPathComponent(".skills-manager/backups")
+        let adapter: any NativeHarnessAdapter
+        switch harness {
+        case "amp": adapter = AmpNativeAdapter(home: native.root, collectionsDirectory: collections, backupRoot: backups)
+        case "pi": adapter = PiNativeAdapter(home: native.root, collectionsDirectory: collections, backupRoot: backups)
+        case "opencode":
+            adapter = OpenCodeNativeAdapter(home: native.root, configDirectory: native.root.appendingPathComponent(".config/opencode"),
+                                            collectionsDirectory: collections, backupRoot: backups)
+        default: adapter = native.adapter
+        }
         return NativeCollectionService(materializer: native.materializer, adapter: adapter, modelContext: context)
     }
 
