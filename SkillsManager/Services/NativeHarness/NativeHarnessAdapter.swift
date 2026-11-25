@@ -152,6 +152,17 @@ enum NativeHarnessError: Error, Equatable, LocalizedError {
     }
 }
 
+/// Whether the harness itself loads an enabled Collection, by asking the harness.
+enum NativeHealth: Equatable, Sendable {
+    case healthy
+    /// The harness does not load the Collection, or loads it without some members.
+    case broken(String)
+    /// The check ran but could not decide. Never reported as broken.
+    case unverified(String)
+    /// This harness has no such check.
+    case notChecked
+}
+
 /// One harness's native route. `plan` reads files only; `execute` re-reads before writing.
 protocol NativeHarnessAdapter: Sendable {
     var harnessID: String { get }
@@ -167,6 +178,13 @@ protocol NativeHarnessAdapter: Sendable {
     ) throws -> NativeConfigChange
     func execute(_ change: NativeConfigChange) throws -> NativeExecutionResult
     func observe(scope: NativeConfigScope, ledger: [ManagedConfigEntry]) -> NativeObservation
+    /// Asks the harness whether it loads the Collection with these Skills. May run its CLI, so
+    /// never call it from a status refresh or on the main actor.
+    func verify(slug: String, expectedSkillNames: [String]) -> NativeHealth
+}
+
+extension NativeHarnessAdapter {
+    func verify(slug: String, expectedSkillNames: [String]) -> NativeHealth { .notChecked }
 }
 
 // MARK: - Processes

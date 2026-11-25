@@ -181,6 +181,29 @@ struct NativeHarnessAdapterTests {
     }
 
     @Test
+    func enableReportsWhenClaudeCodeDoesNotLoadTheCollection() async throws {
+        let fixture = try NativeFixture()
+        defer { fixture.remove() }
+        let context = try Self.context()
+        let collection = CollectionRecord(name: "C", slug: "sm-c1")
+        context.insert(collection)
+        let alpha = try fixture.librarySkill("alpha")
+        let marketplace = Self.cliWithMarketplace(fixture.marketplaceRoot.path)
+        fixture.runner.respond = { arguments in
+            arguments.prefix(2) == ["plugin", "details"] ? (1, "Plugin \"sm-c1@skills-manager\" not found.") : marketplace(arguments)
+        }
+        let service = fixture.service(context)
+
+        let preview = try service.preview(.enable, collection: collection, members: [alpha], missingMemberIDs: [], allCollections: [collection])
+        let result = try await service.apply(preview, collection: collection, members: [alpha])
+
+        #expect(result.warnings.count == 1)
+        #expect(result.warnings.first?.contains("does not load sm-c1@skills-manager") == true)
+        // The entry stays written and owned: the warning is for the user, not a rollback.
+        #expect(try service.ledger().count == 1)
+    }
+
+    @Test
     func routeIsNativeForAnEdgeOrForALibraryCollectionOnANativeHarness() throws {
         let fixture = try NativeFixture()
         defer { fixture.remove() }

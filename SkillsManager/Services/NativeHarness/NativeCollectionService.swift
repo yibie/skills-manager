@@ -225,6 +225,16 @@ struct NativeCollectionService {
         do {
             var result = try await execute(preview.action, previewed: previewed, ref: ref, collection: collection)
             result.backups = preparationBackups + result.backups
+            if preview.action == .enable {
+                let names = members.map { SymlinkInstaller.sanitize($0.name) }
+                let slug = ref.slug
+                let health = await Task.detached { adapter.verify(slug: slug, expectedSkillNames: names) }.value
+                switch health {
+                case .healthy, .notChecked: break
+                case let .broken(reason): result.warnings.append(reason)
+                case let .unverified(reason): result.warnings.append("Could not check the result: \(reason)")
+                }
+            }
             return result
         } catch {
             if preview.action == .enable { rollBackUnusedDirectory(collection) }

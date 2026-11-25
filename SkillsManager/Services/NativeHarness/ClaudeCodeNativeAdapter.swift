@@ -336,6 +336,49 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
         return observation
     }
 
+    // MARK: - Verify
+
+    /// `claude plugin details <key>` (plan §1.5). Exit 1 with "not found" when Claude Code does
+    /// not load it (2.1.332, probed); exit 0 lists `Skills (N)  a, b, c`.
+    func verify(slug: String, expectedSkillNames: [String]) -> NativeHealth {
+        let key = Self.pluginKey(slug: slug)
+        guard let claude = locateClaude() else { return .unverified("claude was not found") }
+        let result: BoundedProcessResult
+        do {
+            result = try run(claude, ["plugin", "details", key])
+        } catch {
+            return .unverified(error.localizedDescription)
+        }
+        let output = result.combinedOutput
+        if result.timedOut { return .unverified("`claude plugin details \(key)` timed out") }
+        if result.terminationStatus != 0 {
+            return output.localizedCaseInsensitiveContains("not found")
+                ? .broken("Claude Code does not load \(key). Check that \(settingsFile.path) is plain JSON and the marketplace is registered.")
+                : .unverified("`claude plugin details \(key)` failed (exit \(result.terminationStatus)): \(output)")
+        }
+        guard let loaded = Self.skillNames(fromDetails: output) else {
+            return .unverified("Could not read the Skills list from `claude plugin details \(key)`.")
+        }
+        let missing = expectedSkillNames.filter { !loaded.contains($0) }
+        return missing.isEmpty
+            ? .healthy
+            : .broken("Claude Code loads \(key) without: \(missing.joined(separator: ", ")).")
+    }
+
+    /// The names after `Skills (N)`. `nil` when the line is missing or the count disagrees.
+    static func skillNames(fromDetails output: String) -> Set<String>? {
+        for line in output.split(whereSeparator: \.isNewline) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("Skills ("), let close = trimmed.firstIndex(of: ")"),
+                  let count = Int(trimmed[trimmed.index(trimmed.startIndex, offsetBy: 8)..<close])
+            else { continue }
+            let rest = trimmed[trimmed.index(after: close)...].trimmingCharacters(in: .whitespaces)
+            let names = rest.isEmpty ? [] : rest.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            return names.count == count ? Set(names) : nil
+        }
+        return nil
+    }
+
     // MARK: - Private
 
     private func run(_ claude: URL, _ arguments: [String], directory: URL? = nil) throws -> BoundedProcessResult {

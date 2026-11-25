@@ -215,6 +215,44 @@ struct ClaudeCodeNativeAdapterTests {
         #expect(fixture.runner.calls.last?.directory == nil)
     }
 
+    // MARK: - Verify
+
+    @Test
+    func verifyReadsTheSkillsLineOfPluginDetails() throws {
+        let fixture = try NativeFixture()
+        defer { fixture.remove() }
+        let details = "sm-ab12cd34 1.0.0\n  Source: x\n\nComponent inventory\n  Skills (2)  alpha, beta\n  Agents (0)\n"
+        fixture.runner.respond = { _ in (0, details) }
+        #expect(fixture.adapter.verify(slug: collection.slug, expectedSkillNames: ["alpha", "beta"]) == .healthy)
+        #expect(fixture.runner.calls.last?.arguments == ["plugin", "details", key])
+        guard case .broken = fixture.adapter.verify(slug: collection.slug, expectedSkillNames: ["alpha", "gamma"]) else {
+            Issue.record("a missing member is broken"); return
+        }
+
+        // Claude Code 2.1.332: exit 1 and "not found" when the key has no effect.
+        fixture.runner.respond = { _ in (1, "Plugin \"\(self.key)\" not found. Run `claude plugin list`") }
+        guard case .broken = fixture.adapter.verify(slug: collection.slug, expectedSkillNames: ["alpha"]) else {
+            Issue.record("not found is broken"); return
+        }
+        // Anything else cannot decide.
+        fixture.runner.respond = { _ in (0, "new output format") }
+        guard case .unverified = fixture.adapter.verify(slug: collection.slug, expectedSkillNames: ["alpha"]) else {
+            Issue.record("unparseable output is unverified"); return
+        }
+        fixture.runner.respond = { _ in (2, "boom") }
+        guard case .unverified = fixture.adapter.verify(slug: collection.slug, expectedSkillNames: ["alpha"]) else {
+            Issue.record("another failure is unverified"); return
+        }
+    }
+
+    @Test
+    func skillNamesNeedTheCountToMatch() {
+        #expect(ClaudeCodeNativeAdapter.skillNames(fromDetails: "  Skills (1)  note") == ["note"])
+        #expect(ClaudeCodeNativeAdapter.skillNames(fromDetails: "  Skills (0)") == [])
+        #expect(ClaudeCodeNativeAdapter.skillNames(fromDetails: "  Skills (3)  a, b") == nil)
+        #expect(ClaudeCodeNativeAdapter.skillNames(fromDetails: "nothing") == nil)
+    }
+
     // MARK: - Disable
 
     @Test
