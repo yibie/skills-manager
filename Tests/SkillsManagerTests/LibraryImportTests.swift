@@ -186,6 +186,118 @@ struct LibraryImportTests {
         #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: real.path)) != nil)
     }
 
+    /// Two Skills that want one library name: the preview keeps one, and a stale preview that
+    /// lists both never touches the first one's entry, on either move path.
+    @Test(arguments: [true, false])
+    func twoSkillsWithOneNameNeverHarmEachOther(sameVolume: Bool) async throws {
+        let fixture = try ImportFixture()
+        defer { fixture.remove() }
+        try fixture.makeSkill(at: fixture.claudeSkills.appendingPathComponent("twin"))
+        try fixture.makeSkill(at: fixture.canonical.appendingPathComponent("twin"), managed: true)
+        let skills = try await fixture.scan()
+        var service = fixture.service()
+        service.sameVolume = { _, _ in sameVolume }
+        let candidates = service.candidates(skills: skills).filter { $0.skill.name == "twin" }
+        #expect(candidates.count == 2)
+        let preview = try service.preview(selected: Set(candidates.map(\.id)), candidates: candidates, skills: skills)
+        #expect(preview.rows.count == 1)
+
+        let stale = LibraryImportPreview(rows: candidates.map {
+            .init(candidate: $0, collectionNames: [], rewritesSkillRecord: false, projectLinkCount: 0)
+        })
+        let result = service.execute(stale, skills: skills)
+
+        #expect(result.imported.count == 1)
+        #expect(result.skipped.count + result.failed.count == 1)
+        let entry = fixture.library.appendingPathComponent("twin")
+        #expect(FileManager.default.fileExists(atPath: entry.appendingPathComponent("SKILL.md").path))
+        #expect(LibraryBackLinks.record(in: entry) != nil)
+        // The second Skill is still where it was, as a real directory.
+        let second = candidates[1].realDirectory
+        #expect(FileManager.default.fileExists(atPath: second.appendingPathComponent("SKILL.md").path))
+    }
+
+    @Test
+    func theCopyPathRollsBackToTheOriginal() async throws {
+        let fixture = try ImportFixture()
+        defer { fixture.remove() }
+        let real = fixture.claudeSkills.appendingPathComponent("far")
+        try fixture.makeSkill(at: real)
+        let skills = try await fixture.scan()
+        var service = fixture.service()
+        service.sameVolume = { _, _ in false }
+        struct SaveFailed: Error {}
+        service.save = { _ in throw SaveFailed() }
+        let candidates = service.candidates(skills: skills)
+
+        let failed = service.execute(try service.preview(selected: Set(candidates.map(\.id)), candidates: candidates, skills: skills), skills: skills)
+        #expect(failed.failed.count == 1)
+        #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: real.path)) == nil)
+        #expect(FileManager.default.fileExists(atPath: real.appendingPathComponent("SKILL.md").path))
+        #expect(!FileManager.default.fileExists(atPath: fixture.library.appendingPathComponent("far").path))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.claudeSkills.path) == ["far"])
+
+        service.save = { try $0.save() }
+        let ok = service.execute(try service.preview(selected: Set(candidates.map(\.id)), candidates: candidates, skills: skills), skills: skills)
+        #expect(ok.imported == ["far"])
+        #expect(LibraryBackLinks.isBackLink(real))
+        // The parked original is gone once the save succeeded.
+        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.claudeSkills.path) == ["far"])
+    }
+
+    @Test
+    func aChosenFolderImports() async throws {
+        let fixture = try ImportFixture()
+        defer { fixture.remove() }
+        let folder = fixture.root.appendingPathComponent("Downloads/pack")
+        try fixture.makeSkill(at: folder.appendingPathComponent("picked"))
+        let service = fixture.service()
+        let candidates = service.candidates(inFolder: folder)
+        #expect(candidates.map(\.skill.name) == ["picked"])
+
+        let result = service.execute(try service.preview(selected: Set(candidates.map(\.id)), candidates: candidates, skills: []), skills: [])
+
+        #expect(result.imported == ["picked"])
+        #expect(LibraryBackLinks.isBackLink(folder.appendingPathComponent("picked")))
+    }
+
+    @Test
+    func aGitHubIdentitySurvivesTheMove() async throws {
+        let fixture = try ImportFixture()
+        defer { fixture.remove() }
+        try fixture.makeSkill(at: fixture.claudeSkills.appendingPathComponent("remote"))
+        var skill = try #require(await fixture.scan().first { $0.name == "remote" })
+        // As the Skills CLI lock file would describe it.
+        skill.provenance = SkillProvenance(provider: .skillsCLI, sourceURL: URL(string: "https://github.com/owner/repo")!, skillID: "remote")
+        let oldID = skill.persistenceID
+        #expect(oldID.hasPrefix("github:"))
+        let service = fixture.service()
+        let candidate = try #require(service.candidates(skills: [skill]).first)
+        #expect(candidate.newID == oldID)
+
+        _ = service.execute(try service.preview(selected: [candidate.id], candidates: [candidate], skills: [skill]), skills: [skill])
+
+        let after = try #require(await fixture.scan().first { $0.name == "remote" })
+        #expect(after.persistenceID == oldID)
+    }
+
+    @Test
+    func aBackLinkAndItsLibraryEntryAreNotAConflict() async throws {
+        let fixture = try ImportFixture()
+        defer { fixture.remove() }
+        try fixture.makeSkill(at: fixture.claudeSkills.appendingPathComponent("hyper"))
+        let skills = try await fixture.scan()
+        let service = fixture.service()
+        let candidates = service.candidates(skills: skills)
+        _ = service.execute(try service.preview(selected: Set(candidates.map(\.id)), candidates: candidates, skills: skills), skills: skills)
+
+        let claude = try await ClaudeCodeAdapter(home: fixture.root).scanSkills()
+        let universal = try await UniversalAdapter(
+            canonicalSkillsDirectory: fixture.canonical, librarySkillsDirectory: fixture.library,
+            sharedSkillsDirectories: [fixture.canonical], installedAgents: [], importedPaths: [:]).scanSkills()
+        #expect(SkillConflictDetection.detect(in: claude + universal).isEmpty)
+    }
+
     @Test
     func aMountLinkToTheOldPathStaysHealthy() async throws {
         let fixture = try ImportFixture()

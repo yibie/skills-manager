@@ -97,6 +97,8 @@ struct LibraryImportService {
     var projectRoots: [URL] = []
     /// Injected so a failing save can be tested.
     var save: (ModelContext) throws -> Void = { try $0.save() }
+    /// Injected so the copy-and-park path can be tested on one volume.
+    var sameVolume: ((URL, URL) -> Bool)? = nil
 
     var libraryDirectory: URL { CollectionMaterializer(root: skillsManagerHome).librarySkillsDirectory }
 
@@ -199,7 +201,12 @@ struct LibraryImportService {
         let collections = try modelContext.fetch(FetchDescriptor<CollectionRecord>())
         let records = try modelContext.fetch(FetchDescriptor<SkillRecord>())
         let links = try modelContext.fetch(FetchDescriptor<ManagedProjectLinkRecord>())
-        let rows = candidates.filter { selected.contains($0.id) && $0.state.isImportable }.map { candidate in
+        // Two Skills with one library name: only the first is imported; the second is blocked
+        // by the first at execute time.
+        var names = Set<String>()
+        let unique = candidates.filter { selected.contains($0.id) && $0.state.isImportable }
+            .filter { names.insert($0.libraryDirectory.lastPathComponent).inserted }
+        let rows = unique.map { candidate in
             LibraryImportPreview.Row(
                 candidate: candidate,
                 collectionNames: collections.filter { collection in
@@ -214,13 +221,15 @@ struct LibraryImportService {
 
     // MARK: - Execute
 
-    /// Re-checks each row against `skills` (a fresh scan) first; a row that changed is skipped.
+    /// Re-derives each row from its own Skill and the disk just before its move (a row from
+    /// "Choose Folder…" is in no scan); a row that changed is skipped. `skills` (a fresh scan)
+    /// resolves Collection members.
     func execute(_ preview: LibraryImportPreview, skills: [Skill]) -> LibraryImportResult {
         var result = LibraryImportResult()
-        let fresh = Dictionary(candidates(skills: skills).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for row in preview.rows {
             let previewed = row.candidate
-            guard let now = fresh[previewed.id], now.realDirectory == previewed.realDirectory,
+            guard let now = candidates(skills: [previewed.skill]).first,
+                  now.id == previewed.id, now.realDirectory == previewed.realDirectory,
                   now.state == previewed.state, now.libraryDirectory == previewed.libraryDirectory
             else {
                 result.skipped.append((previewed.skill.name, "It changed after the preview."))
@@ -246,17 +255,28 @@ struct LibraryImportService {
 
         // Same volume: a rename. Otherwise copy, and keep the original under a hidden name in its
         // own folder until the save succeeds, so a rollback never loses the Skill.
-        let sameVolume = volume(of: real) == volume(of: libraryDirectory)
+        let sameVolume = self.sameVolume?(real, libraryDirectory) ?? (volume(of: real) == volume(of: libraryDirectory))
         let parked = real.deletingLastPathComponent().appendingPathComponent(".\(real.lastPathComponent)-import-\(UUID().uuidString)")
+        // Undo only what this call created: the entry may belong to another Skill.
+        var moved = false
+        var copied = false
+        var isParked = false
+        var wroteRecord = false
         var wroteMarker = false
         var wroteManifest = false
         var linked = false
         do {
+            guard (try? fm.attributesOfItem(atPath: entry.path)) == nil else {
+                throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: entry.path])
+            }
             if sameVolume {
                 try fm.moveItem(at: real, to: entry)
+                moved = true
             } else {
                 try fm.copyItem(at: real, to: entry)
+                copied = true
                 try fm.moveItem(at: real, to: parked)
+                isParked = true
             }
             if !SymlinkInstaller.isManagedCanonicalDirectory(entry) {
                 try "1\n".write(to: entry.appendingPathComponent(SymlinkInstaller.managedMarkerName), atomically: true, encoding: .utf8)
@@ -264,6 +284,7 @@ struct LibraryImportService {
             }
             wroteManifest = try LibraryImportManifest.writeIfMissing(provenance: candidate.skill.provenance, in: entry)
             try LibraryBackLinks.write(.init(backLinks: [real.path], importedAt: Date()), in: entry)
+            wroteRecord = true
             try fm.createSymbolicLink(at: real, withDestinationURL: entry)
             linked = true
             try rewrite(references, to: candidate.newID)
@@ -271,15 +292,12 @@ struct LibraryImportService {
         } catch {
             modelContext.rollback()
             if linked { try? fm.removeItem(at: real) }
-            try? fm.removeItem(at: entry.appendingPathComponent(LibraryBackLinks.fileName))
+            if wroteRecord { try? fm.removeItem(at: entry.appendingPathComponent(LibraryBackLinks.fileName)) }
             if wroteManifest { try? fm.removeItem(at: entry.appendingPathComponent(SymlinkInstaller.managedManifestName)) }
             if wroteMarker { try? fm.removeItem(at: entry.appendingPathComponent(SymlinkInstaller.managedMarkerName)) }
-            if sameVolume {
-                if fm.fileExists(atPath: entry.path) { try? fm.moveItem(at: entry, to: real) }
-            } else {
-                if fm.fileExists(atPath: parked.path) { try? fm.moveItem(at: parked, to: real) }
-                try? fm.removeItem(at: entry)
-            }
+            if moved { try? fm.moveItem(at: entry, to: real) }
+            if isParked { try? fm.moveItem(at: parked, to: real) }
+            if copied { try? fm.removeItem(at: entry) }
             throw error
         }
         if !sameVolume { try? fm.removeItem(at: parked) }

@@ -1227,7 +1227,9 @@ enum ProjectBindingService {
                         unresolved.append(unresolvedLink(ledger, reason: .changedExternally))
                         continue
                     }
-                    if rawTarget(rawTargetPath, at: link.linkURL, pointsTo: link.canonicalSourceURL) {
+                    // Owned link: resolved equivalence (plan §1.6). After an import the old target
+                    // is a back-link to the expected directory.
+                    if rawTarget(rawTargetPath, at: link.linkURL, pointsTo: link.canonicalSourceURL, resolvingLinks: true) {
                         continue
                     }
                     retargets.append(ProjectLinkRetarget(
@@ -4810,10 +4812,13 @@ enum ProjectBindingService {
         }
     }
 
+    /// `resolvingLinks` only for a link Skills Manager wrote: a user's own link that reaches the
+    /// Skill through another link stays a wrong-source conflict, never an adoptable one.
     private static func rawTarget(
         _ rawTargetPath: String,
         at linkURL: URL,
-        pointsTo expectedURL: URL
+        pointsTo expectedURL: URL,
+        resolvingLinks: Bool = false
     ) -> Bool {
         let target: URL
         if rawTargetPath.hasPrefix("/") {
@@ -4821,10 +4826,8 @@ enum ProjectBindingService {
         } else {
             target = linkURL.deletingLastPathComponent().appendingPathComponent(rawTargetPath)
         }
-        // Resolved equivalence (plan §1.6): after an import the old target is a back-link to the
-        // same library directory the expected target names. That link is healthy, not stale.
         return target.standardizedFileURL.path == expectedURL.standardizedFileURL.path
-            || target.resolvingSymlinksInPath().standardizedFileURL.path
+            || resolvingLinks && target.resolvingSymlinksInPath().standardizedFileURL.path
                 == expectedURL.resolvingSymlinksInPath().standardizedFileURL.path
     }
 
