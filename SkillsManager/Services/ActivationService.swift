@@ -125,7 +125,11 @@ enum ActivationService {
         for skill in skills {
             let link = agentSkillsDir.appendingPathComponent(SymlinkInstaller.sanitize(skill.name))
             let canonical = canonicalPath(for: skill, canonicalDir: canonicalDir)
-            if isLink(link, pointingTo: canonical, fm: fm) {
+            if LibraryBackLinks.isBackLink(link) {
+                // Left by an import at the Skill's old home, which other agents read. It stays,
+                // and is not a failure: Mount never created it. The import preview says so.
+                continue
+            } else if isLink(link, pointingTo: canonical, fm: fm) {
                 try? fm.removeItem(at: link)
                 report.changed.append(skill.id)
             } else if (try? fm.attributesOfItem(atPath: link.path)) != nil {

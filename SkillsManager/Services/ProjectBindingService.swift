@@ -4821,7 +4821,11 @@ enum ProjectBindingService {
         } else {
             target = linkURL.deletingLastPathComponent().appendingPathComponent(rawTargetPath)
         }
+        // Resolved equivalence (plan §1.6): after an import the old target is a back-link to the
+        // same library directory the expected target names. That link is healthy, not stale.
         return target.standardizedFileURL.path == expectedURL.standardizedFileURL.path
+            || target.resolvingSymlinksInPath().standardizedFileURL.path
+                == expectedURL.resolvingSymlinksInPath().standardizedFileURL.path
     }
 
     /// Global Mount uses resolved target equivalence when deciding whether it owns a link.

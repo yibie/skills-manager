@@ -312,6 +312,13 @@ final class SkillStore {
         for skill in scanned {
             let path = skill.filePath.resolvingSymlinksInPath().standardizedFileURL.path
             if let index = indexByPath[path] {
+                // The library root decides the Skill shown and its ID (plan §1.6): an imported
+                // Skill is also seen through its back-link by the agent adapters.
+                if skill.storeRoot == .library, merged[index].storeRoot != .library {
+                    var winner = skill
+                    winner.compatibleAgents = merged[index].compatibleAgents
+                    merged[index] = winner
+                }
                 for agent in skill.compatibleAgents where !merged[index].compatibleAgents.contains(agent) {
                     merged[index].compatibleAgents.append(agent)
                 }

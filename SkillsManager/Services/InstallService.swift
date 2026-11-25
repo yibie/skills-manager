@@ -886,3 +886,24 @@ enum SkillLifecycleError: LocalizedError {
         }
     }
 }
+
+/// Import (plan §1.6): keeps a GitHub Skill's identity when its directory moves into the library.
+enum LibraryImportManifest {
+    /// Writes a manifest for a Skill that has a trusted GitHub identity but no manifest yet.
+    /// Returns true when it wrote one (so a rollback can remove it).
+    static func writeIfMissing(provenance: SkillProvenance, in directory: URL) throws -> Bool {
+        guard ManagedSkillManifest.load(from: directory) == nil,
+              provenance.trustedGitHubRepoIdentity != nil,
+              let sourceURL = provenance.sourceURL,
+              let skillID = provenance.skillID, !skillID.isEmpty
+        else { return false }
+        try ManagedSkillManifest(
+            sourceURL: sourceURL,
+            skillID: skillID,
+            sourceRef: provenance.sourceRef,
+            installedAt: Date(),
+            contentHash: canonicalContentHash(directory)
+        ).write(to: directory)
+        return true
+    }
+}

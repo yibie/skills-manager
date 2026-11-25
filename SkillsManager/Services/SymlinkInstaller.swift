@@ -142,6 +142,12 @@ enum SymlinkInstaller {
                 atomically: true,
                 encoding: .utf8
             )
+            // An update keeps the import back-link record: without it, the back-link would look
+            // like a Mount link and could be removed.
+            if canonicalExists,
+               let record = try? Data(contentsOf: canonicalDir.appendingPathComponent(LibraryBackLinks.fileName)) {
+                try record.write(to: staging.appendingPathComponent(LibraryBackLinks.fileName))
+            }
             if canonicalExists {
                 try fm.moveItem(at: canonicalDir, to: backup)
             }

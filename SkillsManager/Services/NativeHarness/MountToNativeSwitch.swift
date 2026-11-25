@@ -279,6 +279,8 @@ struct MountToNativeSwitch {
     /// A link Mount created for this member: it points at the member's canonical directory.
     private func isOwnedLink(name: String, member: Skill) -> Bool {
         let link = agentSkillsDirectory.appendingPathComponent(name)
+        // An import back-link is not a Mount link, even though it points at the same folder.
+        if LibraryBackLinks.isBackLink(link) { return false }
         guard let raw = try? FileManager.default.destinationOfSymbolicLink(atPath: link.path) else { return false }
         let target = raw.hasPrefix("/") ? URL(fileURLWithPath: raw) : link.deletingLastPathComponent().appendingPathComponent(raw)
         let canonical = ActivationService.canonicalPath(for: member, canonicalDir: canonicalDirectory)
