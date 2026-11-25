@@ -588,7 +588,8 @@ struct ContentView: View {
         case let .deleteCollection(collectionName, preview, unmountFirst):
             ProjectBindingLifecyclePreviewSheet(
                 title: "Delete Collection?",
-                message: "Deleting “\(collectionName)” removes only Skills Manager-owned Project links\(unmountFirst ? " and its current global Mount links" : ""). Any inaccessible or changed links keep the Collection by default.",
+                message: "Deleting “\(collectionName)” removes only Skills Manager-owned Project links\(unmountFirst ? " and its current global Mount links" : ""). Any inaccessible or changed links keep the Collection by default."
+                    + nativeDeletionText(collectionID: preview.collectionID),
                 changeSet: preview.removal.changeSet,
                 projectNames: projectNames,
                 readerOutcomeChanges: unmountFirst
@@ -1475,14 +1476,6 @@ struct ContentView: View {
             modelContext.delete(collection)
             return
         }
-        // A user-level harness config still names this Collection. Deleting it would strand that
-        // entry. Project entries are removed with the Collection's Project Bindings below.
-        // The ledger is shared by every harness, so any service can answer.
-        if (try? NativeCollectionService.live(harnessID: ClaudeCodeNativeAdapter.harnessID, modelContext: modelContext)?
-            .hasGlobalLedgerEntries(collectionID: collection.id)) != false {
-            store.errorMessage = "Turn \(collection.name) off in every agent that loads it natively before deleting it."
-            return
-        }
         do {
             let preview = try ProjectBindingService.collectionDeletionPreview(
                 collectionID: collection.id,
@@ -1610,11 +1603,76 @@ struct ContentView: View {
         }
     }
 
+    /// The user-level config entries a delete removes first, from the ledger.
+    private func nativeDeletionText(collectionID: UUID) -> String {
+        let rows = ((try? modelContext.fetch(FetchDescriptor<ManagedConfigEntryRecord>())) ?? [])
+            .filter { $0.collectionID == collectionID && $0.scope == NativeConfigScope.global.storageName }
+        guard !rows.isEmpty else { return "" }
+        let lines = rows.map { row in
+            let agent = AgentRegistry.agent(id: row.harnessID)?.displayName ?? row.harnessID
+            return "\(agent): remove \(row.keyPath.joined(separator: ".")) = \(row.writtenValue) from \(row.filePath)"
+        }.sorted()
+        return "\n\nIt is first turned off where it loads natively:\n" + lines.joined(separator: "\n")
+    }
+
+    /// Native edges go first, each through a fresh plan, so a delete never strands a config
+    /// entry. Then the deletion continues only if its own preview is unchanged.
+    private func disableNativeThenDelete(
+        _ preview: ProjectCollectionDeletionPreview,
+        harnessIDs: [String],
+        unmountFirst: Bool,
+        forceForget: Bool
+    ) {
+        Task { @MainActor in
+            do {
+                guard let collection = collectionRecords.first(where: { $0.id == preview.collectionID }) else { return }
+                let resolution = CollectionSupport.resolveMemberIDs(collection.memberSkillIDs, skills: store.skills)
+                for harnessID in harnessIDs {
+                    guard let service = NativeCollectionService.live(harnessID: harnessID, modelContext: modelContext) else { continue }
+                    let disable = try service.preview(
+                        .disable, collection: collection, members: resolution.members,
+                        missingMemberIDs: resolution.missingIDs, allCollections: collectionRecords)
+                    guard !disable.isBlocked else {
+                        store.errorMessage = "\(collection.name) could not be turned off in \(AgentRegistry.agent(id: harnessID)?.displayName ?? harnessID): "
+                            + (disable.change?.refusal.map(ProjectNativeConfigPlanner.describe) ?? "blocked") + " The Collection was kept."
+                        return
+                    }
+                    let result = try await service.apply(disable, collection: collection, members: resolution.members)
+                    if !result.warnings.isEmpty { store.errorMessage = result.warnings.joined(separator: "\n") }
+                }
+                let fresh = try ProjectBindingService.collectionDeletionPreview(
+                    collectionID: preview.collectionID,
+                    modelContext: modelContext,
+                    skills: store.skills,
+                    compatibility: try projectBindingCompatibility()
+                )
+                guard fresh.globalMountReaderImpacts == preview.globalMountReaderImpacts,
+                      fresh.removal.changeSet == preview.removal.changeSet
+                else {
+                    refreshCollectionMountStatuses()
+                    pendingProjectLifecycle = .deleteCollection(collectionName: fresh.expectedName, preview: fresh, unmountFirst: unmountFirst)
+                    store.errorMessage = "The Collection is off in native agents now, but its links or Project Bindings changed. Review the fresh preview."
+                    return
+                }
+                deleteCollection(fresh, unmountFirst: unmountFirst, forceForget: forceForget)
+            } catch {
+                store.errorMessage = error.localizedDescription
+                refreshCollectionMountStatuses()
+            }
+        }
+    }
+
     private func deleteCollection(
         _ preview: ProjectCollectionDeletionPreview,
         unmountFirst: Bool,
         forceForget: Bool
     ) {
+        let nativeHarnessIDs = NativeCollectionService.nativeEdges(modelContext: modelContext)
+            .filter { $0.collectionID == preview.collectionID }.map(\.agentID).sorted()
+        if !nativeHarnessIDs.isEmpty {
+            disableNativeThenDelete(preview, harnessIDs: nativeHarnessIDs, unmountFirst: unmountFirst, forceForget: forceForget)
+            return
+        }
         do {
             let compatibility = try projectBindingCompatibility()
             var currentPreview = preview
@@ -2354,7 +2412,13 @@ struct ContentView: View {
                 collection: collection,
                 members: resolution.members,
                 missingMemberIDs: resolution.missingIDs,
-                observation: observation
+                observation: observation,
+                shadowing: NativeCollectionService.shadowing(
+                    harnessID: agentID,
+                    members: resolution.members,
+                    folders: NativeCollectionService.nativeFolders(
+                        harnessID: agentID, home: FileManager.default.homeDirectoryForCurrentUser)
+                )
             )
         }
     }

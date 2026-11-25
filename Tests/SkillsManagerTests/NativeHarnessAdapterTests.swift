@@ -204,6 +204,47 @@ struct NativeHarnessAdapterTests {
     }
 
     @Test
+    func shadowingIsReadFromTheNativeFolders() throws {
+        let fixture = try NativeFixture()
+        defer { fixture.remove() }
+        let alpha = try fixture.librarySkill("alpha")
+        let beta = try fixture.librarySkill("beta")
+        let folder = fixture.root.appendingPathComponent("native-folder")
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("beta"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("alpha"), withDestinationURL: alpha.canonicalPath!)
+
+        // Claude Code lists both: a link to the member itself, and another Skill of that name.
+        let claude = NativeCollectionService.shadowing(harnessID: "claude-code", members: [alpha, beta], folders: [folder])
+        #expect(claude.map(\.skillID) == [alpha.persistenceID, beta.persistenceID])
+        #expect(claude.first?.reason.contains("twice") == true)
+        // Amp and OpenCode only care about a different Skill of that name.
+        let amp = NativeCollectionService.shadowing(harnessID: "amp", members: [alpha, beta], folders: [folder])
+        #expect(amp.map(\.skillID) == [beta.persistenceID])
+        #expect(amp.first?.reason.contains("instead of the library copy") == true)
+        let openCode = NativeCollectionService.shadowing(harnessID: "opencode", members: [alpha, beta], folders: [folder])
+        #expect(openCode.first?.reason.contains("hides") == true)
+        #expect(NativeCollectionService.shadowing(harnessID: "amp", members: [alpha], folders: [folder]).isEmpty)
+    }
+
+    @Test
+    func shadowingMakesAnEnabledCollectionYellow() throws {
+        let fixture = try NativeFixture()
+        defer { fixture.remove() }
+        let context = try Self.context()
+        let collection = CollectionRecord(name: "C", mountedAgentIDs: ["claude-code"], slug: "sm-c1")
+        let service = fixture.service(context)
+        let observation = NativeObservation(entries: [.init(slug: "sm-c1", enabled: true, ledgerEntryID: UUID())])
+        let alpha = try fixture.librarySkill("alpha")
+
+        #expect(service.status(collection: collection, members: [alpha], missingMemberIDs: [], observation: observation).0 == .mounted)
+        let (status, report) = service.status(
+            collection: collection, members: [alpha], missingMemberIDs: [], observation: observation,
+            shadowing: [.init(skillID: alpha.persistenceID, reason: "twice")])
+        #expect(status == .diverged)
+        #expect(report?.skipped.map(\.reason) == ["twice"])
+    }
+
+    @Test
     func routeIsNativeForAnEdgeOrForALibraryCollectionOnANativeHarness() throws {
         let fixture = try NativeFixture()
         defer { fixture.remove() }

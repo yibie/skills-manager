@@ -152,6 +152,56 @@ struct NativeCollectionService {
         return mode == .native && missingMemberIDs.isEmpty && materializer.refusals(for: members).isEmpty
     }
 
+    // MARK: - Shadowing
+
+    /// Native folders each harness also reads, where a Skill with a member's name changes what
+    /// loads (spec §4.4). Amp: measured (spec §5). OpenCode: its own folder (Task 7). Claude
+    /// Code: ~/.claude/skills. Pi: its own folder.
+    static func nativeFolders(harnessID: String, home: URL) -> [URL] {
+        switch harnessID {
+        case AmpNativeAdapter.harnessID:
+            [home.appendingPathComponent(".config/agents/skills"), home.appendingPathComponent(".agents/skills"),
+             home.appendingPathComponent(".claude/skills")]
+        case OpenCodeNativeAdapter.harnessID:
+            [AgentRegistry.xdgConfig.appendingPathComponent("opencode/skills")]
+        case ClaudeCodeNativeAdapter.harnessID:
+            [home.appendingPathComponent(".claude/skills")]
+        case PiNativeAdapter.harnessID:
+            [home.appendingPathComponent(".pi/agent/skills")]
+        default:
+            []
+        }
+    }
+
+    /// What a same-named Skill in a native folder does, read from disk. One function for the
+    /// kept-links duplicate (Claude Code), the Amp notice and the OpenCode notice. A link that
+    /// resolves to the member itself is harmless except in Claude Code, which lists it twice.
+    static func shadowing(harnessID: String, members: [Skill], folders: [URL]) -> [MountReport.Skipped] {
+        members.flatMap { member -> [MountReport.Skipped] in
+            let name = SymlinkInstaller.sanitize(member.name)
+            let own = (member.canonicalPath ?? member.directoryPath).resolvingSymlinksInPath().standardizedFileURL.path
+            return folders.compactMap { folder -> MountReport.Skipped? in
+                let entry = folder.appendingPathComponent(name)
+                guard (try? FileManager.default.attributesOfItem(atPath: entry.path)) != nil else { return nil }
+                let same = entry.resolvingSymlinksInPath().standardizedFileURL.path == own
+                switch harnessID {
+                case ClaudeCodeNativeAdapter.harnessID:
+                    return .init(skillID: member.persistenceID, reason: same
+                        ? "Claude Code also loads the link \(entry.path), so it lists \(name) twice."
+                        : "Claude Code also loads \(entry.path), so it lists two different \(name) Skills.")
+                case AmpNativeAdapter.harnessID where !same:
+                    return .init(skillID: member.persistenceID, reason: "Amp loads \(entry.path) instead of the library copy of \(name).")
+                case OpenCodeNativeAdapter.harnessID where !same:
+                    return .init(skillID: member.persistenceID, reason: "OpenCode loads the library copy of \(name) and hides \(entry.path).")
+                case PiNativeAdapter.harnessID where !same:
+                    return .init(skillID: member.persistenceID, reason: "Pi finds two \(name) Skills; the first one found wins (\(entry.path)).")
+                default:
+                    return nil
+                }
+            }
+        }
+    }
+
     // MARK: - Ledger
 
     func ledger() throws -> [ManagedConfigEntry] {
@@ -322,7 +372,8 @@ struct NativeCollectionService {
         collection: CollectionRecord,
         members: [Skill],
         missingMemberIDs: [String],
-        observation: NativeObservation
+        observation: NativeObservation,
+        shadowing: [MountReport.Skipped] = []
     ) -> (MountStatus, MountReport?) {
         let intent = collection.mountedAgentIDs.contains(adapter.harnessID)
         let enabled = observation.isEnabled(slug: collection.slug)
@@ -332,6 +383,7 @@ struct NativeCollectionService {
         if let reason = observation.unreadableReason ?? observation.inactiveReason {
             report.skipped.append(.init(skillID: collection.slug, reason: reason))
         }
+        if enabled { report.skipped += shadowing }
         let status: MountStatus
         if intent && enabled && report.skipped.isEmpty {
             status = .mounted
