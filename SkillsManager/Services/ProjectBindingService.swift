@@ -547,6 +547,9 @@ struct ProjectBindingChangeSet: Equatable, Sendable {
     let unresolvedOwnedLinks: [UnresolvedOwnedProjectLink]
     let readerOutcomes: [ProjectBindingReaderOutcome]
     let gitExcludeProbes: [GitExcludeProbe]
+    /// Native harness config for `native:<harness>` destinations, planned beside the links.
+    var configOperations: [ProjectNativeConfigOperation] = []
+    var configNotices: [ProjectNativeConfigNotice] = []
 }
 
 struct ProjectBindingConfirmationPreview: Equatable, Sendable {
@@ -696,6 +699,7 @@ struct ProjectBindingExecutionReport: Equatable, Sendable {
     let gitExcludeResults: [ProjectGitExcludeExecution]
     let postExecutionChangeSet: ProjectBindingChangeSet?
     let postExecutionProbeFailure: String?
+    var configResults: [ProjectNativeConfigResult] = []
 }
 
 struct ProjectBindingExecutionHooks {
@@ -1046,7 +1050,8 @@ enum ProjectBindingService {
                 identifiedBy: \.definition.id
             )
 
-            for destinationID in binding.destinationIDs.sorted() {
+            // `native:<harness>` writes config, not links; ProjectNativeConfigPlanner owns it.
+            for destinationID in binding.destinationIDs.sorted() where !NativeProjectDestination.isNative(destinationID) {
                 guard let destination = qualifiedDestinations[destinationID] else {
                     conflicts.append(ProjectBindingConflict(
                         projectID: binding.projectID,
@@ -1551,6 +1556,23 @@ enum ProjectBindingService {
             }
         }
 
+        let configResults = ProjectNativeConfigPlanner.execute(
+            preview.configOperations,
+            freshPlan: {
+                try currentExecutionState(
+                    modelContext: modelContext,
+                    skills: skills(),
+                    compatibility: compatibility,
+                    canonicalLibraryURL: canonicalLibraryURL,
+                    homeURL: homeURL,
+                    fileManager: fileManager,
+                    intentProjection: intentProjection
+                ).changeSet.configOperations
+            },
+            modelContext: modelContext,
+            skills: skills()
+        )
+
         for previewProbe in preview.gitExcludeProbes where gitExcludeProbeRequiresReport(
             previewProbe
         ) {
@@ -1631,7 +1653,8 @@ enum ProjectBindingService {
             failed: failed,
             gitExcludeResults: gitExcludeResults,
             postExecutionChangeSet: postExecutionChangeSet,
-            postExecutionProbeFailure: postExecutionProbeFailure
+            postExecutionProbeFailure: postExecutionProbeFailure,
+            configResults: configResults
         )
     }
 
@@ -1743,6 +1766,10 @@ enum ProjectBindingService {
                 preview.rawTargetPath,
                 linkPath: standardizedLinkPath,
                 libraryRoot: canonicalLibraryURL
+            ) || rawTargetIsInsideLibrary(
+                preview.rawTargetPath,
+                linkPath: standardizedLinkPath,
+                libraryRoot: AgentRegistry.librarySkillsDir(home: homeURL)
             ) else {
                 return .skipped(.unsafePath)
             }
@@ -2414,6 +2441,7 @@ enum ProjectBindingService {
                 hooks: hooks,
                 save: false
             )
+            try forgetConfigEntries(of: fresh.bindings, modelContext: modelContext)
             if let collectionToDelete {
                 modelContext.delete(collectionToDelete)
             }
@@ -3350,9 +3378,19 @@ enum ProjectBindingService {
             managedLinks: managedLinks,
             readerOutcomes: readerOutcomes
         ))
-        let baseChangeSet = scopedChangeSet(
+        var baseChangeSet = scopedChangeSet(
             unscopedChangeSet,
             projection: intentProjection
+        )
+        (baseChangeSet.configOperations, baseChangeSet.configNotices) = try scopedConfigOperations(
+            projectRecords: projectRecords,
+            projectValidations: projectValidations,
+            bindings: projectedBindings,
+            collections: collectionRecords,
+            skills: skills,
+            projection: intentProjection,
+            includeTracked: gitExcludeMode == .planned,
+            modelContext: modelContext
         )
         let changeSet: ProjectBindingChangeSet
         switch gitExcludeMode {
@@ -3388,7 +3426,9 @@ enum ProjectBindingService {
                 unavailableProjects: baseChangeSet.unavailableProjects,
                 unresolvedOwnedLinks: baseChangeSet.unresolvedOwnedLinks,
                 readerOutcomes: baseChangeSet.readerOutcomes,
-                gitExcludeProbes: probes
+                gitExcludeProbes: probes,
+                configOperations: baseChangeSet.configOperations,
+                configNotices: baseChangeSet.configNotices
             )
         }
         return ProjectBindingCurrentExecutionState(
@@ -3399,6 +3439,59 @@ enum ProjectBindingService {
             ledgerRecords: ledgerRecords,
             disk: disk
         )
+    }
+
+    @MainActor
+    private static func scopedConfigOperations(
+        projectRecords: [BoundProjectRecord],
+        projectValidations: [UUID: Result<BoundProjectSnapshot, BoundProjectIssue>],
+        bindings: [ProjectBindingIntentSnapshot],
+        collections: [CollectionRecord],
+        skills: [Skill],
+        projection: ProjectBindingIntentProjection,
+        includeTracked: Bool,
+        modelContext: ModelContext
+    ) throws -> ([ProjectNativeConfigOperation], [ProjectNativeConfigNotice]) {
+        // A projection limited to named link paths (a lifecycle, a stale link, debt) touches
+        // config only for the bindings it removes: their entries go with them.
+        let removedTargets: Set<String>? = projection.operationLinkPaths == nil ? nil : Set(
+            projection.excludedBindings.map { "\($0.projectID) \($0.collectionID)" }
+        )
+        if removedTargets?.isEmpty == true { return ([], []) }
+        let ledger = try modelContext.fetch(FetchDescriptor<ManagedConfigEntryRecord>()).compactMap(\.entry)
+        let hasNative = bindings.contains { $0.destinationIDs.contains(where: NativeProjectDestination.isNative) }
+        guard hasNative || ledger.contains(where: { $0.scope == "project" }) else { return ([], []) }
+        let affected = projection.affectedProjectIDs.map(Set.init)
+        var notices: [ProjectNativeConfigNotice] = []
+        let operations = ProjectNativeConfigPlanner.plan(
+            projects: projectRecords.map { record in
+                let root: URL?
+                if case let .success(snapshot) = projectValidations[record.id] {
+                    root = URL(fileURLWithPath: snapshot.resolvedPath).standardizedFileURL
+                } else {
+                    root = nil
+                }
+                return .init(record: record, root: root)
+            },
+            bindings: bindings,
+            collections: collections,
+            skills: skills,
+            ledger: ledger,
+            includeTracked: includeTracked,
+            notices: &notices
+        )
+        let scopedNotices = notices.filter { affected?.contains($0.projectID) ?? true }
+        return (operations.filter { operation in
+            guard affected?.contains(operation.projectID) ?? true else { return false }
+            if let removedTargets, !removedTargets.contains("\(operation.projectID) \(operation.collectionID)") {
+                return false
+            }
+            switch projection.operationSelection {
+            case .all: return true
+            case .removalsOnly: return operation.action == .disable
+            case .reapplyOnly: return operation.action == .enable
+            }
+        }, scopedNotices)
     }
 
     private static func scopedChangeSet(
@@ -3485,7 +3578,22 @@ enum ProjectBindingService {
             ownedPathsByProject[ledger.projectID, default: []]
                 .insert(standardizedPath(ledger.linkPath))
         }
+        // Config files Skills Manager created. A file that existed before is never excluded.
+        // Their paths are canonical (`/private/var`), so they are rebased onto the project root
+        // below, which may be spelled `/var`.
+        var configPathsByProject: [UUID: Set<String>] = [:]
+        for project in projects {
+            for path in NativeConfigMarker.createdFiles(project.nativeConfigMarkers)
+            where fileManager.fileExists(atPath: path) {
+                configPathsByProject[project.id, default: []].insert(path)
+            }
+        }
         if mode == .planned {
+            for operation in changeSet.configOperations where !operation.isBlocked {
+                for path in operation.change?.createdFiles ?? [] {
+                    configPathsByProject[operation.projectID, default: []].insert(path)
+                }
+            }
             for create in changeSet.linksToCreate {
                 ownedPathsByProject[create.key.projectID, default: []]
                     .insert(standardizedPath(create.linkPath))
@@ -3504,7 +3612,15 @@ enum ProjectBindingService {
             } else {
                 projectRoot = project.path
             }
-            let entries = ownedPathsByProject[project.id, default: []].compactMap { path in
+            let rootComponents = ConfigFileWriter.canonicalURL(URL(fileURLWithPath: projectRoot)).pathComponents
+            let configPaths = configPathsByProject[project.id, default: []].compactMap { path -> String? in
+                let components = ConfigFileWriter.canonicalURL(URL(fileURLWithPath: path)).pathComponents
+                guard components.count > rootComponents.count,
+                      Array(components.prefix(rootComponents.count)) == rootComponents else { return nil }
+                return URL(fileURLWithPath: projectRoot)
+                    .appendingPathComponent(components.dropFirst(rootComponents.count).joined(separator: "/")).path
+            }
+            let entries = ownedPathsByProject[project.id, default: []].union(configPaths).compactMap { path in
                 GitExcludeService.exclusionEntry(
                     forLinkPath: path,
                     projectRootPath: projectRoot
@@ -5018,6 +5134,33 @@ enum ProjectBindingService {
         }
     }
 
+    /// Force Forget for native destinations: drop the project ledger rows no remaining binding
+    /// needs. Files are not touched; the entries become the user's.
+    @MainActor
+    private static func forgetConfigEntries(
+        of forgotten: [ProjectBindingIntentSnapshot],
+        modelContext: ModelContext
+    ) throws {
+        let forgottenIDs = Set(forgotten.map(\.id))
+        let remaining = try modelContext.fetch(FetchDescriptor<ProjectCollectionBindingRecord>())
+            .filter { !forgottenIDs.contains($0.id) }
+        let rows = try modelContext.fetch(FetchDescriptor<ManagedConfigEntryRecord>())
+        for binding in forgotten {
+            for harnessID in binding.destinationIDs.compactMap(NativeProjectDestination.harnessID(from:)) {
+                let destination = NativeProjectDestination.id(harnessID: harnessID)
+                let stillBound = remaining.contains {
+                    $0.projectID == binding.projectID && $0.collectionID == binding.collectionID
+                        && $0.destinationIDs.contains(destination)
+                }
+                guard !stillBound else { continue }
+                for row in rows where row.scope == "project" && row.projectID == binding.projectID
+                    && row.collectionID == binding.collectionID && row.harnessID == harnessID {
+                    modelContext.delete(row)
+                }
+            }
+        }
+    }
+
     @MainActor
     @discardableResult
     private static func pruneEmptyProjects(
@@ -5031,13 +5174,23 @@ enum ProjectBindingService {
             .filter { !excludingBindingIDs.contains($0.id) }
         let ledgers = try modelContext.fetch(FetchDescriptor<ManagedProjectLinkRecord>())
             .filter { !excludingLedgerIDs.contains($0.id) }
-        let referencedProjectIDs = Set(bindings.map(\.projectID) + ledgers.map(\.projectID))
+        // A project whose config still holds an owned entry keeps its record: the entry needs
+        // the project root to be removed later.
+        let configRows = try modelContext.fetch(FetchDescriptor<ManagedConfigEntryRecord>())
+        let configProjectIDs = configRows.filter { $0.scope == "project" }.compactMap(\.projectID)
+        let referencedProjectIDs = Set(bindings.map(\.projectID) + ledgers.map(\.projectID) + configProjectIDs)
         let removedIDs = projects.compactMap { project -> UUID? in
             guard projectIDs.contains(project.id),
                   !referencedProjectIDs.contains(project.id)
             else { return nil }
             modelContext.delete(project)
             return project.id
+        }
+        // Amp copies of user-level items in a project the app no longer tracks: forget them.
+        // The items stay in the file, which the user owns again.
+        let removed = Set(removedIDs)
+        for row in configRows where row.scope == AmpNativeAdapter.projectMirrorScope {
+            if let projectID = row.projectID, removed.contains(projectID) { modelContext.delete(row) }
         }
         return removedIDs.sorted(by: uuidLess)
     }
@@ -5053,6 +5206,9 @@ enum ProjectBindingService {
               remaining.conflicts.isEmpty,
               remaining.unavailableProjects.isEmpty,
               remaining.unresolvedOwnedLinks.isEmpty,
+              // A skipped or failed config operation is still planned afterwards. A failed
+              // follow-up CLI call is only a warning: the config entry itself is done.
+              remaining.configOperations.isEmpty,
               remaining.gitExcludeProbes.allSatisfy({
                   !gitExcludeNeedsAttention($0.state)
               })

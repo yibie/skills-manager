@@ -16,7 +16,7 @@ struct NativeCollectionService {
     var maximumAttempts = 3
 
     /// Harnesses with a native route. A new adapter is added here and nowhere else.
-    static let supportedHarnessIDs = [
+    nonisolated static let supportedHarnessIDs = [
         ClaudeCodeNativeAdapter.harnessID, PiNativeAdapter.harnessID, AmpNativeAdapter.harnessID,
         OpenCodeNativeAdapter.harnessID,
     ]
@@ -25,12 +25,28 @@ struct NativeCollectionService {
     /// tests inject. `nil` for a harness without a native route.
     static func live(harnessID: String, modelContext: ModelContext) -> NativeCollectionService? {
         let home = FileManager.default.homeDirectoryForCurrentUser
+        let materializer = CollectionMaterializer(root: AgentRegistry.skillsManagerHome(home: home))
+        // A project value replaces Amp's user value, so a global change also updates every
+        // project bound to Amp natively.
+        let projects = harnessID == AmpNativeAdapter.harnessID
+            ? NativeProjectDestination.boundScopes(harnessID: harnessID, modelContext: modelContext)
+            : []
+        guard let adapter = liveAdapter(harnessID: harnessID, boundProjects: projects) else { return nil }
+        return NativeCollectionService(materializer: materializer, adapter: adapter, modelContext: modelContext)
+    }
+
+    /// The adapter for the real home. `appCreatedKeyFiles` comes from project markers (Amp).
+    nonisolated static func liveAdapter(
+        harnessID: String,
+        boundProjects: [NativeConfigScope] = [],
+        appCreatedKeyFiles: Set<String> = []
+    ) -> (any NativeHarnessAdapter)? {
+        let home = FileManager.default.homeDirectoryForCurrentUser
         let root = AgentRegistry.skillsManagerHome(home: home)
-        let materializer = CollectionMaterializer(root: root)
-        let adapter: any NativeHarnessAdapter
+        let collections = CollectionMaterializer(root: root).collectionsDirectory
         switch harnessID {
         case ClaudeCodeNativeAdapter.harnessID:
-            adapter = ClaudeCodeNativeAdapter(
+            return ClaudeCodeNativeAdapter(
                 home: home,
                 marketplaceRoot: root,
                 backupRoot: ConfigFileWriter.defaultBackupRoot,
@@ -38,33 +54,34 @@ struct NativeCollectionService {
             )
         case PiNativeAdapter.harnessID:
             // A Finder-launched app cannot see PI_CODING_AGENT_DIR from the user's shell.
-            adapter = PiNativeAdapter(
+            return PiNativeAdapter(
                 home: home,
-                collectionsDirectory: materializer.collectionsDirectory,
+                collectionsDirectory: collections,
                 backupRoot: ConfigFileWriter.defaultBackupRoot
             )
         case AmpNativeAdapter.harnessID:
-            // Project values are fanned out once Project Binding supplies them (Task 8).
-            adapter = AmpNativeAdapter(
+            var adapter = AmpNativeAdapter(
                 home: home,
-                collectionsDirectory: materializer.collectionsDirectory,
-                backupRoot: ConfigFileWriter.defaultBackupRoot
+                collectionsDirectory: collections,
+                backupRoot: ConfigFileWriter.defaultBackupRoot,
+                boundProjects: boundProjects
             )
+            adapter.appCreatedKeyFiles = appCreatedKeyFiles
+            return adapter
         case OpenCodeNativeAdapter.harnessID:
             // Same directory Mount uses. A Finder-launched app usually cannot see
             // OPENCODE_CONFIG or XDG_CONFIG_HOME from the user's shell.
             let environment = ProcessInfo.processInfo.environment
-            adapter = OpenCodeNativeAdapter(
+            return OpenCodeNativeAdapter(
                 home: home,
                 configDirectory: AgentRegistry.xdgConfig.appendingPathComponent("opencode", isDirectory: true),
-                collectionsDirectory: materializer.collectionsDirectory,
+                collectionsDirectory: collections,
                 backupRoot: ConfigFileWriter.defaultBackupRoot,
                 environmentConfigFile: environment["OPENCODE_CONFIG"].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }
             )
         default:
             return nil
         }
-        return NativeCollectionService(materializer: materializer, adapter: adapter, modelContext: modelContext)
     }
 
     struct Preview: Identifiable, Equatable {
@@ -114,6 +131,14 @@ struct NativeCollectionService {
 
     func hasLedgerEntries(collectionID: UUID) throws -> Bool {
         try ledger().contains { $0.collectionID == collectionID }
+    }
+
+    /// Global rows, which a Collection delete cannot remove yet (Task 9). Project rows are
+    /// removed by the delete's Project Binding removal.
+    func hasGlobalLedgerEntries(collectionID: UUID) throws -> Bool {
+        try ledger().contains {
+            $0.collectionID == collectionID && $0.scope != "project" && $0.scope != AmpNativeAdapter.projectMirrorScope
+        }
     }
 
     // MARK: - Preview
@@ -221,8 +246,10 @@ struct NativeCollectionService {
             }
         }
         let harnessID = adapter.harnessID
+        // Global rows only: a project row is a Project Binding, not a global enable.
         let enabled = try modelContext.fetch(FetchDescriptor<ManagedConfigEntryRecord>()).contains {
             $0.collectionID == collection.id && $0.harnessID == harnessID
+                && $0.scope == NativeConfigScope.global.storageName
         }
         if enabled {
             if !collection.mountedAgentIDs.contains(harnessID) { collection.mountedAgentIDs.append(harnessID) }

@@ -28,6 +28,10 @@ final class BoundProjectRecord {
     var fileResourceIdentifier: String?
     var manageGitExclude: Bool
     var createdAt: Date
+    /// Native config facts no ledger row can hold, because they outlive any one Collection:
+    /// `file:<path>` (Skills Manager created this config file, so it may Git-exclude it) and
+    /// `key:<path>` (Skills Manager created the Amp project path key, so it may remove it).
+    var nativeConfigMarkers: [String] = []
 
     init(
         id: UUID = UUID(),

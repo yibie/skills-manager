@@ -235,12 +235,35 @@ struct AmpNativeAdapterTests {
         try fixture.writeProject(original)
 
         let enable = try fixture.adapter.plan(.enable, collection: collection, scope: fixture.projectScope, ledger: [globalRow])
+        #expect(enable.createdKeyFiles == [fixture.projectURL.path])
         let inserted = try fixture.adapter.execute(enable).insertedEntries
-        let disable = try fixture.adapter.plan(.disable, collection: collection, scope: fixture.projectScope, ledger: [globalRow] + inserted)
-        let result = try fixture.adapter.execute(disable)
+        var marked = fixture.adapter
+        marked.appCreatedKeyFiles = Set(enable.createdKeyFiles)
+        let disable = try marked.plan(.disable, collection: collection, scope: fixture.projectScope, ledger: [globalRow] + inserted)
+        #expect(disable.releasedKeyFiles == [fixture.projectURL.path])
+        let result = try marked.execute(disable)
 
         #expect(try fixture.projectText() == original)
         #expect(Set(result.deletedEntryIDs) == Set(inserted.map(\.id)))
+    }
+
+    /// The user wrote the project key with the same value as their user key. A disable must not
+    /// remove it: no marker says Skills Manager created it.
+    @Test
+    func projectDisableKeepsAKeyTheUserWroteWithTheUserValue() throws {
+        let fixture = try AmpFixture()
+        defer { fixture.remove() }
+        try fixture.writeGlobal("{\"amp.skills.path\": \"/mine\"}\n")
+        try fixture.writeProject("{\"amp.skills.path\": \"/mine\"}\n")
+
+        let enable = try fixture.adapter.plan(.enable, collection: collection, scope: fixture.projectScope, ledger: [])
+        #expect(enable.createdKeyFiles.isEmpty)
+        let inserted = try fixture.adapter.execute(enable).insertedEntries
+        let disable = try fixture.adapter.plan(.disable, collection: collection, scope: fixture.projectScope, ledger: inserted)
+        _ = try fixture.adapter.execute(disable)
+
+        #expect(disable.releasedKeyFiles.isEmpty)
+        #expect(try fixture.projectText() == "{\"amp.skills.path\": \"/mine\"}\n")
     }
 
     @Test
@@ -371,6 +394,32 @@ struct AmpNativeAdapterTests {
         ledger.removeAll { deleted.contains($0.id) }
         #expect(try ConfigTextEditor.string(at: ["amp.skills.path"], in: fixture.projectText()) == "/mine:\(item)")
         #expect(ledger.map(\.scope) == ["project"])
+    }
+
+    /// The Collection is enabled for the user too, so the project disable removes no item. The
+    /// project value then equals the user value, and the key Skills Manager created goes, so
+    /// later user changes reach the project again.
+    @Test
+    func projectDisableOfAGloballyEnabledCollectionStillRemovesTheCreatedKey() throws {
+        let fixture = try AmpFixture()
+        defer { fixture.remove() }
+        try fixture.writeGlobal("{\"amp.skills.path\": \"/mine\"}\n")
+        let original = "{\n  \"amp.showCosts\": true\n}\n"
+        try fixture.writeProject(original)
+        var adapter = fixture.adapter(projects: [fixture.projectScope])
+
+        var ledger = try adapter.execute(adapter.plan(.enable, collection: collection, scope: .global, ledger: [])).insertedEntries
+        let enable = try adapter.plan(.enable, collection: collection, scope: fixture.projectScope, ledger: ledger)
+        ledger += try adapter.execute(enable).insertedEntries
+        adapter.appCreatedKeyFiles = Set(enable.createdKeyFiles)
+
+        let disable = try adapter.plan(.disable, collection: collection, scope: fixture.projectScope, ledger: ledger)
+        #expect(disable.releasedKeyFiles == [fixture.projectURL.path])
+        let deleted = Set(try adapter.execute(disable).deletedEntryIDs)
+        ledger.removeAll { deleted.contains($0.id) }
+
+        #expect(try fixture.projectText() == original)
+        #expect(ledger.map(\.scope) == ["global"])
     }
 
     @Test

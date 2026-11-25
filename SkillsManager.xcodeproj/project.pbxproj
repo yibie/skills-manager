@@ -94,6 +94,7 @@
 		AEF200FF5FF11E33126B3B96 /* ProjectBindingPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAFCC87D9EF7E5308EB980A8 /* ProjectBindingPreview.swift */; };
 		AF8A6D103405710E4EEAEEE3 /* NetworkSessionFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E3BEEF1839A714FE5E62EC5 /* NetworkSessionFactory.swift */; };
 		B0EA7B739614499B5988BBEC /* Skill+Mock.swift in Sources */ = {isa = PBXBuildFile; fileRef = C12D2413CCD83C7EC8E03F9C /* Skill+Mock.swift */; };
+		B0F4FED7AAAAB147417815CD /* ProjectBindingNativeConfigTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE7471D591E2160767914E4A /* ProjectBindingNativeConfigTests.swift */; };
 		B1D1274EC30CB1F5646D07AC /* ProjectBindingPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E6FF752C3AF91B1D06D6404 /* ProjectBindingPresentationTests.swift */; };
 		B1F27DE2DB5B341EEECC0841 /* NativeChangePreviewSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26EC9D7B96AABE7DF0B0DF6A /* NativeChangePreviewSheet.swift */; };
 		B523517C4CB7E62064E84CCF /* AgentRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF29A37BE085370B84900B28 /* AgentRegistry.swift */; };
@@ -113,6 +114,7 @@
 		C98F2AC9D5ACDACBA09D341D /* LibraryRootTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17079E87C50AA87A5ED99DC6 /* LibraryRootTests.swift */; };
 		CB098CDF011360CC2790440B /* ProjectBindingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A7569634D274CC2C064F3E8 /* ProjectBindingsSection.swift */; };
 		CC1B15063364653AB8E743BD /* SkillCardComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36F52D61563BCAA47F079745 /* SkillCardComponents.swift */; };
+		CF76E5DE20AB31F1CC40E318 /* ProjectNativeConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47762FBC8C0D1A77A2286FBF /* ProjectNativeConfig.swift */; };
 		D18FB2F8C18A743BD90409E0 /* NativeHarnessAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30F36E78ED629B9DCD0D05F /* NativeHarnessAdapter.swift */; };
 		D2253FA0A6AEF1F0A381A145 /* ConfigTextEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C49AA13371B5FB2C72888B6B /* ConfigTextEditor.swift */; };
 		D3D6586B7B3645C0A98E2818 /* AgentHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7367BA83EB998E8C889334EA /* AgentHomeView.swift */; };
@@ -196,6 +198,7 @@
 		418240B0546C371883629AEC /* ProjectBindingLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectBindingLifecycleTests.swift; sourceTree = "<group>"; };
 		42BA7574CDF65767B64E1FEE /* DiscoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverView.swift; sourceTree = "<group>"; };
 		42E9C59464E3265033D330C4 /* ProjectBindingGraphTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectBindingGraphTests.swift; sourceTree = "<group>"; };
+		47762FBC8C0D1A77A2286FBF /* ProjectNativeConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectNativeConfig.swift; sourceTree = "<group>"; };
 		49BE97C6453BC49FC8520E32 /* DiscoverLibraryMatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverLibraryMatchTests.swift; sourceTree = "<group>"; };
 		4DAF8A55BCF1AA63B7D99BCE /* ProjectBindingExecutionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectBindingExecutionTests.swift; sourceTree = "<group>"; };
 		522C4FF85D5865CEB9DEEF64 /* LLMService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LLMService.swift; sourceTree = "<group>"; };
@@ -273,6 +276,7 @@
 		D49DEA0E428553D942B57A9D /* NativeCollectionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeCollectionService.swift; sourceTree = "<group>"; };
 		D7DAA3C69B3FD8982F27E7E2 /* BoundProjectSupportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoundProjectSupportTests.swift; sourceTree = "<group>"; };
 		DDF878D4C0666D458650A0C2 /* PiNativeAdapterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiNativeAdapterTests.swift; sourceTree = "<group>"; };
+		DE7471D591E2160767914E4A /* ProjectBindingNativeConfigTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectBindingNativeConfigTests.swift; sourceTree = "<group>"; };
 		E579A23B20A77442163FB515 /* AgentDetectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDetectionTests.swift; sourceTree = "<group>"; };
 		E675FB3FF9E577CBDDABCA66 /* NativeHarness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeHarness.swift; sourceTree = "<group>"; };
 		E755FBEC77714122731E7A45 /* SkillParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillParser.swift; sourceTree = "<group>"; };
@@ -312,6 +316,7 @@
 				A30F36E78ED629B9DCD0D05F /* NativeHarnessAdapter.swift */,
 				149657044FFC85AB5E444893 /* OpenCodeNativeAdapter.swift */,
 				73D0E83D5598CF493AF48527 /* PiNativeAdapter.swift */,
+				47762FBC8C0D1A77A2286FBF /* ProjectNativeConfig.swift */,
 			);
 			path = NativeHarness;
 			sourceTree = "<group>";
@@ -380,6 +385,7 @@
 				4DAF8A55BCF1AA63B7D99BCE /* ProjectBindingExecutionTests.swift */,
 				42E9C59464E3265033D330C4 /* ProjectBindingGraphTests.swift */,
 				418240B0546C371883629AEC /* ProjectBindingLifecycleTests.swift */,
+				DE7471D591E2160767914E4A /* ProjectBindingNativeConfigTests.swift */,
 				5D7C50C0265EAB7D741400AB /* ProjectBindingPersistenceTests.swift */,
 				7E6FF752C3AF91B1D06D6404 /* ProjectBindingPresentationTests.swift */,
 				3D387C400D25705E0D66CF1B /* ReaderAssessmentTests.swift */,
@@ -666,6 +672,7 @@
 				BF93EBAAEED1BABBEB4865A3 /* ProjectBindingExecutionTests.swift in Sources */,
 				DD683477CDE157BE1C85B0A5 /* ProjectBindingGraphTests.swift in Sources */,
 				EF9AA52443A5AC85F929586A /* ProjectBindingLifecycleTests.swift in Sources */,
+				B0F4FED7AAAAB147417815CD /* ProjectBindingNativeConfigTests.swift in Sources */,
 				14AB164AD965E961998225B5 /* ProjectBindingPersistenceTests.swift in Sources */,
 				B1D1274EC30CB1F5646D07AC /* ProjectBindingPresentationTests.swift in Sources */,
 				0FB7FA8F922B15D39B0AE525 /* ReaderAssessmentTests.swift in Sources */,
@@ -743,6 +750,7 @@
 				AEF200FF5FF11E33126B3B96 /* ProjectBindingPreview.swift in Sources */,
 				2A4E511916C15611EF6CF288 /* ProjectBindingService.swift in Sources */,
 				CB098CDF011360CC2790440B /* ProjectBindingsSection.swift in Sources */,
+				CF76E5DE20AB31F1CC40E318 /* ProjectNativeConfig.swift in Sources */,
 				7C0C9E9A97FA6E85F1819B7B /* ProjectScanner.swift in Sources */,
 				F90897662904C11B2D9E1411 /* ProjectSkillsView.swift in Sources */,
 				E63927067425DE887F603A7B /* ReaderAssessmentService.swift in Sources */,

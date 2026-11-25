@@ -33,6 +33,8 @@ struct NativeFollowUpCommand: Equatable, Sendable {
     let arguments: [String]
     /// Shown in the preview and in the result.
     let summary: String
+    /// `nil` runs in the home directory. A project-scope command runs in the project.
+    var workingDirectory: URL? = nil
 }
 
 /// Why a plan writes nothing for the requested action.
@@ -62,6 +64,17 @@ struct NativeConfigChange: Equatable, Sendable {
     /// user's settings into a project file, or a project this change cannot update.
     var notes: [String] = []
     var refusal: NativePlanRefusal?
+    /// Files whose `amp.skills.path` key this change creates in a project. Recorded as a
+    /// project marker, so a later collapse may remove the key again.
+    var createdKeyFiles: [String] = []
+    /// Files whose app-created key this change removes. Their markers go.
+    var releasedKeyFiles: [String] = []
+
+    /// Files this change creates. Only these may get a Git exclusion (plan Task 8).
+    var createdFiles: [String] {
+        var seen = Set<String>()
+        return edits.filter { $0.snapshot.data == nil }.map(\.snapshot.url.path).filter { seen.insert($0).inserted }
+    }
 
     /// Nothing to write and nothing refused: the harness already matches the request.
     var isNoOp: Bool {
@@ -160,18 +173,26 @@ protocol NativeHarnessAdapter: Sendable {
 
 /// Runs harness CLIs. Injected so unit tests never start a real harness.
 protocol NativeCommandRunning: Sendable {
-    func run(executable: URL, arguments: [String], home: URL, timeout: TimeInterval) throws -> BoundedProcessResult
+    /// `directory` is the working directory; `nil` means `home`.
+    func run(executable: URL, arguments: [String], home: URL, directory: URL?, timeout: TimeInterval) throws -> BoundedProcessResult
+}
+
+extension NativeCommandRunning {
+    func run(executable: URL, arguments: [String], home: URL, timeout: TimeInterval) throws -> BoundedProcessResult {
+        try run(executable: executable, arguments: arguments, home: home, directory: nil, timeout: timeout)
+    }
 }
 
 struct NativeProcessRunner: NativeCommandRunning {
-    func run(executable: URL, arguments: [String], home: URL, timeout: TimeInterval) throws -> BoundedProcessResult {
+    func run(executable: URL, arguments: [String], home: URL, directory: URL?, timeout: TimeInterval) throws -> BoundedProcessResult {
         var runner = BoundedProcessRunner()
         runner.timeout = timeout
         return try runner.run(
             executableURL: executable,
             arguments: arguments,
             // Never the app's cwd: a project directory there would add project-scope settings.
-            currentDirectoryURL: home,
+            // Only a project-scope command names its project on purpose.
+            currentDirectoryURL: directory ?? home,
             environment: Self.environment(home: home, executable: executable)
         )
     }

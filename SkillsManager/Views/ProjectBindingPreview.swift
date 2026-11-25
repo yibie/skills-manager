@@ -37,7 +37,10 @@ struct ProjectBindingPreview: View {
         self.draft = draft
         self.buildPreview = buildPreview
         self.onConfirm = onConfirm
-        _selectedDestinationIDs = State(initialValue: Set(draft.destinations.map(\.id)))
+        // Native config is opt-in: the same agent may already read the link destination.
+        _selectedDestinationIDs = State(initialValue: Set(draft.destinations.map(\.id).filter {
+            !NativeProjectDestination.isNative($0)
+        }))
         _manageGitExclude = State(initialValue: draft.initialGitExcludeEnabled)
         _preview = State(initialValue: initialPreview)
     }
@@ -486,6 +489,7 @@ func projectBindingPreviewRows(
             )
         }
     }
+    rows += projectNativeConfigRows(changeSet.configOperations)
     if rows.isEmpty {
         rows.append(ProjectBindingPreviewRow(
             symbol: "checkmark.circle",
@@ -495,6 +499,57 @@ func projectBindingPreviewRows(
         ))
     }
     return rows
+}
+
+/// One row per native config operation: the file, whether it is created or tracked by Git,
+/// the absolute paths it will hold, and anything that blocks it.
+func projectNativeConfigRows(_ operations: [ProjectNativeConfigOperation]) -> [ProjectBindingPreviewRow] {
+    operations.map { operation in
+        let harness = AgentRegistry.agent(id: operation.harnessID)?.displayName ?? operation.harnessID
+        let title = operation.action == .enable
+            ? String.localizedStringWithFormat(String(localized: "Enable %@ in %@ project config"), operation.collectionName, harness)
+            : String.localizedStringWithFormat(String(localized: "Remove %@ from %@ project config"), operation.collectionName, harness)
+        let details = projectNativeConfigDetails(operation)
+        let exposesPaths = operation.files.contains { $0.tracked == true && !$0.absolutePaths.isEmpty }
+        return ProjectBindingPreviewRow(
+            symbol: operation.isBlocked ? "exclamationmark.triangle" : (operation.action == .enable ? "plus.circle" : "minus.circle"),
+            title: title,
+            detail: details.joined(separator: "\n"),
+            needsAttention: operation.isBlocked || exposesPaths
+        )
+    }
+}
+
+func projectNativeConfigDetails(_ operation: ProjectNativeConfigOperation) -> [String] {
+    var lines: [String] = []
+    if let reason = operation.blockedReason {
+        lines.append(reason)
+    } else if let refusal = operation.change?.refusal {
+        lines.append(ProjectNativeConfigPlanner.describe(refusal))
+    }
+    for file in operation.files {
+        lines.append(file.created
+            ? String.localizedStringWithFormat(String(localized: "Creates %@"), file.path)
+            : String.localizedStringWithFormat(String(localized: "Edits %@"), file.path))
+        if !file.absolutePaths.isEmpty {
+            lines.append(String.localizedStringWithFormat(
+                String(localized: "Holds absolute paths from this Mac: %@"),
+                file.absolutePaths.joined(separator: ", ")
+            ))
+        }
+        switch file.tracked {
+        case true?:
+            lines.append(String(localized: "Git tracks this file. A commit shares these paths with everyone who clones the project."))
+        case false?, nil:
+            break
+        }
+    }
+    lines += operation.change?.notes ?? []
+    lines += operation.notes
+    for command in operation.change?.followUps ?? [] {
+        lines.append(String.localizedStringWithFormat(String(localized: "Then: %@"), command.summary))
+    }
+    return lines
 }
 
 struct GitExcludeEntryDiff: Equatable, Sendable {

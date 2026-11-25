@@ -36,6 +36,15 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
 
     var settingsFile: URL { home.appendingPathComponent(".claude/settings.json") }
 
+    /// Global: `~/.claude/settings.json`. Project: `.claude/settings.local.json`, which Claude
+    /// Code reads for `enabledPlugins` (Phase 0 1f) and which is meant to stay out of Git (D2).
+    func settingsFile(for scope: NativeConfigScope) -> URL {
+        switch scope {
+        case .global: settingsFile
+        case let .project(_, root): root.appendingPathComponent(".claude/settings.local.json")
+        }
+    }
+
     static func pluginKey(slug: String) -> String { "\(slug)@\(marketplaceName)" }
 
     private var writer: ConfigFileWriter { ConfigFileWriter(backupRoot: backupRoot) }
@@ -124,16 +133,7 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
         let keyPath = ["enabledPlugins", key]
         let manualEntry = "\"enabledPlugins\": { \"\(key)\": true }"
 
-        guard scope == .global else {
-            change.refusal = .configNotEditable(
-                file: "",
-                reason: "Project scope for Claude Code is not available yet.",
-                manualEntry: manualEntry
-            )
-            return change
-        }
-
-        let snapshot = try writer.read(settingsFile)
+        let snapshot = try writer.read(settingsFile(for: scope))
         let file = snapshot.url.path
         let text: String
         let plugins: [String: Bool]
@@ -145,8 +145,8 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
             return change
         }
         let owned = ledger.first {
-            $0.harnessID == harnessID && $0.scope == scope.storageName && $0.collectionID == collection.id
-                && $0.keyPath == keyPath
+            $0.harnessID == harnessID && $0.scope == scope.storageName && $0.projectID == scope.projectID
+                && $0.collectionID == collection.id && $0.keyPath == keyPath
         }
 
         switch action {
@@ -218,14 +218,32 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
             // The app never runs `plugin install`, so normally there is no record and
             // `uninstall` would exit 1 ("not found in installed plugins"). Run it only to clear
             // a record someone else created, such as a manual `claude plugin install`.
-            if hasInstallRecord(key) {
+            switch scope {
+            case .global where hasInstallRecord(key):
                 change.followUps = [.init(
                     arguments: ["plugin", "uninstall", key, "--scope", "user"],
                     summary: "Clear Claude Code's install record for \(key)"
                 )]
+            case let .project(_, root) where hasLocalInstallRecord(key, projectRoot: root):
+                // Run from the project: `--scope local` means the working directory's project.
+                // Without a record it fails with `not installed in local scope` (Task 0).
+                change.followUps = [.init(
+                    arguments: ["plugin", "uninstall", key, "--scope", "local"],
+                    summary: "Clear Claude Code's local install record for \(key)",
+                    workingDirectory: root
+                )]
+            default:
+                break
             }
             let otherOwned = ledger.contains { $0.harnessID == harnessID && $0.id != owned.id }
-            let otherKeys = plugins.keys.contains { $0 != key && $0.hasSuffix("@\(Self.marketplaceName)") }
+            var otherKeys = plugins.keys.contains { $0 != key && $0.hasSuffix("@\(Self.marketplaceName)") }
+            if scope != .global, !otherKeys {
+                // A key in the user's settings needs the marketplace too, owned or not.
+                let globalKeys = (try? writer.read(settingsFile))
+                    .flatMap { try? StrictJSON.text(of: $0, harness: "Claude Code") }
+                    .flatMap { try? ConfigTextEditor.boolMap(at: ["enabledPlugins"], in: $0) } ?? [:]
+                otherKeys = globalKeys.keys.contains { $0.hasSuffix("@\(Self.marketplaceName)") }
+            }
             if !otherOwned && !otherKeys {
                 change.followUps.append(.init(
                     arguments: ["plugin", "marketplace", "remove", Self.marketplaceName],
@@ -245,6 +263,20 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let plugins = root["plugins"] as? [String: Any] else { return true }
         return plugins[key] != nil
+    }
+
+    /// A `local` record for this project. Task 0 never saw one; Phase 0 saw one once.
+    /// An unreadable file counts as a record, as above.
+    func hasLocalInstallRecord(_ key: String, projectRoot: URL) -> Bool {
+        guard let data = try? Data(contentsOf: installRecordsFile) else { return false }
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let plugins = root["plugins"] as? [String: Any] else { return true }
+        guard let records = plugins[key] as? [[String: Any]] else { return false }
+        let project = ConfigFileWriter.canonicalURL(projectRoot).path
+        return records.contains { record in
+            guard record["scope"] as? String == "local", let path = record["projectPath"] as? String else { return false }
+            return ConfigFileWriter.canonicalURL(URL(fileURLWithPath: path)).path == project
+        }
     }
 
     // MARK: - Execute
@@ -267,7 +299,7 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
         }
         for command in change.followUps {
             do {
-                let output = try run(claude, command.arguments)
+                let output = try run(claude, command.arguments, directory: command.workingDirectory)
                 if output.terminationStatus != 0 {
                     result.warnings.append("\(command.summary): \(output.combinedOutput)")
                 }
@@ -282,15 +314,15 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
 
     /// Reads `enabledPlugins` only. Never reads installed_plugins.json or the CLI (plan §1.3).
     func observe(scope: NativeConfigScope, ledger: [ManagedConfigEntry]) -> NativeObservation {
-        guard scope == .global else { return NativeObservation() }
         var observation = NativeObservation()
         do {
-            let snapshot = try writer.read(settingsFile)
+            let snapshot = try writer.read(settingsFile(for: scope))
             let plugins = try ConfigTextEditor.boolMap(at: ["enabledPlugins"], in: try StrictJSON.text(of: snapshot, harness: "Claude Code")) ?? [:]
             let suffix = "@\(Self.marketplaceName)"
             for (key, enabled) in plugins.sorted(by: { $0.key < $1.key }) where key.hasSuffix(suffix) {
                 let owned = ledger.first {
-                    $0.harnessID == harnessID && $0.scope == scope.storageName && $0.keyPath == ["enabledPlugins", key]
+                    $0.harnessID == harnessID && $0.scope == scope.storageName && $0.projectID == scope.projectID
+                        && $0.keyPath == ["enabledPlugins", key]
                 }
                 observation.entries.append(.init(
                     slug: String(key.dropLast(suffix.count)),
@@ -306,7 +338,7 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
 
     // MARK: - Private
 
-    private func run(_ claude: URL, _ arguments: [String]) throws -> BoundedProcessResult {
-        try runner.run(executable: claude, arguments: arguments, home: home, timeout: commandTimeout)
+    private func run(_ claude: URL, _ arguments: [String], directory: URL? = nil) throws -> BoundedProcessResult {
+        try runner.run(executable: claude, arguments: arguments, home: home, directory: directory, timeout: commandTimeout)
     }
 }

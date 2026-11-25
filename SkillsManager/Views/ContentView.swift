@@ -1130,6 +1130,17 @@ struct ContentView: View {
                     readerSummary: surfaceSummaries.joined(separator: " · ")
                 )
             }
+            // Native config destinations, only for agents switched to native (Task 9).
+            let nativeOptions = NativeProjectDestination.offeredHarnessIDs(modelContext: modelContext).map { harnessID in
+                ProjectBindingDestinationOption(
+                    id: NativeProjectDestination.id(harnessID: harnessID),
+                    path: String.localizedStringWithFormat(
+                        String(localized: "%@ project config"),
+                        AgentRegistry.agent(id: harnessID)?.displayName ?? harnessID
+                    ),
+                    readerSummary: String(localized: "Loads the Collection from the Skills Manager library. No links.")
+                )
+            }
             let existingBindings = projectBindingRecords.filter { $0.projectID == projectID }
             let intentID = UUID()
             pendingProjectBindingSetup = PendingProjectBindingSetup(
@@ -1143,7 +1154,7 @@ struct ContentView: View {
                     projectName: URL(fileURLWithPath: selectedSnapshot.locatorPath)
                         .lastPathComponent,
                     projectPath: selectedSnapshot.locatorPath,
-                    destinations: options,
+                    destinations: options + nativeOptions,
                     allowsGitExcludeChoice: existingBindings.isEmpty,
                     initialGitExcludeEnabled: manageGitExclude
                 ),
@@ -1210,9 +1221,26 @@ struct ContentView: View {
             if ProjectBindingService.lifecycleExecutionNeedsAttention(report) {
                 store.errorMessage = String(localized: "The Project Binding was saved, but some items need attention. Review its Link state and Reader outcome.")
             }
+            showNativeConfigOutcome(report)
         } catch {
             store.errorMessage = error.localizedDescription
         }
+    }
+
+    /// Config operations that did not apply cleanly: skipped, failed, or applied with a failed
+    /// follow-up command. Added to whatever message the caller already set.
+    private func showNativeConfigOutcome(_ report: ProjectBindingExecutionReport?) {
+        let lines = (report?.configResults ?? []).flatMap { result -> [String] in
+            let harness = AgentRegistry.agent(id: result.operation.harnessID)?.displayName ?? result.operation.harnessID
+            let subject = "\(harness), \(result.operation.collectionName)"
+            switch result.outcome {
+            case let .applied(warnings): return warnings.map { "\(subject): \($0)" }
+            case let .skipped(reason): return ["\(subject): skipped. \(reason)"]
+            case let .failed(message): return ["\(subject): failed. \(message)"]
+            }
+        }
+        guard !lines.isEmpty else { return }
+        store.errorMessage = ([store.errorMessage].compactMap { $0 } + lines).joined(separator: "\n")
     }
 
     private func openCollection(_ collectionID: UUID) {
@@ -1447,10 +1475,11 @@ struct ContentView: View {
             modelContext.delete(collection)
             return
         }
-        // A harness config still names this Collection. Deleting it would strand that entry.
+        // A user-level harness config still names this Collection. Deleting it would strand that
+        // entry. Project entries are removed with the Collection's Project Bindings below.
         // The ledger is shared by every harness, so any service can answer.
         if (try? NativeCollectionService.live(harnessID: ClaudeCodeNativeAdapter.harnessID, modelContext: modelContext)?
-            .hasLedgerEntries(collectionID: collection.id)) != false {
+            .hasGlobalLedgerEntries(collectionID: collection.id)) != false {
             store.errorMessage = "Turn \(collection.name) off in every agent that loads it natively before deleting it."
             return
         }
@@ -1672,6 +1701,7 @@ struct ContentView: View {
                     skills: { store.skills },
                     compatibility: compatibility
                 )
+                defer { showNativeConfigOutcome(result.executionReport) }
                 guard result.finalization == .finalized else {
                     let fresh = try ProjectBindingService.collectionDeletionPreview(
                         collectionID: currentPreview.collectionID,
@@ -1775,6 +1805,7 @@ struct ContentView: View {
             )
             pendingProjectLifecycle = nil
             refreshProjectBindingOverview()
+            defer { showNativeConfigOutcome(result.executionReport) }
             if result.finalization == .blocked {
                 switch preview.executionProjection.operationSelection {
                 case .reapplyOnly:
@@ -1832,6 +1863,7 @@ struct ContentView: View {
                 skills: { store.skills },
                 compatibility: compatibility
             )
+            defer { showNativeConfigOutcome(result.executionReport) }
             if result.finalization == .blocked && forceForget {
                 let remaining = try ProjectBindingService.bindingRemovalPreview(
                     bindingIDs: preview.bindings.map(\.id),
@@ -2903,6 +2935,7 @@ private struct ProjectBindingLifecyclePreviewSheet: View {
                 $0.key.projectID == projectID
                     && $0.diagnostics.contains { $0.severity == .actionRequired }
             }.count
+            + changeSet.configOperations.filter { $0.projectID == projectID && $0.isBlocked }.count
             + readerOutcomeChanges.filter {
                 $0.key.projectID == projectID
                     && ($0.before + $0.after).contains { $0.severity == .actionRequired }
@@ -2912,7 +2945,8 @@ private struct ProjectBindingLifecyclePreviewSheet: View {
         }.count + readerOutcomeChanges.filter {
             $0.key.projectID == projectID
         }.count
-        return "Create \(createCount) · Retarget \(retargetCount) · Remove \(removeCount) · Reader \(readerCount) · Attention \(attentionCount)"
+        let configCount = changeSet.configOperations.filter { $0.projectID == projectID }.count
+        return "Create \(createCount) · Retarget \(retargetCount) · Remove \(removeCount) · Config \(configCount) · Reader \(readerCount) · Attention \(attentionCount)"
     }
 
     private func details(for projectID: UUID) -> [String] {
@@ -2925,6 +2959,10 @@ private struct ProjectBindingLifecyclePreviewSheet: View {
         details += changeSet.linksToRemove.filter {
             $0.projectID == projectID
         }.map { "Remove owned link \($0.linkPath)" }
+        details += changeSet.configOperations.filter { $0.projectID == projectID }.flatMap { operation in
+            [(operation.action == .enable ? "Enable " : "Remove ") + "\(operation.collectionName) in \(operation.harnessID) project config"]
+                + projectNativeConfigDetails(operation)
+        }
         details += changeSet.unavailableProjects.filter {
             $0.projectID == projectID
         }.map {

@@ -180,6 +180,37 @@ struct NativeHarnessAdapterTests {
         #expect(collection.mountedAgentIDs.isEmpty)
     }
 
+    /// A project row is a Project Binding, not a global enable: after the global disable the
+    /// agent leaves `mountedAgentIDs`, while the directory and the marketplace stay for the project.
+    @Test
+    func globalDisableIgnoresProjectRowsForMountedAgentsButKeepsTheirDirectory() async throws {
+        let fixture = try NativeFixture()
+        defer { fixture.remove() }
+        let context = try Self.context()
+        let collection = CollectionRecord(name: "C", slug: "sm-c1")
+        context.insert(collection)
+        let alpha = try fixture.librarySkill("alpha")
+        fixture.runner.respond = Self.cliWithMarketplace(fixture.marketplaceRoot.path)
+        let service = fixture.service(context)
+        let enable = try service.preview(.enable, collection: collection, members: [alpha], missingMemberIDs: [], allCollections: [collection])
+        _ = try await service.apply(enable, collection: collection, members: [alpha])
+        context.insert(ManagedConfigEntryRecord(ManagedConfigEntry(
+            id: UUID(), harnessID: "claude-code", scope: "project", projectID: UUID(), collectionID: collection.id,
+            filePath: fixture.root.appendingPathComponent("repo/.claude/settings.local.json").path,
+            entryKind: .objectKey, keyPath: ["enabledPlugins", "sm-c1@skills-manager"], writtenValue: "true", createdAt: Date()
+        )))
+        try context.save()
+
+        let disable = try service.preview(.disable, collection: collection, members: [alpha], missingMemberIDs: [], allCollections: [collection])
+        _ = try await service.apply(disable, collection: collection, members: [alpha])
+
+        #expect(collection.mountedAgentIDs.isEmpty)
+        #expect(try service.ledger().map(\.scope) == ["project"])
+        #expect(try !service.hasGlobalLedgerEntries(collectionID: collection.id))
+        #expect(FileManager.default.fileExists(atPath: fixture.materializer.collectionsDirectory.appendingPathComponent("sm-c1").path))
+        #expect(!fixture.runner.calls.map(\.arguments).contains(["plugin", "marketplace", "remove", "skills-manager"]))
+    }
+
     @Test
     func disableRemovesEntryLedgerAndDirectory() async throws {
         let fixture = try NativeFixture()

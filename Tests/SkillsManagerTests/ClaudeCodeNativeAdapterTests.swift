@@ -141,19 +141,78 @@ struct ClaudeCodeNativeAdapterTests {
     }
 
     @Test
-    func projectScopeIsRefusedUntilTask8() throws {
+    func projectScopeWritesSettingsLocalAndLeavesUserSettingsAlone() throws {
         let fixture = try NativeFixture()
         defer { fixture.remove() }
+        let userSettings = "{\"enabledPlugins\": {}}"
+        try fixture.writeSettings(userSettings)
+        let project = fixture.root.appendingPathComponent("repo")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let scope = NativeConfigScope.project(id: UUID(), root: project)
+        let local = project.appendingPathComponent(".claude/settings.local.json")
 
-        let change = try fixture.adapter.plan(
-            .enable,
-            collection: collection,
-            scope: .project(id: UUID(), root: fixture.root),
-            ledger: []
+        let enable = try fixture.adapter.plan(.enable, collection: collection, scope: scope, ledger: [])
+        #expect(enable.refusal == nil)
+        #expect(enable.edits.map(\.snapshot.url.path) == [local.path])
+        #expect(enable.createdFiles == [local.path])
+        #expect(enable.ledgerInserts.first?.scope == "project")
+        #expect(enable.ledgerInserts.first?.projectID == scope.projectID)
+        let enabled = try fixture.adapter.execute(enable)
+
+        #expect(try fixture.settings() == userSettings)
+        #expect(try ConfigTextEditor.boolMap(at: ["enabledPlugins"], in: String(contentsOf: local, encoding: .utf8))?[key] == true)
+        #expect(fixture.adapter.observe(scope: scope, ledger: enabled.insertedEntries).isEnabled(slug: collection.slug))
+        #expect(!fixture.adapter.observe(scope: .global, ledger: enabled.insertedEntries).isEnabled(slug: collection.slug))
+        // A global ledger row for the same Collection does not own the project key.
+        #expect(fixture.adapter.observe(scope: scope, ledger: [fixture.entry(key)]).unowned.count == 1)
+
+        // The user's key keeps the marketplace: disabling the last project row must not remove it.
+        try fixture.writeSettings("{\"enabledPlugins\": {\"sm-other000@skills-manager\": true}}")
+        let disable = try fixture.adapter.plan(.disable, collection: collection, scope: scope, ledger: enabled.insertedEntries)
+        #expect(disable.refusal == nil)
+        #expect(disable.followUps.isEmpty)
+        _ = try fixture.adapter.execute(disable)
+        #expect(try ConfigTextEditor.boolMap(at: ["enabledPlugins"], in: String(contentsOf: local, encoding: .utf8))?[key] == nil)
+        #expect(fixture.runner.calls.isEmpty)
+    }
+
+    @Test
+    func projectDisableClearsOnlyThisProjectsLocalRecordFromTheProject() throws {
+        let fixture = try NativeFixture()
+        defer { fixture.remove() }
+        let project = fixture.root.appendingPathComponent("repo")
+        try FileManager.default.createDirectory(at: project.appendingPathComponent(".claude"), withIntermediateDirectories: true)
+        let scope = NativeConfigScope.project(id: UUID(), root: project)
+        let local = project.appendingPathComponent(".claude/settings.local.json")
+        try "{\"enabledPlugins\": {\"\(key)\": true}}".write(to: local, atomically: true, encoding: .utf8)
+        let row = ManagedConfigEntry(
+            id: UUID(), harnessID: "claude-code", scope: "project", projectID: scope.projectID,
+            collectionID: collection.id, filePath: local.path, entryKind: .objectKey,
+            keyPath: ["enabledPlugins", key], writtenValue: "true", createdAt: Date()
         )
+        let records = fixture.root.appendingPathComponent(".claude/plugins/installed_plugins.json")
+        try FileManager.default.createDirectory(at: records.deletingLastPathComponent(), withIntermediateDirectories: true)
 
-        #expect(change.refusal != nil)
-        #expect(change.edits.isEmpty)
+        // A local record for another project, and a user record: neither is this project's.
+        try """
+        {"version": 2, "plugins": {"\(key)": [{"scope": "user"}, {"scope": "local", "projectPath": "/elsewhere"}]}}
+        """.write(to: records, atomically: true, encoding: .utf8)
+        let without = try fixture.adapter.plan(.disable, collection: collection, scope: scope, ledger: [row])
+        #expect(without.followUps.map(\.arguments).contains { $0.contains("uninstall") } == false)
+
+        try """
+        {"version": 2, "plugins": {"\(key)": [{"scope": "local", "projectPath": "\(project.path)"}]}}
+        """.write(to: records, atomically: true, encoding: .utf8)
+        let with = try fixture.adapter.plan(.disable, collection: collection, scope: scope, ledger: [row])
+        let uninstall = try #require(with.followUps.first)
+        #expect(uninstall.arguments == ["plugin", "uninstall", key, "--scope", "local"])
+        #expect(uninstall.workingDirectory == project)
+
+        _ = try fixture.adapter.execute(with)
+        #expect(fixture.runner.calls.first?.directory == project)
+        // The last row went, and no other key needs it: unregister, from home.
+        #expect(fixture.runner.calls.last?.arguments == ["plugin", "marketplace", "remove", "skills-manager"])
+        #expect(fixture.runner.calls.last?.directory == nil)
     }
 
     // MARK: - Disable
@@ -374,6 +433,7 @@ final class RecordingCommandRunner: NativeCommandRunning, @unchecked Sendable {
         let executable: URL
         let arguments: [String]
         let home: URL
+        var directory: URL? = nil
     }
 
     private let lock = NSLock()
@@ -389,9 +449,9 @@ final class RecordingCommandRunner: NativeCommandRunning, @unchecked Sendable {
         return recorded
     }
 
-    func run(executable: URL, arguments: [String], home: URL, timeout: TimeInterval) throws -> BoundedProcessResult {
+    func run(executable: URL, arguments: [String], home: URL, directory: URL?, timeout: TimeInterval) throws -> BoundedProcessResult {
         lock.lock()
-        recorded.append(Call(executable: executable, arguments: arguments, home: home))
+        recorded.append(Call(executable: executable, arguments: arguments, home: home, directory: directory))
         lock.unlock()
         try onRun?(arguments)
         let (code, text) = respond?(arguments) ?? (status, output)

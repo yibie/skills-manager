@@ -65,12 +65,15 @@ struct ProjectBindingPresentation: Identifiable, Equatable, Sendable {
     let readerState: ProjectBindingReaderPresentation
     let manageGitExclude: Bool
     let gitExcludeNeedsAttention: Bool
+    /// Native config: pending or blocked writes, untrusted Pi project, hidden Amp Collections.
+    var nativeConfigNotes: [String] = []
 
     var needsAttention: Bool {
         linkState.needsAttention
             || projectCleanupState.needsAttention
             || readerState.needsAttention
             || gitExcludeNeedsAttention
+            || !nativeConfigNotes.isEmpty
     }
 }
 
@@ -126,7 +129,8 @@ enum ProjectBindingPresentationSupport {
                 gitExcludeNeedsAttention: changeSet?.gitExcludeProbes.contains {
                     $0.projectID == binding.projectID
                         && ProjectBindingService.gitExcludeNeedsAttention($0.state)
-                } ?? false
+                } ?? false,
+                nativeConfigNotes: nativeConfigNotes(for: binding, changeSet: changeSet)
             )
         }
         .sorted {
@@ -154,6 +158,29 @@ enum ProjectBindingPresentationSupport {
                 $0 + $1.readerState.compatibilityNoteCount
             }
         )
+    }
+
+    private static func nativeConfigNotes(
+        for binding: ProjectCollectionBindingRecord,
+        changeSet: ProjectBindingChangeSet?
+    ) -> [String] {
+        guard let changeSet else { return [] }
+        let pending = changeSet.configOperations.filter {
+            $0.bindingIDs.contains(binding.id) && $0.action == .enable
+        }.map { operation -> String in
+            let harness = AgentRegistry.agent(id: operation.harnessID)?.displayName ?? operation.harnessID
+            if let reason = operation.blockedReason ?? operation.change?.refusal.map(ProjectNativeConfigPlanner.describe) {
+                return "\(harness): \(reason)"
+            }
+            return String.localizedStringWithFormat(String(localized: "%@ project config is not applied yet. Reapply to write it."), harness)
+        }
+        let status = changeSet.configNotices.filter {
+            $0.projectID == binding.projectID && $0.collectionID == binding.collectionID
+        }.flatMap { notice in
+            let harness = AgentRegistry.agent(id: notice.harnessID)?.displayName ?? notice.harnessID
+            return notice.text.map { "\(harness): \($0)" }
+        }
+        return pending + status
     }
 
     private static func linkState(
@@ -224,6 +251,12 @@ enum ProjectBindingPresentationSupport {
     }
 
     private static func destinationLabel(_ destinationID: String) -> String {
+        if let harnessID = NativeProjectDestination.harnessID(from: destinationID) {
+            return String.localizedStringWithFormat(
+                String(localized: "%@ project config"),
+                AgentRegistry.agent(id: harnessID)?.displayName ?? harnessID
+            )
+        }
         guard let destination = AgentRegistry.skillDestinations.first(where: {
             $0.id == destinationID
         }) else { return destinationID }
@@ -370,6 +403,13 @@ struct ProjectBindingsSection: View {
             ))
             .font(.caption)
             .foregroundStyle(.secondary)
+
+            ForEach(binding.nativeConfigNotes, id: \.self) { note in
+                Label(note, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(ConsoleTheme.statusWarn)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             LabeledContent("Link state") {
                 Text(linkStateText(binding.linkState))

@@ -24,6 +24,9 @@ struct AmpNativeAdapter: NativeHarnessAdapter {
     /// Projects whose `.amp/settings.json` a global change must also update. Empty until
     /// Project Binding supplies them (Task 8).
     var boundProjects: [NativeConfigScope] = []
+    /// Project files whose path key Skills Manager created (project markers). Only these keys
+    /// may be removed by a collapse: a key the user wrote stays, even when it equals the user value.
+    var appCreatedKeyFiles: Set<String> = []
 
     var harnessID: String { Self.harnessID }
 
@@ -195,6 +198,7 @@ struct AmpNativeAdapter: NativeHarnessAdapter {
             return change
         }
         change.edits = [.init(snapshot: list.snapshot, operation: .setString(path: [Self.pathKey], value: Self.join(projectItems)), newText: newText)]
+        change.createdKeyFiles = [file]
         change.ledgerInserts = [entry(collection.id, scope: scope, ledgerScope: scope.storageName, file: file, value: value)]
         let globalOwned = ledger.filter { $0.harnessID == harnessID && $0.scope == NativeConfigScope.global.storageName }
         for item in userItems {
@@ -216,12 +220,24 @@ struct AmpNativeAdapter: NativeHarnessAdapter {
         userItems: [String],
         ledger: [ManagedConfigEntry]
     ) {
-        guard change.action == .disable, change.refusal == nil,
-              let edit = change.edits.first,
-              case let .setString(path, remaining) = edit.operation,
-              Self.items(of: remaining) == userItems
-        else { return }
+        guard change.action == .disable, change.refusal == nil else { return }
+        let edit: NativeConfigEdit
+        if let first = change.edits.first {
+            guard case let .setString(_, remaining) = first.operation, Self.items(of: remaining) == userItems else { return }
+            edit = first
+        } else {
+            // No edit: the item stays because the same Collection is also enabled for the user
+            // (a mirror row). The project value may still equal the user value now.
+            guard let list = try? readList(scope), let items = list.items, items == userItems else { return }
+            let joined = Self.join(items)
+            edit = .init(snapshot: list.snapshot, operation: .setString(path: [Self.pathKey], value: joined), newText: list.text)
+        }
+        let path = [Self.pathKey]
         let file = edit.snapshot.url.path
+        guard appCreatedKeyFiles.contains(file) else {
+            change.notes.append("\(file) keeps its \(Self.pathKey) value: you wrote that key, so Skills Manager leaves it in place.")
+            return
+        }
         let deleting = Set(change.ledgerDeletes)
         let others = ledger.filter {
             $0.harnessID == harnessID && $0.filePath == file && $0.projectID == scope.projectID
@@ -231,6 +247,7 @@ struct AmpNativeAdapter: NativeHarnessAdapter {
               let text = try? ConfigTextEditor.removeKey(at: path, in: (try? edit.snapshot.text) ?? "")
         else { return }
         change.edits = [.init(snapshot: edit.snapshot, operation: .removeKey(path: path), newText: text)]
+        change.releasedKeyFiles = [file]
         let mirrors = ledger.filter {
             $0.harnessID == harnessID && $0.filePath == file && $0.scope == Self.projectMirrorScope
                 && $0.projectID == scope.projectID
