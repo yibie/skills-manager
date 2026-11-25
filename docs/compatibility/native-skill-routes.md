@@ -89,3 +89,13 @@ Listings avoid model calls wherever the harness offers a deterministic surface.
   the Task 6 probes, Amp 0.0.1795420841-gc84765.
 - OpenCode config `skills` entries beat native directories on the same ID, silently. A
   malformed config file is dropped as a whole with only a log warning.
+  OpenCode reads `opencode.json` and `opencode.jsonc` as JSONC, and loads and merges both
+  when both exist. Legacy `config.json` is not read. The deprecated
+  `"skills": {"paths": [...], "urls": [...]}` form still loads, also when the other file uses
+  the array form. `~/` entries are expanded, and a directory entry is scanned recursively, so
+  `<collections>/<slug>` loads the same Skills as `<collections>/<slug>/skills`. Even
+  `opencode --version` appends to the user's `opencode.log`, so the app runs no `opencode`
+  command at all. For a project, OpenCode reads `opencode.json(c)` and
+  `.opencode/opencode.json(c)` in every ancestor up to `/`; the walk does not stop at the git
+  root. `~/.opencode/opencode.json` loads only for projects under HOME, as one of those
+  ancestors. Found by the Task 7 probes, OpenCode 2.4.0.

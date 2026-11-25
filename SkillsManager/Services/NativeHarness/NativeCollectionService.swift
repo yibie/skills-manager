@@ -18,6 +18,7 @@ struct NativeCollectionService {
     /// Harnesses with a native route. A new adapter is added here and nowhere else.
     static let supportedHarnessIDs = [
         ClaudeCodeNativeAdapter.harnessID, PiNativeAdapter.harnessID, AmpNativeAdapter.harnessID,
+        OpenCodeNativeAdapter.harnessID,
     ]
 
     /// The real `~/.skills-manager` and the real harness config. Only the app calls this;
@@ -48,6 +49,17 @@ struct NativeCollectionService {
                 home: home,
                 collectionsDirectory: materializer.collectionsDirectory,
                 backupRoot: ConfigFileWriter.defaultBackupRoot
+            )
+        case OpenCodeNativeAdapter.harnessID:
+            // Same directory Mount uses. A Finder-launched app usually cannot see
+            // OPENCODE_CONFIG or XDG_CONFIG_HOME from the user's shell.
+            let environment = ProcessInfo.processInfo.environment
+            adapter = OpenCodeNativeAdapter(
+                home: home,
+                configDirectory: AgentRegistry.xdgConfig.appendingPathComponent("opencode", isDirectory: true),
+                collectionsDirectory: materializer.collectionsDirectory,
+                backupRoot: ConfigFileWriter.defaultBackupRoot,
+                environmentConfigFile: environment["OPENCODE_CONFIG"].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }
             )
         default:
             return nil

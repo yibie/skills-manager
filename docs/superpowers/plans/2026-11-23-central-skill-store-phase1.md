@@ -458,11 +458,13 @@ home.
 - [ ] `observe()`: union of global files, every `opencode.json(c)` and
       `.opencode/opencode.json(c)` from the project up to `/`, and the file named by
       `OPENCODE_CONFIG` if the app can see it. Accept the deprecated `{paths,urls}` form.
-- [ ] Never run `opencode`. Version comes from the Homebrew receipt or the binary's
-      `--version` only if Task 0 proves that call starts no service; otherwise version is
-      `unknown`.
+- [ ] Never run `opencode`. Version is `unknown`: the Task 7 probes found that even
+      `--version` writes to the user's `opencode.log`.
 - [ ] Tests: JSONC with comments; deprecated form observed; ancestor config observed;
-      refusal when both files exist with conflicting `skills` types.
+      refusal when `skills` is neither an array nor the `{paths}` object. (Corrected by the
+      Task 7 probes: OpenCode loads both files even when one uses the array form and the
+      other the `{paths}` form, so mixed types are not a conflict. Enable appends to
+      `skills.paths` when the target file uses that form.)
 
 **Gate:** OpenCode `GET /api/skill` (Task 0 script) lists the Skill.
 
