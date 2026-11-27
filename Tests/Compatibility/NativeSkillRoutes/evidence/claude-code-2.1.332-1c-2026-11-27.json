@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "harness": "claude-code",
+  "readerVersion": "2.1.332 (Claude Code)",
+  "probeID": "smcanary-bd50815a",
+  "scenario": "1c",
+  "testedAt": "2026-11-27T04:36:54Z",
+  "result": "passed",
+  "failureReason": null,
+  "observed": {
+    "copiesOfSameSkill": [
+      "sm-c1:smtest-bd50815a-a"
+    ],
+    "count": 1,
+    "specClaim": "only one copy appears; prefix depends on enabled set",
+    "matchesSpecClaim": true
+  },
+  "keyOutput": [
+    "marketplace add: Adding marketplace…✔ Successfully added marketplace: smcanary-bd50815a (declared in user settings) ",
+    "init[both] skills=[\"sm-c1:smtest-bd50815a-a\",\"sm-c1:smtest-bd50815a-b\",\"sm-c1:smtest-bd50815a-c\"] plugins=[{\"name\":\"sm-c1\",\"path\":\"<fixture>/sm/collections/sm-c1\",\"source\":\"sm-c1@smcanary-bd50815a\",\"version\":\"0.0.1\"},{\"name\":\"sm-c2\",\"path\":\"<fixture>/sm/collections/sm-c2\",\"source\":\"sm-c2@smcanary-bd50815a\",\"version\":\"0.0.1\"}] cacheDirExists=false",
+    "installRecords[both]={}",
+    "observed: {\"copiesOfSameSkill\": [\"sm-c1:smtest-bd50815a-a\"], \"count\": 1, \"specClaim\": \"only one copy appears; prefix depends on enabled set\", \"matchesSpecClaim\": true}"
+  ],
+  "fixtureLayout": [
+    "proj/.claude/",
+    "proj/.claude/settings.local.json",
+    "sm/.claude-plugin/",
+    "sm/.claude-plugin/marketplace.json",
+    "sm/collections/",
+    "sm/collections/sm-c1/",
+    "sm/collections/sm-c1/.claude-plugin/",
+    "sm/collections/sm-c1/.claude-plugin/plugin.json",
+    "sm/collections/sm-c1/package.json",
+    "sm/collections/sm-c1/skills/",
+    "sm/collections/sm-c1/skills/smtest-bd50815a-a -> ../../../library/skills/smtest-bd50815a-a",
+    "sm/collections/sm-c1/skills/smtest-bd50815a-b -> ../../../library/skills/smtest-bd50815a-b",
+    "sm/collections/sm-c1/skills/smtest-bd50815a-c -> ../../../library/skills/smtest-bd50815a-c",
+    "sm/collections/sm-c1/skills/smtest-bd50815a-d -> ../../../library/skills/smtest-bd50815a-d",
+    "sm/collections/sm-c2/",
+    "sm/collections/sm-c2/.claude-plugin/",
+    "sm/collections/sm-c2/.claude-plugin/plugin.json",
+    "sm/collections/sm-c2/package.json",
+    "sm/collections/sm-c2/skills/",
+    "sm/collections/sm-c2/skills/smtest-bd50815a-a -> ../../../library/skills/smtest-bd50815a-a",
+    "sm/library/",
+    "sm/library/skills/",
+    "sm/library/skills/smtest-bd50815a-a/",
+    "sm/library/skills/smtest-bd50815a-a/SKILL.md",
+    "sm/library/skills/smtest-bd50815a-b/",
+    "sm/library/skills/smtest-bd50815a-b/SKILL.md",
+    "sm/library/skills/smtest-bd50815a-c -> ../../store/smtest-bd50815a-c",
+    "sm/library/skills/smtest-bd50815a-d -> <fixture>/external/smtest-bd50815a-d",
+    "sm/store/",
+    "sm/store/smtest-bd50815a-c/",
+    "sm/store/smtest-bd50815a-c/SKILL.md"
+  ],
+  "fixtureRoot": "<fixture> = mktemp -d under $TMPDIR",
+  "modelCallsUsedSoFar": 0
+}

@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "harness": "claude-code",
+  "readerVersion": "2.1.332 (Claude Code)",
+  "probeID": "smcanary-bd50815a",
+  "scenario": "G4",
+  "testedAt": "2026-11-27T04:39:39Z",
+  "result": "passed",
+  "failureReason": null,
+  "observed": {
+    "planOrder": {
+      "calls": [
+        "sm-c2@smcanary-bd50815a --scope local rc=1",
+        "sm-c1@smcanary-bd50815a --scope user rc=0"
+      ],
+      "changedFiles": [
+        "~/.claude/plugins/installed_plugins.json"
+      ],
+      "outsideAllowedAndNoise": [],
+      "fixtureTouched": []
+    },
+    "outOfOrderVariant": {
+      "calls": [
+        "sm-c1@smcanary-bd50815a --scope user rc=0"
+      ],
+      "changedFiles": [
+        "~/.claude/plugins/installed_plugins.json",
+        "~/.claude/settings.json"
+      ],
+      "outsideAllowedAndNoise": [
+        "~/.claude/settings.json"
+      ],
+      "fixtureTouched": []
+    },
+    "earlierInRun": {
+      "calls": [
+        "sm-c1@smcanary-bd50815a --scope user rc=0",
+        "sm-c1@smcanary-bd50815a --scope user rc=0",
+        "sm-c2@smcanary-bd50815a --scope user rc=0",
+        "sm-c2@smcanary-bd50815a --scope user rc=0",
+        "sm-c1@smcanary-bd50815a --scope user rc=0"
+      ],
+      "changedFiles": [
+        "~/.claude/plugins/installed_plugins.json"
+      ],
+      "outsideAllowedAndNoise": [],
+      "fixtureTouched": []
+    },
+    "allowed": [
+      "~/.claude/plugins/installed_plugins.json"
+    ],
+    "controlNoise": []
+  },
+  "keyOutput": [
+    "marketplace add: Adding marketplace…✔ Successfully added marketplace: smcanary-bd50815a (declared in user settings) ",
+    "init[load] skills=[\"sm-c1:smtest-bd50815a-a\",\"sm-c1:smtest-bd50815a-b\",\"sm-c1:smtest-bd50815a-c\"] plugins=[{\"name\":\"sm-c1\",\"path\":\"<fixture>/sm/collections/sm-c1\",\"source\":\"sm-c1@smcanary-bd50815a\",\"version\":\"0.0.1\"},{\"name\":\"sm-c2\",\"path\":\"<fixture>/sm/collections/sm-c2\",\"source\":\"sm-c2@smcanary-bd50815a\",\"version\":\"0.0.1\"}] cacheDirExists=false",
+    "installRecords[load]={\"sm-c1@smcanary-bd50815a\":[{\"scope\":\"user\",\"installPath\":\"~/.claude/plugins/cache/smcanary-bd50815a/sm-c1/0.0.1\",\"version\":\"0.0.1\",\"installedAt\":\"2026-11-27T04:39:16.455Z\",\"lastUpdated\":\"2026-11-27T04:39:16.455Z\",\"installPathExists\":false}]}",
+    "control (no-op, 3s) diff: {\"changed\": [], \"removed\": [], \"added\": []}",
+    "no local install record was written by the -p session; uninstall --scope local run anyway",
+    "uninstall sm-c2@smcanary-bd50815a --scope local (cwd <fixture>/proj) rc=1: ✘ Failed to uninstall plugin \"sm-c2@smcanary-bd50815a\": Plugin \"sm-c2@smcanary-bd50815a\" not found in installed plugins  diff={\"changed\": [], \"removed\": [], \"added\": []}",
+    "uninstall sm-c1@smcanary-bd50815a --scope user (cwd <fixture>) rc=0: ✔ Successfully uninstalled plugin: sm-c1 (scope: user)  diff={\"changed\": [\"~/.claude/plugins/installed_plugins.json\"], \"removed\": [], \"added\": []}",
+    "init[after] skills=[] plugins=[] cacheDirExists=false",
+    "installRecords[after]={}",
+    "init[reenabled] skills=[\"sm-c1:smtest-bd50815a-a\",\"sm-c1:smtest-bd50815a-b\",\"sm-c1:smtest-bd50815a-c\"] plugins=[{\"name\":\"sm-c1\",\"path\":\"<fixture>/sm/collections/sm-c1\",\"source\":\"sm-c1@smcanary-bd50815a\",\"version\":\"0.0.1\"}] cacheDirExists=false",
+    "installRecords[reenabled]={\"sm-c1@smcanary-bd50815a\":[{\"scope\":\"user\",\"installPath\":\"~/.claude/plugins/cache/smcanary-bd50815a/sm-c1/0.0.1\",\"version\":\"0.0.1\",\"installedAt\":\"2026-11-27T04:39:33.655Z\",\"lastUpdated\":\"2026-11-27T04:39:33.655Z\",\"installPathExists\":false}]}",
+    "settings.json changed by uninstall sm-c1@smcanary-bd50815a: <     \"example-skills@anthropic-agent-skills\": true, <     \"sm-c1@smcanary-bd50815a\": true >     \"example-skills@anthropic-agent-skills\": true ",
+    "uninstall sm-c1@smcanary-bd50815a --scope user (cwd <fixture>) rc=0: ✔ Successfully uninstalled plugin: sm-c1 (scope: user)  diff={\"changed\": [\"~/.claude/plugins/installed_plugins.json\", \"~/.claude/settings.json\"], \"removed\": [], \"added\": []}",
+    "out-of-order variant: enabledPlugins after uninstall-with-key-set: None",
+    "uninstall changes: {\"planOrder\": {\"calls\": [\"sm-c2@smcanary-bd50815a --scope local rc=1\", \"sm-c1@smcanary-bd50815a --scope user rc=0\"], \"changedFiles\": [\"~/.claude/plugins/installed_plugins.json\"], \"outsideAllowedAndNoise\": [], \"fixtureTouched\": []}, \"outOfOrderVariant\": {\"calls\": [\"sm-c1@smcanary-bd50815a --scope user rc=0\"], \"changedFiles\": [\"~/.claude/plugins/installed_plugins.json\", \"~/.claude/settings.json\"], \"outsideAllowedAndNoise\": [\"~/.claude/settings.json\"], \"fixtureTouched\": []}, \"earlierInRun\": {\"calls\": [\"sm-c1@smcanary-bd50815a --scope user rc=0\", \"sm-c1@smcanary-bd50815a --scope user rc=0\", \"sm-c2@smcanary-bd50815a --scope user rc=0\", \"sm-c2@smcanary-bd50815a --scope user rc=0\", \"sm-c1@smcanary-bd50815a --scope user rc=0\"], \"changedFiles\": [\"~/.claude/plugins/installed_plugins.json\"], \"outsideAllowedAndNoise\": [], \"fixtureTouched\": []}, \"allowed\": [\"~/.claude/plugins/installed_plugins.json\"], \"controlNoise\": []}"
+  ],
+  "fixtureLayout": [
+    "proj/.claude/",
+    "proj/.claude/settings.local.json",
+    "sm/.claude-plugin/",
+    "sm/.claude-plugin/marketplace.json",
+    "sm/collections/",
+    "sm/collections/sm-c1/",
+    "sm/collections/sm-c1/.claude-plugin/",
+    "sm/collections/sm-c1/.claude-plugin/plugin.json",
+    "sm/collections/sm-c1/package.json",
+    "sm/collections/sm-c1/skills/",
+    "sm/collections/sm-c1/skills/smtest-bd50815a-a -> ../../../library/skills/smtest-bd50815a-a",
+    "sm/collections/sm-c1/skills/smtest-bd50815a-b -> ../../../library/skills/smtest-bd50815a-b",
+    "sm/collections/sm-c1/skills/smtest-bd50815a-c -> ../../../library/skills/smtest-bd50815a-c",
+    "sm/collections/sm-c1/skills/smtest-bd50815a-d -> ../../../library/skills/smtest-bd50815a-d",
+    "sm/collections/sm-c2/",
+    "sm/collections/sm-c2/.claude-plugin/",
+    "sm/collections/sm-c2/.claude-plugin/plugin.json",
+    "sm/collections/sm-c2/package.json",
+    "sm/collections/sm-c2/skills/",
+    "sm/collections/sm-c2/skills/smtest-bd50815a-a -> ../../../library/skills/smtest-bd50815a-a",
+    "sm/library/",
+    "sm/library/skills/",
+    "sm/library/skills/smtest-bd50815a-a/",
+    "sm/library/skills/smtest-bd50815a-a/SKILL.md",
+    "sm/library/skills/smtest-bd50815a-b/",
+    "sm/library/skills/smtest-bd50815a-b/SKILL.md",
+    "sm/library/skills/smtest-bd50815a-c -> ../../store/smtest-bd50815a-c",
+    "sm/library/skills/smtest-bd50815a-d -> <fixture>/external/smtest-bd50815a-d",
+    "sm/store/",
+    "sm/store/smtest-bd50815a-c/",
+    "sm/store/smtest-bd50815a-c/SKILL.md"
+  ],
+  "fixtureRoot": "<fixture> = mktemp -d under $TMPDIR",
+  "modelCallsUsedSoFar": 0
+}

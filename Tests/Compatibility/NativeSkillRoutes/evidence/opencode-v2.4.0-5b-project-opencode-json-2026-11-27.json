@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "harness": "opencode",
+  "readerVersion": "v2.4.0",
+  "scenario": "5b-project-opencode-json",
+  "probeID": "opencode-nsr43f5d2f452",
+  "observationMethod": "opencode serve with fixture HOME and XDG_CONFIG_HOME/XDG_DATA_HOME/XDG_STATE_HOME/XDG_CACHE_HOME, curl GET /api/skill after the first non-empty listing",
+  "startedAt": "2026-11-27T04:35:35Z",
+  "testedAt": "2026-11-27T04:35:40Z",
+  "result": "passed",
+  "failureReason": null,
+  "pathSubstitutions": {
+    "<fixture>": "per-run mktemp -d fixture root",
+    "~": "real HOME"
+  },
+  "verbatimOutput": [
+    "PROJECT {\"skills\":[\"<fixture>/sm/collections/sm-nsr43f5d2f452-proj/skills\"]}",
+    "PROBE project cwd=<fixture>/proj-b",
+    "SKILL nsr43f5d2f452-p name=nsr43f5d2f452-p path=<fixture>/sm/collections/sm-nsr43f5d2f452-proj/skills/nsr43f5d2f452-p/SKILL.md content=NSR_43f5d2f452394cb4b2e676a488190f3f_LIB_P",
+    "TOTAL skills=4 matching=1 builtinOpencodeSkill=yes",
+    "PROBE other-directory cwd=<fixture>/proj-empty",
+    "TOTAL skills=3 matching=0 builtinOpencodeSkill=yes"
+  ]
+}

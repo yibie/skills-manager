@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "harness": "amp",
+  "readerVersion": "0.0.1795752045-g36b26b",
+  "scenario": "2d-member-change-no-settings-change",
+  "probeID": "amp-nsr43fedc6cda",
+  "observationMethod": "script -q /dev/null amp --settings-file <fixture>/amp-user.json skill list --json, real HOME, fixture cwd",
+  "startedAt": "2026-11-27T04:36:05Z",
+  "testedAt": "2026-11-27T04:36:13Z",
+  "result": "passed",
+  "failureReason": null,
+  "pathSubstitutions": {
+    "<fixture>": "per-run mktemp -d fixture root",
+    "~": "real HOME"
+  },
+  "verbatimOutput": [
+    "SETTINGS sha256=ffdfee2c1bb225b8bc4ff82ca6cdc2f730600c9bcaa687183f0aac8b8e850f5e",
+    "PROBE before-change cwd=<fixture>/proj-empty userSettings={\"amp.skills.path\":\"<fixture>/sm/collections/sm-nsr43fedc6cda/skills\"}",
+    "SKILL nsr43fedc6cda-a source=custom-path baseDir=file://<fixture>/sm/collections/sm-nsr43fedc6cda/skills/nsr43fedc6cda-a desc=Native route canary nsr43fedc6cda-a. Token NSR_43fedc6cdaff40db8e9d99f6f3fa4b0c_A.",
+    "SKILL nsr43fedc6cda-b source=custom-path baseDir=file://<fixture>/sm/collections/sm-nsr43fedc6cda/skills/nsr43fedc6cda-b desc=Native route canary nsr43fedc6cda-b. Token NSR_43fedc6cdaff40db8e9d99f6f3fa4b0c_B.",
+    "TOTAL skills=115 matching=2",
+    "MEMBERS added nsr43fedc6cda-c removed nsr43fedc6cda-b",
+    "PROBE after-change cwd=<fixture>/proj-empty userSettings={\"amp.skills.path\":\"<fixture>/sm/collections/sm-nsr43fedc6cda/skills\"}",
+    "SKILL nsr43fedc6cda-a source=custom-path baseDir=file://<fixture>/sm/collections/sm-nsr43fedc6cda/skills/nsr43fedc6cda-a desc=Native route canary nsr43fedc6cda-a. Token NSR_43fedc6cdaff40db8e9d99f6f3fa4b0c_A.",
+    "SKILL nsr43fedc6cda-c source=custom-path baseDir=file://<fixture>/sm/collections/sm-nsr43fedc6cda/skills/nsr43fedc6cda-c desc=Native route canary nsr43fedc6cda-c. Token NSR_43fedc6cdaff40db8e9d99f6f3fa4b0c_C.",
+    "TOTAL skills=115 matching=2",
+    "SETTINGS sha256=ffdfee2c1bb225b8bc4ff82ca6cdc2f730600c9bcaa687183f0aac8b8e850f5e unchanged=yes"
+  ]
+}

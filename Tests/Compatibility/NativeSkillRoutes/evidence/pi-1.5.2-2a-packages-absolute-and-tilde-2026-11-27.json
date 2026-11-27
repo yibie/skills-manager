@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "harness": "pi",
+  "readerVersion": "1.5.2",
+  "scenario": "2a-packages-absolute-and-tilde",
+  "probeID": "pi-nsr20b1833831",
+  "observationMethod": "Pi DefaultResourceLoader + SettingsManager + ProjectTrustStore from 1.5.2 dist, PI_OFFLINE=1, fixture HOME and PI_CODING_AGENT_DIR",
+  "startedAt": "2026-11-27T04:35:24Z",
+  "testedAt": "2026-11-27T04:35:26Z",
+  "result": "passed",
+  "failureReason": null,
+  "pathSubstitutions": {
+    "<fixture>": "per-run mktemp -d fixture root",
+    "~": "real HOME"
+  },
+  "verbatimOutput": [
+    "HOME <fixture>/home (fixture HOME; ~ in settings resolves here, ~/smroot -> <fixture>/sm)",
+    "SETTINGS {\"packages\":[\"<fixture>/sm/collections/sm-nsr20b1833831\"]}",
+    "PROBE absolute cwd=<fixture>/proj-empty",
+    "TRUST stored=null requiresTrust=false projectTrusted=true",
+    "SKILL nsr20b1833831-a origin=package scope=user source=<fixture>/sm/collections/sm-nsr20b1833831 file=<fixture>/sm/collections/sm-nsr20b1833831/skills/nsr20b1833831-a/SKILL.md desc=Native route canary nsr20b1833831-a. Token NSR_20b1833831554350a47af25a5ce21d36_A.",
+    "SKILL nsr20b1833831-b origin=package scope=user source=<fixture>/sm/collections/sm-nsr20b1833831 file=<fixture>/sm/collections/sm-nsr20b1833831/skills/nsr20b1833831-b/SKILL.md desc=Native route canary nsr20b1833831-b. Token NSR_20b1833831554350a47af25a5ce21d36_B.",
+    "TOTAL skills=2 matching=2 diagnostics=0 settingsErrors=0",
+    "STDERR none",
+    "SETTINGS {\"packages\":[\"~/smroot/collections/sm-nsr20b1833831\"]}",
+    "PROBE tilde cwd=<fixture>/proj-empty",
+    "TRUST stored=null requiresTrust=false projectTrusted=true",
+    "SKILL nsr20b1833831-a origin=package scope=user source=~/smroot/collections/sm-nsr20b1833831 file=<fixture>/home/smroot/collections/sm-nsr20b1833831/skills/nsr20b1833831-a/SKILL.md desc=Native route canary nsr20b1833831-a. Token NSR_20b1833831554350a47af25a5ce21d36_A.",
+    "SKILL nsr20b1833831-b origin=package scope=user source=~/smroot/collections/sm-nsr20b1833831 file=<fixture>/home/smroot/collections/sm-nsr20b1833831/skills/nsr20b1833831-b/SKILL.md desc=Native route canary nsr20b1833831-b. Token NSR_20b1833831554350a47af25a5ce21d36_B.",
+    "TOTAL skills=2 matching=2 diagnostics=0 settingsErrors=0",
+    "STDERR none",
+    "SETTINGS {\"skills\":[\"<fixture>/sm/collections/sm-nsr20b1833831/skills\"]}",
+    "PROBE skills-key cwd=<fixture>/proj-empty",
+    "TRUST stored=null requiresTrust=false projectTrusted=true",
+    "SKILL nsr20b1833831-a origin=top-level scope=user source=local file=<fixture>/sm/collections/sm-nsr20b1833831/skills/nsr20b1833831-a/SKILL.md desc=Native route canary nsr20b1833831-a. Token NSR_20b1833831554350a47af25a5ce21d36_A.",
+    "SKILL nsr20b1833831-b origin=top-level scope=user source=local file=<fixture>/sm/collections/sm-nsr20b1833831/skills/nsr20b1833831-b/SKILL.md desc=Native route canary nsr20b1833831-b. Token NSR_20b1833831554350a47af25a5ce21d36_B.",
+    "TOTAL skills=2 matching=2 diagnostics=0 settingsErrors=0",
+    "STDERR none"
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "harness": "opencode",
+  "readerVersion": "v2.4.0",
+  "scenario": "5e-config-beats-native-same-id",
+  "probeID": "opencode-nsr43f5d2f452",
+  "observationMethod": "opencode serve with fixture HOME and XDG_CONFIG_HOME/XDG_DATA_HOME/XDG_STATE_HOME/XDG_CACHE_HOME, curl GET /api/skill after the first non-empty listing",
+  "startedAt": "2026-11-27T04:35:47Z",
+  "testedAt": "2026-11-27T04:35:49Z",
+  "result": "passed",
+  "failureReason": null,
+  "pathSubstitutions": {
+    "<fixture>": "per-run mktemp -d fixture root",
+    "~": "real HOME"
+  },
+  "verbatimOutput": [
+    "NATIVE ~/.claude/skills: nsr43f5d2f452-a nsr43f5d2f452-n; ~/.agents/skills: nsr43f5d2f452-b nsr43f5d2f452-m (fixture HOME)",
+    "PROBE config-vs-native cwd=<fixture>/proj-empty",
+    "SKILL nsr43f5d2f452-a name=nsr43f5d2f452-a path=<fixture>/sm/collections/sm-nsr43f5d2f452/skills/nsr43f5d2f452-a/SKILL.md content=NSR_43f5d2f452394cb4b2e676a488190f3f_LIB_A",
+    "SKILL nsr43f5d2f452-b name=nsr43f5d2f452-b path=<fixture>/sm/collections/sm-nsr43f5d2f452/skills/nsr43f5d2f452-b/SKILL.md content=NSR_43f5d2f452394cb4b2e676a488190f3f_LIB_B",
+    "SKILL nsr43f5d2f452-m name=nsr43f5d2f452-m path=<fixture>/home/.agents/skills/nsr43f5d2f452-m/SKILL.md content=NSR_43f5d2f452394cb4b2e676a488190f3f_NATIVE_M",
+    "SKILL nsr43f5d2f452-n name=nsr43f5d2f452-n path=<fixture>/home/.claude/skills/nsr43f5d2f452-n/SKILL.md content=NSR_43f5d2f452394cb4b2e676a488190f3f_NATIVE_N",
+    "TOTAL skills=7 matching=4 builtinOpencodeSkill=yes"
+  ]
+}

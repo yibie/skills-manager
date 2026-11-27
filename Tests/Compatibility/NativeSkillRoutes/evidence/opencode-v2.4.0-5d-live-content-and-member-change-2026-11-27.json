@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "harness": "opencode",
+  "readerVersion": "v2.4.0",
+  "scenario": "5d-live-content-and-member-change",
+  "probeID": "opencode-nsr43f5d2f452",
+  "observationMethod": "opencode serve with fixture HOME and XDG_CONFIG_HOME/XDG_DATA_HOME/XDG_STATE_HOME/XDG_CACHE_HOME, curl GET /api/skill after the first non-empty listing",
+  "startedAt": "2026-11-27T04:35:43Z",
+  "testedAt": "2026-11-27T04:35:47Z",
+  "result": "passed",
+  "failureReason": null,
+  "pathSubstitutions": {
+    "<fixture>": "per-run mktemp -d fixture root",
+    "~": "real HOME"
+  },
+  "verbatimOutput": [
+    "PROBE before-change cwd=<fixture>/proj-empty",
+    "SKILL nsr43f5d2f452-a name=nsr43f5d2f452-a path=<fixture>/sm/collections/sm-nsr43f5d2f452/skills/nsr43f5d2f452-a/SKILL.md content=NSR_43f5d2f452394cb4b2e676a488190f3f_LIB_A",
+    "SKILL nsr43f5d2f452-b name=nsr43f5d2f452-b path=<fixture>/sm/collections/sm-nsr43f5d2f452/skills/nsr43f5d2f452-b/SKILL.md content=NSR_43f5d2f452394cb4b2e676a488190f3f_LIB_B",
+    "TOTAL skills=5 matching=2 builtinOpencodeSkill=yes",
+    "CHANGE rewrote nsr43f5d2f452-a SKILL.md with NSR_43f5d2f452394cb4b2e676a488190f3f_LIB_A_EDITED, added member nsr43f5d2f452-c, removed member nsr43f5d2f452-b",
+    "PROBE poll cwd=<fixture>/proj-empty",
+    "SKILL nsr43f5d2f452-a name=nsr43f5d2f452-a path=<fixture>/sm/collections/sm-nsr43f5d2f452/skills/nsr43f5d2f452-a/SKILL.md content=NSR_43f5d2f452394cb4b2e676a488190f3f_LIB_A_EDITED",
+    "SKILL nsr43f5d2f452-c name=nsr43f5d2f452-c path=<fixture>/sm/collections/sm-nsr43f5d2f452/skills/nsr43f5d2f452-c/SKILL.md content=NSR_43f5d2f452394cb4b2e676a488190f3f_LIB_C",
+    "TOTAL skills=5 matching=2 builtinOpencodeSkill=yes",
+    "RESULT changesVisible=yes elapsedSeconds=0.6 samePid=yes"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "harness": "pi",
+  "readerVersion": "1.5.2",
+  "scenario": "3-plugin-and-package-dir",
+  "probeID": "pi-nsr20b1833831",
+  "observationMethod": "Pi DefaultResourceLoader + SettingsManager + ProjectTrustStore from 1.5.2 dist, PI_OFFLINE=1, fixture HOME and PI_CODING_AGENT_DIR",
+  "startedAt": "2026-11-27T04:35:28Z",
+  "testedAt": "2026-11-27T04:35:28Z",
+  "result": "passed",
+  "failureReason": null,
+  "pathSubstitutions": {
+    "<fixture>": "per-run mktemp -d fixture root",
+    "~": "real HOME"
+  },
+  "verbatimOutput": [
+    "PLUGIN_JSON {\"name\":\"sm-nsr20b1833831\",\"version\":\"0.0.1\",\"description\":\"Skills Manager native route canary\"}",
+    "PACKAGE_JSON {\"name\":\"sm-nsr20b1833831\",\"version\":\"0.0.1\",\"pi\":{\"skills\":[\"./skills\"]},\"skillsManager\":{\"managed\":true}}",
+    "PROBE dual-manifest cwd=<fixture>/proj-empty",
+    "TRUST stored=null requiresTrust=false projectTrusted=true",
+    "SKILL nsr20b1833831-a origin=package scope=user source=<fixture>/sm/collections/sm-nsr20b1833831 file=<fixture>/sm/collections/sm-nsr20b1833831/skills/nsr20b1833831-a/SKILL.md desc=Native route canary nsr20b1833831-a. Token NSR_20b1833831554350a47af25a5ce21d36_A.",
+    "SKILL nsr20b1833831-b origin=package scope=user source=<fixture>/sm/collections/sm-nsr20b1833831 file=<fixture>/sm/collections/sm-nsr20b1833831/skills/nsr20b1833831-b/SKILL.md desc=Native route canary nsr20b1833831-b. Token NSR_20b1833831554350a47af25a5ce21d36_B.",
+    "TOTAL skills=2 matching=2 diagnostics=0 settingsErrors=0",
+    "STDERR none"
+  ]
+}
