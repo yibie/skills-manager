@@ -327,7 +327,7 @@ struct ContentView: View {
                         // A partial switch leaves native Collections with the mode still on links.
                         let hasNativeEdges = NativeCollectionService.nativeEdges(modelContext: modelContext)
                             .contains { $0.agentID == harnessID }
-                        Button(isNative ? "\(name): Move Remaining Collections to Native…" : "\(name): Load Natively…") {
+                        Button(isNative ? String(localized: "\(name): Move Remaining Collections to Native…") : String(localized: "\(name): Load Natively…")) {
                             prepareAgentSwitch(harnessID, .toNative, keepLinks: false)
                         }
                         if isNative || hasNativeEdges {
@@ -340,7 +340,7 @@ struct ContentView: View {
                         Divider()
                         let hidden = nativeHarnessSettings.first { $0.harnessID == AmpNativeAdapter.harnessID }?
                             .disableGlobalAgentsSkills == true
-                        Button(hidden ? "Amp: Show ~/.config/agents/skills Again…" : "Amp: Hide ~/.config/agents/skills…") {
+                        Button(hidden ? String(localized: "Amp: Show ~/.config/agents/skills Again…") : String(localized: "Amp: Hide ~/.config/agents/skills…")) {
                             pendingAmpAgentsToggle = !hidden
                         }
                     }
@@ -462,19 +462,17 @@ struct ContentView: View {
             )
         }
         .confirmationDialog(
-            pendingAmpAgentsToggle == true ? "Hide ~/.config/agents/skills in Amp?" : "Show ~/.config/agents/skills in Amp again?",
+            ampToggleTitle,
             isPresented: Binding(get: { pendingAmpAgentsToggle != nil }, set: { if !$0 { pendingAmpAgentsToggle = nil } }),
             titleVisibility: .visible
         ) {
-            Button(pendingAmpAgentsToggle == true ? "Hide" : "Show") {
+            Button(ampToggleButton) {
                 if let enabled = pendingAmpAgentsToggle { setAmpAgentsToggle(enabled) }
                 pendingAmpAgentsToggle = nil
             }
             Button("Cancel", role: .cancel) { pendingAmpAgentsToggle = nil }
         } message: {
-            Text(pendingAmpAgentsToggle == true
-                ? "Sets \(AmpNativeAdapter.disableGlobalAgentsSkillsKey): true in ~/.config/amp/settings.json (backed up first). Amp stops loading every Skill in ~/.config/agents/skills, including Skills of other tools and Collections still on links."
-                : "Removes \(AmpNativeAdapter.disableGlobalAgentsSkillsKey), which Skills Manager set, from ~/.config/amp/settings.json.")
+            Text(ampToggleMessage)
         }
         .sheet(item: $pendingNativeChange) { preview in
             NativeChangePreviewSheet(
@@ -2584,6 +2582,23 @@ struct ContentView: View {
     }
 
     // MARK: - Agent switch
+
+    private var ampToggleTitle: String {
+        pendingAmpAgentsToggle == true
+            ? String(localized: "Hide ~/.config/agents/skills in Amp?")
+            : String(localized: "Show ~/.config/agents/skills in Amp again?")
+    }
+
+    private var ampToggleButton: String {
+        pendingAmpAgentsToggle == true ? String(localized: "Hide") : String(localized: "Show")
+    }
+
+    private var ampToggleMessage: String {
+        let key = AmpNativeAdapter.disableGlobalAgentsSkillsKey
+        return pendingAmpAgentsToggle == true
+            ? String(localized: "Sets \(key): true in ~/.config/amp/settings.json (backed up first). Amp stops loading every Skill in ~/.config/agents/skills, including Skills of other tools and Collections still on links.")
+            : String(localized: "Removes \(key), which Skills Manager set, from ~/.config/amp/settings.json.")
+    }
 
     private func prepareAgentSwitch(_ harnessID: String, _ direction: MountToNativeSwitch.Direction, keepLinks: Bool) {
         do {

@@ -2,7 +2,7 @@
 
 A native macOS app to manage skills across all your coding agents — Claude Code, Cursor, Codex, Gemini CLI, Qwen Code, Roo Code, Continue, OpenHands, OpenClaw, and more.
 
-**Current source version: 2.0.0 (build 200).**
+**Current source version: 2.2.0 (build 220), release candidate.** The latest published release is 2.0.0.
 
 <img src="SkillsManager_Logo.png" width="80" alt="Skills Manager Icon">
 
@@ -17,6 +17,18 @@ A native macOS app to manage skills across all your coding agents — Claude Cod
 *Inspect Collection membership and mounted agents while keeping missing or diverged state visible*
 
 ---
+
+## What's new in 2.2.0
+
+2.2.0 adds Project Bindings and a central skill store. Details, upgrade notes and rollback: [2.2.0 release notes](docs/releases/2.2.0.md).
+
+- **Project Bindings** — bind a Collection to a project folder. Every link, Git exclusion and Reader outcome is previewed and re-checked before it changes.
+- **Library at `~/.skills-manager/library/skills/`** — new installs go there. **Import Skills…** moves Skills you choose into it and leaves a link at the old path, so agents that read that path keep seeing them.
+- **Agent Loading** — Claude Code, Pi, Amp and OpenCode can load Collections from the library through their own config instead of links in their skill folders. The preview lists every config change, every removed link and every other agent that reads the same folder. Switching back restores the links.
+- **Project config destinations** — once an agent loads natively, a Project Binding can write that agent's project config (for example `.claude/settings.local.json`).
+- Config files are edited in place: only the entry changes, comments and formatting stay, and the original is backed up first. Entries Skills Manager did not write are never removed.
+
+Nothing changes on disk at upgrade: every agent stays on links until you choose **Agent Loading → Load Natively…**.
 
 ## What's new in 2.0.0
 
@@ -148,6 +160,7 @@ The macOS app owns the lifecycle:
 - `skills.sh` supplies discovery data only. Installing from Discover downloads the GitHub skill package directly, preserves its scripts/assets, writes it to the managed Library, and creates agent links without requiring Node or `npx`.
 - Skills installed by the Vercel Skills CLI are recognized from its global v3 lock file and managed through that provider when `npx` is available.
 - If that provider is unavailable, an update can move the existing provider copy to Trash and adopt the refreshed package into the managed Library; native removal also clears stale provider metadata.
+- New installs and imported Skills live in `~/.skills-manager/library/skills/`. Each Collection has a directory under `~/.skills-manager/collections/<slug>/`, which native agents load: Claude Code as a local marketplace plugin (`enabledPlugins`, never `claude plugin install`), Pi via `packages`, Amp via `amp.skills.path`, OpenCode via `skills`. Config edits keep every byte outside the entry and are backed up to `~/.skills-manager/backups/`.
 - Unmount removes agent links but keeps the Library copy. Delete from Library is a separate confirmed operation. External OpenClaw/plugin content is moved to macOS Trash rather than permanently deleted.
 
 Built with SwiftUI + Swift 6, SwiftData, macOS 14+.
@@ -187,6 +200,8 @@ The Blessed TUI currently supports:
 - search, detail overlays, full refresh
 - version history with diff and rollback (press `H`)
 - local / plugin differentiation, including Codex plugin cache and Pi package resources
+
+The TUI still installs into the canonical folder and does not list Skills in the 2.2 library (`~/.skills-manager/library/skills/`).
 
 ## Roadmap
 

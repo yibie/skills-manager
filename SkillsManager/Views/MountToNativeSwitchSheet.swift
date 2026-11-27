@@ -19,8 +19,8 @@ struct MountToNativeSwitchSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
                 Text(plan.direction == .toNative
-                    ? "\(agentName) will load these Collections from the Skills Manager library through its own config, instead of links in \(plan.agentSkillsDirectory.path)."
-                    : "\(agentName) will stop loading Collections through its config. Their links in \(plan.agentSkillsDirectory.path) come back.")
+                    ? String(localized: "\(agentName) will load these Collections from the Skills Manager library through its own config, instead of links in \(plan.agentSkillsDirectory.path).")
+                    : String(localized: "\(agentName) will stop loading Collections through its config. Their links in \(plan.agentSkillsDirectory.path) come back."))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -38,7 +38,7 @@ struct MountToNativeSwitchSheet: View {
                             ForEach(plan.blockers, id: \.self) { Text($0).textSelection(.enabled) }
                         }
                     }
-                    Section(plan.direction == .toNative ? "Enable natively" : "Disable natively") {
+                    Section(plan.direction == .toNative ? String(localized: "Enable natively") : String(localized: "Disable natively")) {
                         if plan.changes.isEmpty {
                             Text("No Collection to move.")
                         }
@@ -118,7 +118,7 @@ struct MountToNativeSwitchSheet: View {
                 HStack {
                     Button("Cancel", role: .cancel) { dismiss() }
                     Spacer()
-                    Button(plan.direction == .toNative ? "Switch to Native" : "Switch to Links") {
+                    Button(plan.direction == .toNative ? String(localized: "Switch to Native") : String(localized: "Switch to Links")) {
                         onConfirm()
                         dismiss()
                     }
@@ -127,7 +127,9 @@ struct MountToNativeSwitchSheet: View {
                 }
             }
             .padding(20)
-            .navigationTitle("\(agentName): \(plan.direction == .toNative ? "Load Natively" : "Load Through Links")")
+            .navigationTitle(plan.direction == .toNative
+                ? String(localized: "\(agentName): Load Natively")
+                : String(localized: "\(agentName): Load Through Links"))
         }
         .frame(minWidth: 680, minHeight: 480)
     }
