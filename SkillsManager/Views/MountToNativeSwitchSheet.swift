@@ -97,6 +97,10 @@ struct MountToNativeSwitchSheet: View {
                             Text("\(plan.readerOutcomeChanges.count) project reader outcome(s) change. Review them in the project before confirming.")
                         }
                     }
+                    Section {
+                        Text("A link left by Import Skills at a Skill's old home is never removed here: other agents read it.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     if !plan.protectedLinkNames.isEmpty {
                         Section("Links kept") {
                             Text("Another Collection on links or a Project Binding still uses: \(plan.protectedLinkNames.joined(separator: ", ")).")

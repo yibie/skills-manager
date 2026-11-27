@@ -110,6 +110,24 @@ struct ProjectBindingNativeConfigTests {
     }
 
     @Test
+    func aProjectConfigLinkThatLeavesTheProjectIsNeverEdited() throws {
+        let fixture = try NativeBindingFixture()
+        defer { fixture.remove() }
+        let skill = try fixture.librarySkill("writer")
+        let collection = try fixture.makeCollection([skill])
+        let shared = fixture.root.appendingPathComponent("dotfiles/pi-settings.json")
+        try FileManager.default.createDirectory(at: shared.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "{}".write(to: shared, atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(at: fixture.projectFile("pi").deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: fixture.projectFile("pi"), withDestinationURL: shared)
+
+        let (_, preview, _) = try fixture.bind(collection, harnessID: "pi", skills: [skill], expectClean: false)
+
+        #expect(preview.changeSet.configOperations.first?.blockedReason?.contains("outside the project") == true)
+        #expect(try String(contentsOf: shared, encoding: .utf8) == "{}")
+    }
+
+    @Test
     func membersOutsideTheLibraryBlockTheNativeDestination() throws {
         let fixture = try NativeBindingFixture()
         defer { fixture.remove() }

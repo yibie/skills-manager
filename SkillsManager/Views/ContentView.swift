@@ -134,6 +134,7 @@ struct ContentView: View {
     @State private var pendingNativeChange: NativeCollectionService.Preview?
     @State private var pendingAgentSwitch: MountToNativeSwitch.Plan?
     @State private var pendingImport: ImportRequest?
+    @State private var isSwitchingAgent = false
     @State private var pendingAmpAgentsToggle: Bool?
     @State private var pendingLegacyMountMigration: PendingLegacyMountMigration?
     @State private var pendingProjectBindingSetup: PendingProjectBindingSetup?
@@ -322,16 +323,16 @@ struct ContentView: View {
                 Menu {
                     ForEach(NativeCollectionService.supportedHarnessIDs, id: \.self) { harnessID in
                         let name = AgentRegistry.agent(id: harnessID)?.displayName ?? harnessID
-                        if NativeHarnessSettingsRecord.mode(of: harnessID, in: nativeHarnessSettings) == .native {
-                            Button("\(name): Move Remaining Collections to Native…") {
-                                prepareAgentSwitch(harnessID, .toNative, keepLinks: false)
-                            }
+                        let isNative = NativeHarnessSettingsRecord.mode(of: harnessID, in: nativeHarnessSettings) == .native
+                        // A partial switch leaves native Collections with the mode still on links.
+                        let hasNativeEdges = NativeCollectionService.nativeEdges(modelContext: modelContext)
+                            .contains { $0.agentID == harnessID }
+                        Button(isNative ? "\(name): Move Remaining Collections to Native…" : "\(name): Load Natively…") {
+                            prepareAgentSwitch(harnessID, .toNative, keepLinks: false)
+                        }
+                        if isNative || hasNativeEdges {
                             Button("\(name): Switch Back to Links…") {
                                 prepareAgentSwitch(harnessID, .toMount, keepLinks: false)
-                            }
-                        } else {
-                            Button("\(name): Load Natively…") {
-                                prepareAgentSwitch(harnessID, .toNative, keepLinks: false)
                             }
                         }
                     }
@@ -346,7 +347,7 @@ struct ContentView: View {
                 } label: {
                     Label("Agent Loading", systemImage: "arrow.left.arrow.right")
                 }
-                .disabled(usesUIStateMatrixFixture)
+                .disabled(usesUIStateMatrixFixture || isSwitchingAgent)
                 .help("Move an agent between links and loading from the Skills Manager library")
             }
 
@@ -1294,11 +1295,38 @@ struct ContentView: View {
         )
     }
 
+    /// Each harness's one-time preparation (Claude Code's marketplace registration) runs off the
+    /// main actor first, so the synchronous Project Binding execute finds nothing to prepare.
+    private func prepareNativeHarnesses(_ operations: [ProjectNativeConfigOperation]) async -> String? {
+        let harnessIDs = Set(operations.filter { $0.action == .enable && !$0.isBlocked }.map(\.harnessID))
+        for harnessID in harnessIDs.sorted() {
+            guard let adapter = NativeCollectionService.liveAdapter(harnessID: harnessID),
+                  !adapter.preparationPreview().isEmpty
+            else { continue }
+            do {
+                _ = try await Task.detached { try adapter.prepare() }.value
+            } catch {
+                return error.localizedDescription
+            }
+        }
+        return nil
+    }
+
     private func confirmProjectBinding(_ preview: ProjectBindingConfirmationPreview) {
         guard !usesUIStateMatrixFixture else {
             pendingProjectBindingSetup = nil
             return
         }
+        Task { @MainActor in
+            if let failure = await prepareNativeHarnesses(preview.changeSet.configOperations) {
+                store.errorMessage = failure
+                return
+            }
+            runProjectBinding(preview)
+        }
+    }
+
+    private func runProjectBinding(_ preview: ProjectBindingConfirmationPreview) {
         do {
             let report = try ProjectBindingService.confirmBindingAndExecute(
                 preview,
@@ -1957,6 +1985,16 @@ struct ContentView: View {
     }
 
     private func executeBatch(_ preview: ProjectBindingBatchPreview) {
+        Task { @MainActor in
+            if let failure = await prepareNativeHarnesses(preview.changeSet.configOperations) {
+                store.errorMessage = failure
+                return
+            }
+            runBatch(preview)
+        }
+    }
+
+    private func runBatch(_ preview: ProjectBindingBatchPreview) {
         do {
             let result = try ProjectBindingService.executeBatchLifecycle(
                 preview,
@@ -2560,7 +2598,9 @@ struct ContentView: View {
     }
 
     private func executeAgentSwitch(_ plan: MountToNativeSwitch.Plan) {
+        isSwitchingAgent = true
         Task { @MainActor in
+            defer { isSwitchingAgent = false }
             do {
                 guard let switcher = MountToNativeSwitch.live(
                     harnessID: plan.harnessID, modelContext: modelContext, skills: store.skills,

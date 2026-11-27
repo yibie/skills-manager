@@ -290,6 +290,17 @@ enum ProjectNativeConfigPlanner {
                     notices.append(.init(projectID: target.projectID, collectionID: collection.id, harnessID: target.harnessID, text: status))
                 }
             }
+            // A project config file that is a link leading outside the project would be edited
+            // at its target, for example a dotfiles copy shared by every project.
+            let rootPath = ConfigFileWriter.canonicalURL(root).path + "/"
+            let outside = change.edits.map { ConfigFileWriter.canonicalURL($0.snapshot.url).path }
+                .filter { !$0.hasPrefix(rootPath) }
+            if !outside.isEmpty {
+                operations.append(blocked(
+                    "\(outside.joined(separator: ", ")) is outside the project: the project's config file is a link. Skills Manager does not edit a file outside the project through a Project Binding."
+                ))
+                continue
+            }
             guard !change.isNoOp else { continue }
 
             var notes: [String] = []

@@ -57,6 +57,8 @@ enum LegacyMountPreservationReason: Equatable, Sendable {
     case unknownReaderImpact(String)
     case officialLinkNotReady
     case referencedAtLegacyDestination
+    /// An import left this link where the Skill used to live; agents still read it there.
+    case importBackLink
 }
 
 struct LegacyMountPreservation: Equatable, Sendable {
@@ -318,6 +320,10 @@ enum LegacyMountMigrationService {
                     ))
                 }
             case .cleanupLegacyLinks:
+                guard !LibraryBackLinks.isBackLink(URL(fileURLWithPath: change.legacyLinkPath)) else {
+                    preserved.append(LegacyMountPreservation(linkPath: change.legacyLinkPath, reason: .importBackLink))
+                    continue
+                }
                 guard releaseGateSatisfied else {
                     preserved.append(LegacyMountPreservation(
                         linkPath: change.legacyLinkPath,

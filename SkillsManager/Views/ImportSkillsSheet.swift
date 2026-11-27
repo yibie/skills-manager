@@ -137,7 +137,7 @@ struct ImportSkillsSheet: View {
     private func reviewView(_ preview: LibraryImportPreview) -> some View {
         List {
             Section {
-                Text("Agents that read a Skill's old folder keep loading it through the link, even when you turn a Collection off. Remove the link by hand to hide it there.")
+                Text("Agents that read a Skill's old folder keep loading it through the link, even when you turn a Collection off. Removing that link by hand hides it there, but also breaks any other link that still names the old path.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             ForEach(preview.rows, id: \.candidate.id) { row in
