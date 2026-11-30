@@ -51,6 +51,32 @@ struct LibraryImportTests {
     }
 
     @Test
+    func twoRecordsForOneSkillMergeIntoOne() async throws {
+        let fixture = try ImportFixture()
+        defer { fixture.remove() }
+        try fixture.makeSkill(at: fixture.claudeSkills.appendingPathComponent("twin"))
+        let before = try #require(await fixture.scan().first { $0.name == "twin" })
+        #expect(before.id != before.persistenceID)
+        fixture.context.insert(SkillRecord(skillID: before.id, isStarred: true, installState: "installed"))
+        let notes = SkillRecord(skillID: before.persistenceID, isStarred: false, installState: "installed")
+        notes.notes = "keep"
+        fixture.context.insert(notes)
+        try fixture.context.save()
+
+        let service = fixture.service()
+        let candidate = try #require(service.candidates(skills: [before]).first)
+        let preview = try service.preview(selected: [candidate.id], candidates: [candidate], skills: [before])
+        let result = service.execute(preview, skills: try await fixture.scan())
+
+        #expect(result.imported == ["twin"])
+        let records = try fixture.context.fetch(FetchDescriptor<SkillRecord>())
+        #expect(records.count == 1)
+        #expect(records.first?.skillID == candidate.newID)
+        #expect(records.first?.isStarred == true)
+        #expect(records.first?.notes == "keep")
+    }
+
+    @Test
     func aLinkChainMovesTheRealDirectoryAndKeepsResolving() async throws {
         let fixture = try ImportFixture()
         defer { fixture.remove() }

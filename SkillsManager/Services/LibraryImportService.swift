@@ -334,7 +334,8 @@ struct LibraryImportService {
         }
 
         let records = try modelContext.fetch(FetchDescriptor<SkillRecord>())
-        let existing = records.first { $0.skillID == newID }
+        // SkillRecord.skillID is unique: the first renamed record absorbs every later match.
+        var existing = records.first { $0.skillID == newID }
         for record in records where oldIDs.contains(record.skillID) && record.skillID != newID {
             if let existing {
                 existing.isStarred = existing.isStarred || record.isStarred
@@ -343,6 +344,7 @@ struct LibraryImportService {
                 modelContext.delete(record)
             } else {
                 record.skillID = newID
+                existing = record
             }
         }
 

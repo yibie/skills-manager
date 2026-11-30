@@ -451,7 +451,22 @@ private struct Document {
             return [Edit(range: lower..<upper, text: "")]
         }
         if index > 0, let previousComma = items[index - 1].comma {
-            return [Edit(range: previousComma..<item.end, text: "")]
+            // Remove only the comma and the item itself, so a comment after the previous item
+            // stays byte for byte.
+            var lower = item.start
+            if isOnOwnLine(item.start) {
+                lower = lineStart(of: item.start)
+                if lower > previousComma + 1, bytes[lower - 1] == UInt8(ascii: "\n") { lower -= 1 }
+                if lower > previousComma + 1, bytes[lower - 1] == UInt8(ascii: "\r") { lower -= 1 }
+            } else {
+                while lower > previousComma + 1, bytes[lower - 1] == UInt8(ascii: " ") || bytes[lower - 1] == UInt8(ascii: "\t") {
+                    lower -= 1
+                }
+            }
+            return [
+                Edit(range: lower..<item.end, text: ""),
+                Edit(range: previousComma..<(previousComma + 1), text: ""),
+            ]
         }
         // The only item, without a trailing comma.
         let afterSpaces = skipSpaces(from: item.end)

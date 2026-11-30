@@ -552,6 +552,27 @@ struct ProjectBindingChangeSet: Equatable, Sendable {
     var configNotices: [ProjectNativeConfigNotice] = []
 }
 
+extension ProjectBindingChangeSet {
+    /// Same links, exclusions, conflicts and config operations, ignoring the file text each
+    /// config operation was planned against. A global Amp change rewrites the user-level list
+    /// mirrored in bound project files, which changes that text but not what this set does.
+    func sameEffect(as other: ProjectBindingChangeSet) -> Bool {
+        func configShape(_ set: ProjectBindingChangeSet) -> [String] {
+            set.configOperations.map { "\($0.key) blocked:\($0.isBlocked)" }
+        }
+        return linksToCreate == other.linksToCreate
+            && linksToRemove == other.linksToRemove
+            && linksToRetarget == other.linksToRetarget
+            && excludeEntriesToAdd == other.excludeEntriesToAdd
+            && excludeEntriesToRemove == other.excludeEntriesToRemove
+            && conflicts == other.conflicts
+            && unavailableProjects == other.unavailableProjects
+            && unresolvedOwnedLinks == other.unresolvedOwnedLinks
+            && readerOutcomes == other.readerOutcomes
+            && configShape(self) == configShape(other)
+    }
+}
+
 struct ProjectBindingConfirmationPreview: Equatable, Sendable {
     let intent: ProjectBindingIntentSnapshot
     let changeSet: ProjectBindingChangeSet
@@ -4571,13 +4592,16 @@ enum ProjectBindingService {
             installedCodexVersion: installedCodexVersion,
             fileManager: fileManager
         )
+        let nativeEdgesNow = NativeCollectionService.nativeEdges(modelContext: modelContext)
         return GlobalMountReaderImpactPreview(
             collectionID: collection.id,
             agentID: agentID,
             desiredMounted: desiredMounted,
             expectedMemberSkillIDs: collection.memberSkillIDs,
+            // Native edges are disabled through config, not unmounted, so they are not expected here.
             expectedMountedAgentIDs: collection.mountedAgentIDs.filter {
                 !previouslyRemovedAgentIDs.contains($0)
+                    && !nativeEdgesNow.contains(CollectionMountIntentEdge(collectionID: collection.id, agentID: $0))
             }.sorted(),
             previouslyRemovedAgentIDs: previouslyRemovedAgentIDs.sorted(),
             resolvedGlobalDestinationPath: physicalGlobalDestination.standardizedFileURL.path,

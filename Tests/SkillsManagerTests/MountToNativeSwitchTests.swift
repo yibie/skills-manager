@@ -114,6 +114,34 @@ struct MountToNativeSwitchTests {
     }
 
     @Test
+    func aSharedLinkStaysWhileAnotherCollectionHoldingItStaysOnLinks() async throws {
+        let fixture = try SwitchFixture()
+        defer { fixture.remove() }
+        try fixture.native.writeSettings("{}")
+        let alpha = try fixture.native.librarySkill("alpha")
+        let beta = try fixture.native.librarySkill("beta")
+        let first = try fixture.mountedCollection("First", [alpha])
+        let second = try fixture.mountedCollection("Second", [alpha, beta])
+        // Claude Code does not load Second, so Second keeps its links.
+        let failing = second.slug
+        let respond = try #require(fixture.native.runner.respond)
+        fixture.native.runner.respond = { arguments in
+            if Array(arguments.prefix(2)) == ["plugin", "details"], arguments[2].hasPrefix(failing) {
+                return (1, "Plugin \"\(arguments[2])\" not found.")
+            }
+            return respond(arguments)
+        }
+
+        let plan = try fixture.switcher().plan(.toNative, skills: [alpha, beta])
+        let result = try await fixture.switcher().execute(plan, skills: [alpha, beta])
+
+        #expect(result.switched == [first.id])
+        #expect(result.failed.map(\.0) == [second.id])
+        #expect(fixture.links() == ["alpha", "beta"])
+        #expect(!result.modeChanged)
+    }
+
+    @Test
     func aCheckThatCannotDecideAlsoKeepsTheLinks() async throws {
         let fixture = try SwitchFixture(detailsGarbled: true)
         defer { fixture.remove() }

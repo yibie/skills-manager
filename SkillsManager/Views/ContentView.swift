@@ -1776,7 +1776,7 @@ struct ContentView: View {
                     compatibility: try projectBindingCompatibility()
                 )
                 guard fresh.globalMountReaderImpacts == preview.globalMountReaderImpacts,
-                      fresh.removal.changeSet == preview.removal.changeSet
+                      fresh.removal.changeSet.sameEffect(as: preview.removal.changeSet)
                 else {
                     refreshCollectionMountStatuses()
                     pendingProjectLifecycle = .deleteCollection(collectionName: fresh.expectedName, preview: fresh, unmountFirst: unmountFirst)

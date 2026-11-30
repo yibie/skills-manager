@@ -368,13 +368,7 @@ struct MountToNativeSwitch {
         var result = Result()
         var writtenFiles = Set<String>()
         let collections = try modelContext.fetch(FetchDescriptor<CollectionRecord>())
-
-        if let toggle = previewed.toggleEdit {
-            let backups = (service.adapter as? AmpNativeAdapter)?.backupRoot ?? ConfigFileWriter.defaultBackupRoot
-            _ = try ConfigFileWriter(backupRoot: backups).write(toggle.newText, replacing: toggle.snapshot)
-            if let record = try settingsRecord() { record.disableGlobalAgentsSkills = nil }
-            writtenFiles.insert(toggle.snapshot.url.path)
-        }
+        let edgesBefore = NativeCollectionService.nativeEdges(modelContext: modelContext)
 
         for change in previewed.changes {
             guard let collection = collections.first(where: { $0.id == change.collectionID }) else { continue }
@@ -412,8 +406,28 @@ struct MountToNativeSwitch {
         switch previewed.direction {
         case .toNative:
             let switched = Set(result.switched)
-            for removal in previewed.linkRemovals where switched.contains(removal.collectionID) {
+            // A Collection that failed or kept its links is still on Mount: its members keep
+            // their links, even when the preview credited the removal to a switched Collection.
+            let stillProtected = CollectionSupport.protectedMountedMemberIDs(
+                atDestinationOf: harnessID,
+                excluding: Set(switched.map { CollectionMountIntentEdge(collectionID: $0, agentID: harnessID) }),
+                collections: collections,
+                skills: skills,
+                importedPaths: importedPaths,
+                nativeEdges: edgesBefore
+            )
+            for removal in previewed.linkRemovals {
+                let removable = collections.contains { collection in
+                    switched.contains(collection.id)
+                        && CollectionSupport.resolveMemberIDs(collection.memberSkillIDs, skills: skills)
+                            .members.contains { $0.persistenceID == removal.skillID }
+                }
+                guard removable else { continue }
                 guard let member = skills.first(where: { $0.persistenceID == removal.skillID }) else { continue }
+                if stillProtected.contains(removal.skillID) {
+                    result.keptLinks.append(removal.linkName)
+                    continue
+                }
                 let report = ActivationService.unmount(skills: [member], agentSkillsDir: agentSkillsDirectory, canonicalDir: canonicalDirectory)
                 if report.changed.isEmpty {
                     result.keptLinks.append(removal.linkName)
@@ -427,6 +441,24 @@ struct MountToNativeSwitch {
             }
 
         case .toMount:
+            // Clear Amp's hiding toggle only once every disable succeeded; a partial switch back
+            // stays native and keeps the user's setting.
+            // The disables may have rewritten the same file, so plan the toggle again here.
+            if previewed.toggleEdit != nil, result.failed.isEmpty, let amp = service.adapter as? AmpNativeAdapter {
+                switch ampAgentsToggle(amp) {
+                case .none:
+                    break
+                case let .clear(toggle):
+                    do {
+                        _ = try ConfigFileWriter(backupRoot: amp.backupRoot).write(toggle.newText, replacing: toggle.snapshot)
+                        if let record = try settingsRecord() { record.disableGlobalAgentsSkills = nil }
+                    } catch {
+                        result.failed.append((UUID(), "\(AmpNativeAdapter.disableGlobalAgentsSkillsKey): \(error.localizedDescription)"))
+                    }
+                case let .blocked(reason):
+                    result.failed.append((UUID(), reason))
+                }
+            }
             let switched = Set(result.switched)
             for collectionID in previewed.remounts where switched.contains(collectionID) {
                 guard let collection = collections.first(where: { $0.id == collectionID }) else { continue }

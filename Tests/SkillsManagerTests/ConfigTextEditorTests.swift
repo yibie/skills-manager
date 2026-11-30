@@ -199,6 +199,18 @@ struct ConfigTextEditorTests {
     }
 
     @Test
+    func removingTheLastElementKeepsTheCommentBeforeIt() throws {
+        let text = "{\n  \"s\": [\n    \"a\", // keep me\n    \"b\"\n  ]\n}"
+        #expect(try ConfigTextEditor.removeString("b", fromArrayAt: ["s"], in: text)
+            == "{\n  \"s\": [\n    \"a\" // keep me\n  ]\n}")
+        #expect(try ConfigTextEditor.removeString("b", fromArrayAt: ["s"], in: #"{"s": ["a", "b"]}"#)
+            == #"{"s": ["a"]}"#)
+        let crlf = "{\r\n  \"s\": [\r\n    \"a\",\r\n    \"b\"\r\n  ]\r\n}"
+        #expect(try ConfigTextEditor.removeString("b", fromArrayAt: ["s"], in: crlf)
+            == "{\r\n  \"s\": [\r\n    \"a\"\r\n  ]\r\n}")
+    }
+
+    @Test
     func removeEveryDuplicateString() throws {
         #expect(try ConfigTextEditor.removeString("a", fromArrayAt: ["s"], in: #"{"s": ["a", "b", "a"]}"#)
             == #"{"s": ["b"]}"#)
