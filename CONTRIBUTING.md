@@ -9,7 +9,7 @@ Issues and PRs are welcome. This document covers the development setup and the c
   - `Services/` — business logic (SkillStore is the central state hub)
   - `Adapters/` — agent registry and per-agent scanners
   - `Views/` — SwiftUI views
-- `tui/` — the terminal UI (blessed; see `tui/docs/blessed-engine.md` before touching keyboard handling)
+- `tui/` — the terminal UI (blessed; list navigation is hand-written through `onGlobalKey` in `tui/src/app-blessed.ts`, so do not turn on the list widget's own `keys`/`vi` handling)
 - `Tests/` — swift-testing suites for the app
 
 ## Build and run

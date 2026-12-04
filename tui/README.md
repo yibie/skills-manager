@@ -65,7 +65,6 @@ skills-manager
 ## Docs
 
 - `BLESSED.md` — implementation notes and behavior details
-- `docs/blessed-engine.md` — engineering notes
 
 ## License
 

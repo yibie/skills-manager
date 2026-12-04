@@ -1,6 +1,6 @@
 # Native skill route compatibility evidence
 
-The central skill store (spec `docs/superpowers/specs/2026-11-23-central-skill-store-design.md`)
+The central skill store (spec `docs/superpowers/specs/2026-11-23-central-skill-store-design.md`, removed from the tree in the agent-text audit; read it with `git show 16ed6344:docs/superpowers/specs/2026-11-23-central-skill-store-design.md`)
 enables a Collection by writing a harness's own config so the harness reads skills from
 `~/.skills-manager/`. No skill is copied into a harness skills directory. Each harness route is
 qualified by repeatable canaries before its adapter may ship.

@@ -13,6 +13,21 @@ if grep -rnE '\btry!|\bas!' SkillsManager/Views; then
   FAILED=1
 fi
 
+# The TUI help line keeps two spaces between hints.
+if ! python3 - tui/src/app-blessed.ts <<'PY'
+import re, sys
+src = open(sys.argv[1]).read()
+m = re.search(r"const navigationLine = '([^']*)'", src)
+if not m:
+    sys.exit("navigationLine not found")
+bad = [i for i in (x.start() for x in re.finditer(r"\{bold\}", m.group(1))) if i and m.group(1)[max(0, i - 2):i] != "  "]
+sys.exit(1 if bad else 0)
+PY
+then
+  print -u2 "check-agent-rules: separate each hint in tui navigationLine with two spaces"
+  FAILED=1
+fi
+
 # The TUI must type-check.
 if [[ -d tui/node_modules ]]; then
   if ! (cd tui && npx --no-install tsc --noEmit -p .); then
