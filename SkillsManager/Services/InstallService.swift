@@ -197,7 +197,8 @@ struct SkillLifecycleService: Sendable {
                     skillID: skillID,
                     sourceRef: skill.provenance.sourceRef,
                     installedAt: Date(),
-                    contentHash: canonicalContentHash(canonical)
+                    contentHash: canonicalContentHash(canonical),
+                    legacySkillID: skill.provenance.legacySkillID
                 ).write(to: canonical)
             }
         }
@@ -679,12 +680,10 @@ private struct ManagedSkillManifest: Codable {
     /// last component of its `skillPath`.
     static let legacyLockSkillID = "SKILL.md"
 
-    /// Set when `load` repaired a pre-2.2 `skillID`; not written back.
+    /// The pre-2.2 `skillID`, kept so stars, notes and Collection members stored under the
+    /// old shared ID still resolve after a takeover, an import or an update rewrites the
+    /// manifest. Optional: 2.0 ignores it.
     var legacySkillID: String? = nil
-
-    private enum CodingKeys: String, CodingKey {
-        case sourceURL, skillID, sourceRef, installedAt, contentHash
-    }
 
     static func load(from directory: URL) -> ManagedSkillManifest? {
         let url = directory.appendingPathComponent(fileName)
@@ -931,7 +930,8 @@ enum LibraryImportManifest {
             skillID: skillID,
             sourceRef: provenance.sourceRef,
             installedAt: Date(),
-            contentHash: canonicalContentHash(directory)
+            contentHash: canonicalContentHash(directory),
+            legacySkillID: provenance.legacySkillID
         ).write(to: directory)
         return true
     }

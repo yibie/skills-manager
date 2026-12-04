@@ -307,6 +307,36 @@ struct LibraryImportTests {
         #expect(after.persistenceID == oldID)
     }
 
+    /// A Skills CLI Skill whose star sits on the pre-2.2 shared ID keeps it after import: the
+    /// manifest written at import carries the old ID.
+    @Test
+    func thePre22SharedIDSurvivesImport() async throws {
+        let fixture = try ImportFixture()
+        defer { fixture.remove() }
+        try fixture.makeSkill(at: fixture.claudeSkills.appendingPathComponent("remote"))
+        var skill = try #require(await fixture.scan().first { $0.name == "remote" })
+        skill.provenance = SkillProvenance(
+            provider: .skillsCLI, sourceURL: URL(string: "https://github.com/owner/repo")!,
+            skillID: "remote", legacySkillID: "SKILL.md")
+        let shared = "github:owner/repo:SKILL.md"
+        #expect(skill.legacyPersistenceID == shared)
+        fixture.context.insert(SkillRecord(skillID: shared, isStarred: true, installState: "installed"))
+        try fixture.context.save()
+
+        let service = fixture.service()
+        let candidate = try #require(service.candidates(skills: [skill]).first)
+        let result = service.execute(try service.preview(selected: [candidate.id], candidates: [candidate], skills: [skill]), skills: [skill])
+        #expect(result.imported == ["remote"])
+
+        let after = try #require(await fixture.scan().first { $0.name == "remote" })
+        #expect(after.storeRoot == .library)
+        #expect(after.legacyPersistenceID == shared)
+        // The shared record is untouched, so the star still reads through the alias.
+        let records = try fixture.context.fetch(FetchDescriptor<SkillRecord>())
+        #expect(records.map(\.skillID) == [shared])
+        #expect(SkillRecord.recordForStarWrite(for: after, in: fixture.context).isStarred)
+    }
+
     @Test
     func aBackLinkAndItsLibraryEntryAreNotAConflict() async throws {
         let fixture = try ImportFixture()
