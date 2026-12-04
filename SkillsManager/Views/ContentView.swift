@@ -2716,6 +2716,14 @@ struct ContentView: View {
                 collection.memberSkillIDs = reconciled
             }
         }
+        // Project link rows on a pre-2.2 shared GitHub ID: the link's name says which Skill.
+        let rows = (try? modelContext.fetch(FetchDescriptor<ManagedProjectLinkRecord>())) ?? []
+        for row in rows {
+            if let skillID = CollectionSupport.reconciledLinkSkillID(row.skillID, linkPath: row.linkPath, skills: store.skills),
+               skillID != row.skillID {
+                row.skillID = skillID
+            }
+        }
     }
 
     private func refreshSkillsCommand() {

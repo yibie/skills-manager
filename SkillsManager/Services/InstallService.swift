@@ -128,8 +128,8 @@ struct SkillLifecycleService: Sendable {
                 annotated.provenance = Self.trustedProvenance(ManagedSkillManifest.load(from: canonicalPath))
                     ?? SkillProvenance(provider: .skillsManager, sourceURL: nil, skillID: skill.name)
             } else if isSkillsCLIInstallation(skill),
-                      let entry = lock?.entry(for: skill.name) {
-                annotated.provenance = entry.provenance(skillName: skill.name)
+                      let (key, entry) = lock?.keyedEntry(for: skill.name) {
+                annotated.provenance = entry.provenance(lockKey: key)
             } else {
                 annotated.provenance = inferredProvenance(for: skill)
             }
@@ -598,15 +598,21 @@ private struct SkillsCLILockfile: Decodable {
             case ref
         }
 
-        func provenance(skillName: String) -> SkillProvenance {
+        /// The Skill's ID is its lock key: the name Skills CLI installs it under, `skills add
+        /// --skill` accepts, and the Discover catalog lists. Before 2.2 it was the last component
+        /// of `skillPath`, which is `SKILL.md` for every Skill, so all Skills of one repo shared
+        /// one ID. That value stays as `legacySkillID` so stored references still resolve.
+        func provenance(lockKey: String) -> SkillProvenance {
             let url = sourceURL.hasPrefix("/")
                 ? URL(fileURLWithPath: sourceURL)
                 : URL(string: sourceURL)
+            let legacy = skillPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? lockKey
             return SkillProvenance(
                 provider: .skillsCLI,
                 sourceURL: url,
-                skillID: skillPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? skillName,
-                sourceRef: ref
+                skillID: lockKey,
+                sourceRef: ref,
+                legacySkillID: legacy == lockKey ? nil : legacy
             )
         }
     }
@@ -620,8 +626,12 @@ private struct SkillsCLILockfile: Decodable {
     }
 
     func entry(for skillName: String) -> Entry? {
+        keyedEntry(for: skillName)?.1
+    }
+
+    func keyedEntry(for skillName: String) -> (String, Entry)? {
         let safeName = SymlinkInstaller.sanitize(skillName)
-        return skills.first { SymlinkInstaller.sanitize($0.key) == safeName }?.value
+        return skills.first { SymlinkInstaller.sanitize($0.key) == safeName }.map { ($0.key, $0.value) }
     }
 
     static func removeEntry(named skillName: String, from url: URL) throws {
@@ -660,14 +670,33 @@ private struct ManagedSkillManifest: Codable {
             provider: .skillsManager,
             sourceURL: sourceURL,
             skillID: skillID,
-            sourceRef: sourceRef
+            sourceRef: sourceRef,
+            legacySkillID: legacySkillID
         )
+    }
+
+    /// The `skillID` written before 2.2 for a Skills CLI Skill taken over or imported: the
+    /// last component of its `skillPath`.
+    static let legacyLockSkillID = "SKILL.md"
+
+    /// Set when `load` repaired a pre-2.2 `skillID`; not written back.
+    var legacySkillID: String? = nil
+
+    private enum CodingKeys: String, CodingKey {
+        case sourceURL, skillID, sourceRef, installedAt, contentHash
     }
 
     static func load(from directory: URL) -> ManagedSkillManifest? {
         let url = directory.appendingPathComponent(fileName)
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(Self.self, from: data)
+        guard let data = try? Data(contentsOf: url),
+              var manifest = try? JSONDecoder().decode(Self.self, from: data)
+        else { return nil }
+        // Repaired on read; a scan never writes. The directory is named after the Skill.
+        if manifest.skillID == legacyLockSkillID {
+            manifest.legacySkillID = manifest.skillID
+            manifest.skillID = directory.lastPathComponent
+        }
+        return manifest
     }
 
     func write(to directory: URL) throws {

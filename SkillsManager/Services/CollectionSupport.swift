@@ -37,6 +37,16 @@ enum CollectionSupport {
         resolveMemberIDs(ids, skills: skills).reconciledIDs
     }
 
+    /// The current ID for a project link row stored under a pre-2.2 shared GitHub ID: the
+    /// Skill that shares it and whose link name the row carries. Nil when none matches.
+    static func reconciledLinkSkillID(_ id: String, linkPath: String, skills: [Skill]) -> String? {
+        guard !skills.contains(where: { $0.persistenceID == id }) else { return nil }
+        let name = URL(fileURLWithPath: linkPath).lastPathComponent
+        return skills.first {
+            $0.legacyPersistenceID == id && SymlinkInstaller.sanitize($0.name) == name
+        }?.persistenceID
+    }
+
     static func memberID(_ id: String, matches skill: Skill, skills: [Skill]) -> Bool {
         guard let resolved = resolveMemberID(id, skills: skills) else { return false }
         return resolved.persistenceID == skill.persistenceID || resolved.id == skill.id
@@ -126,6 +136,10 @@ enum CollectionSupport {
         }
         if let legacy = skills.first(where: { $0.id == id }) {
             return legacy
+        }
+        // A pre-2.2 shared GitHub ID: the first Skill, as it resolved before.
+        if let shared = skills.first(where: { $0.legacyPersistenceID == id }) {
+            return shared
         }
 
         guard let migratedUniversalID = migratedUniversalID(from: id) else {

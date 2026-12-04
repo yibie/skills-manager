@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import Testing
 @testable import SkillsManager
 
@@ -831,6 +832,68 @@ struct EnvironmentAndNetworkingTests {
         #expect(annotated.first?.canUpdate == true)
     }
 
+    /// Real lock shapes: a nested path, a directory that differs from the key, and a repo-root
+    /// Skill. Before 2.2 every one of them got `skillID` "SKILL.md", shared within a repo.
+    @Test
+    func skillsCLISkillsOfOneRepoGetDistinctIDsFromTheirLockKeys() throws {
+        let home = FileManager.default.temporaryDirectory
+            .appendingPathComponent("skills-cli-ids-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let lockFile = home.appendingPathComponent(".agents/.skill-lock.json")
+        try FileManager.default.createDirectory(at: lockFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try """
+        {
+          "version": 3,
+          "skills": {
+            "twitter-x-posts": {"sourceUrl": "https://github.com/example/marketing.git", "skillPath": "skills/platforms/x/SKILL.md"},
+            "cold-start-strategy": {"sourceUrl": "https://github.com/example/marketing.git", "skillPath": "skills/strategies/cold-start/SKILL.md"},
+            "recall": {"sourceUrl": "https://github.com/example/recall.git", "skillPath": "SKILL.md"}
+          }
+        }
+        """.write(to: lockFile, atomically: true, encoding: .utf8)
+        let skills = ["twitter-x-posts", "cold-start-strategy", "recall"].map { name -> Skill in
+            var skill = makeLocalSkill(id: "universal:\(name)", baseDescription: "")
+            skill.name = name
+            skill.directoryPath = home.appendingPathComponent(".agents/skills/\(name)")
+            skill.filePath = skill.directoryPath.appendingPathComponent("SKILL.md")
+            return skill
+        }
+
+        let annotated = SkillLifecycleService(home: home, environment: [:]).annotate(skills)
+
+        #expect(annotated.map(\.provenance.skillID) == ["twitter-x-posts", "cold-start-strategy", "recall"])
+        #expect(Set(annotated.map(\.persistenceID)).count == 3)
+        let marketing = annotated.prefix(2)
+        // Both still answer to the ID they shared before 2.2.
+        #expect(marketing.map(\.legacyPersistenceID) == Array(repeating: "github:example/marketing:SKILL.md", count: 2))
+        #expect(marketing.allSatisfy { $0.persistenceID != $0.legacyPersistenceID })
+    }
+
+    @Test
+    func aManifestWithThePre22SkillIDIsRepairedOnRead() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("manifest-repair-\(UUID().uuidString)/cavecrew")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
+        let file = directory.appendingPathComponent(SymlinkInstaller.managedManifestName)
+        try #"{"sourceURL":"https://github.com/example/caveman","skillID":"SKILL.md","installedAt":0}"#
+            .write(to: file, atomically: true, encoding: .utf8)
+        let before = try String(contentsOf: file, encoding: .utf8)
+
+        var skill = makeLocalSkill(id: "universal:cavecrew", baseDescription: "")
+        skill.name = "cavecrew"
+        skill.directoryPath = directory
+        skill.filePath = directory.appendingPathComponent("SKILL.md")
+        skill.canonicalPath = directory
+        let annotated = try #require(SkillLifecycleService(home: directory, environment: [:]).annotate([skill]).first)
+
+        #expect(annotated.provenance.skillID == "cavecrew")
+        #expect(annotated.persistenceID == "github:example/caveman:cavecrew")
+        #expect(annotated.legacyPersistenceID == "github:example/caveman:SKILL.md")
+        // A scan never writes.
+        #expect(try String(contentsOf: file, encoding: .utf8) == before)
+    }
+
     @Test
     func skillsCLILockDoesNotClaimSameNamedManualSkill() throws {
         let home = FileManager.default.temporaryDirectory
@@ -1492,4 +1555,58 @@ private func expectProviderLink(_ link: URL, pointsTo target: URL) throws {
 private func expectSkillsCLILockCleared(_ lockFile: URL) throws {
     let lock = try String(contentsOf: lockFile, encoding: .utf8)
     #expect(lock.contains("managed-skill") == false)
+}
+
+/// Stored references on the pre-2.2 shared GitHub ID keep resolving after the fix.
+@MainActor
+struct LegacySharedGitHubIDTests {
+    private func skill(_ name: String) -> Skill {
+        var skill = makeLocalSkill(id: "universal:\(name)", baseDescription: "")
+        skill.name = name
+        skill.directoryPath = URL(fileURLWithPath: "/tmp/legacy-ids/\(name)")
+        skill.filePath = skill.directoryPath.appendingPathComponent("SKILL.md")
+        skill.provenance = SkillProvenance(
+            provider: .skillsCLI, sourceURL: URL(string: "https://github.com/example/caveman"),
+            skillID: name, legacySkillID: "SKILL.md")
+        return skill
+    }
+
+    private let shared = "github:example/caveman:SKILL.md"
+
+    @Test
+    func aMemberOnTheSharedIDResolvesToTheFirstSkillAsBefore() {
+        let skills = [skill("cavecrew"), skill("caveman")]
+        let resolution = CollectionSupport.resolveMemberIDs([shared], skills: skills)
+        #expect(resolution.missingIDs.isEmpty)
+        #expect(resolution.reconciledIDs == ["github:example/caveman:cavecrew"])
+    }
+
+    @Test
+    func aLinkRowOnTheSharedIDFollowsItsLinkName() {
+        let skills = [skill("cavecrew"), skill("caveman")]
+        #expect(CollectionSupport.reconciledLinkSkillID(shared, linkPath: "/p/.agents/skills/caveman", skills: skills)
+            == "github:example/caveman:caveman")
+        #expect(CollectionSupport.reconciledLinkSkillID(shared, linkPath: "/p/.agents/skills/other", skills: skills) == nil)
+        #expect(CollectionSupport.reconciledLinkSkillID("github:example/caveman:caveman", linkPath: "/p/x/caveman", skills: skills) == nil)
+    }
+
+    @Test
+    func starringOneSkillCopiesTheSharedRecordSoTheOthersKeepIt() throws {
+        let schema = SkillsManagerSchema.current
+        let context = ModelContext(try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]))
+        let old = SkillRecord(skillID: shared, isStarred: true, installState: "installed")
+        old.notes = "keep"
+        context.insert(old)
+        try context.save()
+
+        let first = SkillRecord.recordForStarWrite(for: skill("cavecrew"), in: context)
+        first.isStarred = false
+        let second = SkillRecord.recordForStarWrite(for: skill("caveman"), in: context)
+        try context.save()
+
+        #expect(first.skillID == "github:example/caveman:cavecrew")
+        #expect(second.skillID == "github:example/caveman:caveman")
+        #expect(second.isStarred && second.notes == "keep")
+        #expect(old.skillID == shared && old.isStarred)
+    }
 }

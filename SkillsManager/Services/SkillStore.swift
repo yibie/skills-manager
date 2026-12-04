@@ -349,6 +349,7 @@ final class SkillStore {
         let nameCounts = Dictionary(grouping: skills, by: \.name).mapValues(\.count)
         for index in skills.indices {
             let record = lookup[skills[index].persistenceID] ?? lookup[skills[index].id]
+                ?? skills[index].legacyPersistenceID.flatMap { lookup[$0] }
             let sharedFallback = record == nil
                 && nameCounts[skills[index].name] == 1
                 && sharedStarred.contains(skills[index].name)

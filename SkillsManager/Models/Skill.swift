@@ -39,6 +39,21 @@ extension SkillRecord {
             }
         }
 
+        // A pre-2.2 GitHub ID may be shared by several Skills of one repo: copy, never rename,
+        // so the others keep what it says.
+        if let sharedID = skill.legacyPersistenceID {
+            let sharedDescriptor = FetchDescriptor<SkillRecord>(
+                predicate: #Predicate { $0.skillID == sharedID }
+            )
+            if let shared = try? modelContext.fetch(sharedDescriptor).first {
+                let record = SkillRecord(skillID: persistenceID, isStarred: shared.isStarred, installState: shared.installState)
+                record.installedAt = shared.installedAt
+                record.notes = shared.notes
+                modelContext.insert(record)
+                return record
+            }
+        }
+
         let record = SkillRecord(
             skillID: persistenceID,
             installState: skill.installState.rawValue
@@ -112,6 +127,18 @@ struct Skill: Identifiable, Hashable, Sendable {
         let url = isDedicatedDirectory ? directoryPath : filePath
         return "path:\(url.resolvingSymlinksInPath().standardizedFileURL.path)"
     }
+
+    /// The persistence ID before 2.2, when it differs: Skills from one Skills CLI repo all got
+    /// `github:<repo>:SKILL.md`. Stored stars, Collection members and project link rows may
+    /// still carry it, and several Skills may share it.
+    var legacyPersistenceID: String? {
+        guard let sourceURL = provenance.trustedGitHubRepoIdentity,
+              let legacy = provenance.legacySkillID?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !legacy.isEmpty
+        else { return nil }
+        let id = "github:\(sourceURL):\(legacy)"
+        return id == persistenceID ? nil : id
+    }
 }
 
 /// The managed root a Skill's real directory lives in.
@@ -152,6 +179,8 @@ struct SkillProvenance: Codable, Hashable, Sendable {
     var sourceURL: URL?
     var skillID: String?
     var sourceRef: String? = nil
+    /// The pre-2.2 `skillID` when it differs (see `SkillsCLILockfile.Entry.provenance`).
+    var legacySkillID: String? = nil
 
     static let manual = SkillProvenance(provider: .manual, sourceURL: nil, skillID: nil)
 
