@@ -59,6 +59,26 @@ struct MountToNativeSwitchTests {
     }
 
     @Test
+    func aSingleCollectionListsTheMarketplaceRemovalOnce() async throws {
+        let fixture = try SwitchFixture()
+        defer { fixture.remove() }
+        try fixture.native.writeSettings("{}")
+        let alpha = try fixture.native.librarySkill("alpha")
+        _ = try fixture.mountedCollection("Only", [alpha])
+        let switcher = fixture.switcher()
+        _ = try await switcher.execute(try switcher.plan(.toNative, skills: [alpha]), skills: [alpha])
+
+        let back = try switcher.plan(.toMount, skills: [alpha])
+        let removal = ["plugin", "marketplace", "remove", "skills-manager"]
+        let perCollection: [NativeFollowUpCommand] = back.changes.flatMap { $0.change?.followUps ?? [] }
+        let all: [[String]] = (perCollection + back.batchFollowUps).map(\.arguments)
+        #expect(all.filter { $0 == removal }.count == 1)
+        let restored = try await switcher.execute(back, skills: [alpha])
+        #expect(restored.failed.isEmpty)
+        #expect(fixture.native.runner.calls.map(\.arguments).filter { $0 == removal }.count == 1)
+    }
+
+    @Test
     func keptLinksKeepTheBareNames() async throws {
         let fixture = try SwitchFixture()
         defer { fixture.remove() }

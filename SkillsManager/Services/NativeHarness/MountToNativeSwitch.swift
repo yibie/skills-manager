@@ -241,11 +241,14 @@ struct MountToNativeSwitch {
                 let remaining = try service.ledger().filter { row in
                     row.harnessID == harnessID && !native.contains { $0.id == row.collectionID && row.scope == NativeConfigScope.global.storageName }
                 }
-                if remaining.isEmpty {
-                    batchFollowUps.append(.init(
-                        arguments: ["plugin", "marketplace", "remove", ClaudeCodeNativeAdapter.marketplaceName],
-                        summary: "Unregister the \(ClaudeCodeNativeAdapter.marketplaceName) marketplace: no Collection uses it"
-                    ))
+                let removal = NativeFollowUpCommand(
+                    arguments: ["plugin", "marketplace", "remove", ClaudeCodeNativeAdapter.marketplaceName],
+                    summary: "Unregister the \(ClaudeCodeNativeAdapter.marketplaceName) marketplace: no Collection uses it"
+                )
+                // With one Collection its own disable already lists the removal; say it once.
+                let listed = changes.contains { $0.change?.followUps.contains { $0.arguments == removal.arguments } == true }
+                if remaining.isEmpty, !listed {
+                    batchFollowUps.append(removal)
                 }
             }
             if let amp = service.adapter as? AmpNativeAdapter {

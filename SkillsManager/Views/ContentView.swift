@@ -129,6 +129,10 @@ struct ContentView: View {
     @State private var isAgentDocTargetsPresented = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var projectPickerPurpose: ProjectPickerPurpose?
+    /// The purpose of a picker that just closed. SwiftUI may clear `isPresented` before it calls
+    /// the completion handler (seen on macOS 27), so the handler must not rely on
+    /// `projectPickerPurpose` alone.
+    @State private var closedProjectPickerPurpose: ProjectPickerPurpose?
     @State private var pendingProjectLifecycle: PendingProjectLifecycleAction?
     @State private var pendingGlobalMountReaderImpact: GlobalMountReaderImpactPreview?
     @State private var pendingNativeChange: NativeCollectionService.Preview?
@@ -255,7 +259,12 @@ struct ContentView: View {
         .fileImporter(
             isPresented: Binding(
                 get: { projectPickerPurpose != nil },
-                set: { if !$0 { projectPickerPurpose = nil } }
+                set: {
+                    if !$0 {
+                        closedProjectPickerPurpose = projectPickerPurpose
+                        projectPickerPurpose = nil
+                    }
+                }
             ),
             allowedContentTypes: [.folder]
         ) { result in
@@ -1072,8 +1081,9 @@ struct ContentView: View {
     // MARK: - Collections
 
     private func handleProjectPickerResult(_ result: Result<URL, Error>) {
-        guard let purpose = projectPickerPurpose else { return }
+        guard let purpose = projectPickerPurpose ?? closedProjectPickerPurpose else { return }
         projectPickerPurpose = nil
+        closedProjectPickerPurpose = nil
         switch result {
         case let .success(url):
             switch purpose {
