@@ -22,10 +22,10 @@ enum AgentDocTargetState: String, Codable, Sendable {
 
     var label: String {
         switch self {
-        case .inSync: "In sync"
-        case .outOfSync: "Out of sync"
-        case .notSynced: "Not synced"
-        case .missingEntryFile: "Missing file"
+        case .inSync: String(localized: "In sync")
+        case .outOfSync: String(localized: "Out of sync")
+        case .notSynced: String(localized: "Not synced")
+        case .missingEntryFile: String(localized: "Missing file")
         }
     }
 }

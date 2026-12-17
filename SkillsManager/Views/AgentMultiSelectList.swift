@@ -5,7 +5,7 @@ struct AgentMultiSelectList: View {
     @Binding var selected: Set<String>
     @State private var refreshToken = UUID()
 
-    var emptyDescription = "Import a known coding agent folder to manage it here."
+    var emptyDescription = String(localized: "Import a known coding agent folder to manage it here.")
 
     private var installedAgents: [AgentDefinition] {
         _ = refreshToken
@@ -72,8 +72,8 @@ struct AgentMultiSelectList: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "Import"
-        panel.message = "Choose the skills folder used by \(agent.displayName)."
+        panel.prompt = String(localized: "Import")
+        panel.message = String(localized: "Choose the skills folder used by \(agent.displayName).")
         panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser
 
         guard panel.runModal() == .OK, let url = panel.url else { return }

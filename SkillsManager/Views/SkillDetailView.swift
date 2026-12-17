@@ -127,7 +127,7 @@ private struct DetailContent: View {
                 SkillMetaBadge(text: "v\(version)")
             }
             if skill.isDescriptionTranslated {
-                SkillMetaBadge(text: "Translated", tint: .blue)
+                SkillMetaBadge(text: String(localized: "Translated"), tint: .blue)
             }
             sourceBadge
             if let storeRoot = skill.storeRoot {
@@ -144,11 +144,11 @@ private struct DetailContent: View {
     private var sourceBadge: some View {
         let label: String
         switch skill.source {
-        case .local:                          label = "Local"
+        case .local:                          label = String(localized: "Local")
         case .openClaw:                       label = "OpenClaw"
-        case .symlinked:                      label = "Symlinked"
+        case .symlinked:                      label = String(localized: "Symlinked")
         case .plugin(let pluginSource, _):    label = pluginSource
-        case .projectLocal:                   label = "Project"
+        case .projectLocal:                   label = String(localized: "Project")
         }
         return SkillMetaBadge(text: label)
     }
@@ -210,7 +210,7 @@ private struct DetailContent: View {
             onToggleStar()
         } label: {
             Label(
-                skill.isStarred ? "Unstar" : "Star",
+                skill.isStarred ? String(localized: "Unstar") : String(localized: "Star"),
                 systemImage: skill.isStarred ? "star.fill" : "star"
             )
         }

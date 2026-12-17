@@ -177,12 +177,12 @@ struct LibraryImportService {
         }
         switch skill.provenance.provider {
         case .skillsCLI, .openClaw:
-            return .warning("Owned by \(skill.provenance.provider.displayName). Its updater may replace the back-link with a fresh copy; the library copy then stops updating and a duplicate appears.")
+            return .warning(String(localized: "Owned by \(skill.provenance.provider.displayName). Its updater may replace the back-link with a fresh copy; the library copy then stops updating and a duplicate appears."))
         default:
             break
         }
         if !SymlinkInstaller.isManagedCanonicalDirectory(real) {
-            return .warning("Not installed by Skills Manager. If another tool installed it, that tool's updater may replace the back-link with a fresh copy; the library copy then stops updating and a duplicate appears.")
+            return .warning(String(localized: "Not installed by Skills Manager. If another tool installed it, that tool's updater may replace the back-link with a fresh copy; the library copy then stops updating and a duplicate appears."))
         }
         return .ready
     }

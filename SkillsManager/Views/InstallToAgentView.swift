@@ -32,7 +32,7 @@ struct InstallToAgentView: View {
             Divider()
 
             HStack {
-                Text(selected.isEmpty ? "Select agents above" : "\(selected.count) agent\(selected.count == 1 ? "" : "s") selected")
+                Text(selected.isEmpty ? String(localized: "Select agents above") : String(localized: "\(selected.count) selected"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()

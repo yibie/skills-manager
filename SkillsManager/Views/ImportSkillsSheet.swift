@@ -129,7 +129,7 @@ struct ImportSkillsSheet: View {
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         let added = service.candidates(inFolder: folder).filter { new in !candidates.contains { $0.id == new.id } }
         candidates += added
-        if added.isEmpty { errorMessage = "No Skill folders with a SKILL.md were found in \(folder.path)." }
+        if added.isEmpty { errorMessage = String(localized: "No Skill folders with a SKILL.md were found in \(folder.path).") }
     }
 
     // MARK: Review

@@ -37,6 +37,33 @@ struct LocalizationTests {
         }
     }
 
+    /// A key whose placeholder types differ from the code's (`%@` for an Int) is never found, and a
+    /// translation with the wrong placeholders prints garbage. Both languages are checked whole.
+    @Test
+    func everyTranslationKeepsItsPlaceholders() throws {
+        let appBundle = Bundle(for: SkillStore.self)
+        let english = try strings("en", in: appBundle)
+        let chinese = try strings("zh-Hans", in: appBundle)
+        #expect(Set(english.keys).subtracting(chinese.keys).isEmpty)
+        for (key, value) in Array(english) + Array(chinese) {
+            #expect(orderedPlaceholders(key) == orderedPlaceholders(value), "Placeholder mismatch for: \(key)")
+        }
+    }
+
+    private func strings(_ language: String, in appBundle: Bundle) throws -> [String: String] {
+        let url = try #require(appBundle.url(
+            forResource: "Localizable", withExtension: "strings", subdirectory: nil, localization: language))
+        return try #require(NSDictionary(contentsOf: url) as? [String: String])
+    }
+
+    /// Placeholder types in argument order: `%2$@ %1$lld` gives `["lld", "@"]`.
+    private func orderedPlaceholders(_ value: String) -> [String] {
+        value.matches(of: /%(?:([0-9]+)\$)?(lld|@)/).enumerated()
+            .map { index, match in (match.1.flatMap { Int($0) } ?? index + 1, String(match.2)) }
+            .sorted { $0.0 < $1.0 }
+            .map(\.1)
+    }
+
     private func localizationBundle(_ language: String, in appBundle: Bundle) -> Bundle? {
         guard let path = appBundle.path(forResource: language, ofType: "lproj") else { return nil }
         return Bundle(path: path)
@@ -193,6 +220,27 @@ struct LocalizationTests {
             "Git tracks this file. A commit shares these paths with everyone who clones the project.",
             "%@ project config is not applied yet. Reapply to write it.",
             "Blocked",
+            "Library",
+            "Preview explicit Project Binding changes",
+            "%@: Skills Manager mounts it into the same folder.",
+            "%@ reads this folder. %@",
+            "%@ may read this folder. %@",
+            "Amp scans ~/.claude/skills.",
+            "Not verified.",
+            "Owned by %@. Its updater may replace the back-link with a fresh copy; the library copy then stops updating and a duplicate appears.",
+            "Not installed by Skills Manager. If another tool installed it, that tool's updater may replace the back-link with a fresh copy; the library copy then stops updating and a duplicate appears.",
+            "Discard",
+            "Remove via Skills CLI",
+            "Delete from Library",
+            "Uninstall",
+            "Move Plugin Cache to Trash",
+            "Move OpenClaw Skill to Trash",
+            "%@ “%@”?",
+            "Skills Manager will ask Skills CLI to remove this skill, then rescan every agent location.",
+            "This permanently deletes the canonical Library copy and removes its managed links from agents. Collection unmounting does not delete the Library copy.",
+            "This removes the current installation.",
+            "This moves the cached plugin skill to Trash. Reinstalling or refreshing the plugin may restore it.",
+            "This moves the OpenClaw skill from its current location to Trash.",
         ]
     }
 

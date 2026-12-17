@@ -150,8 +150,8 @@ enum SkillStoreRoot: String, Hashable, Sendable {
 
     var displayName: String {
         switch self {
-        case .library: "Library"
-        case .canonical: "Canonical"
+        case .library: String(localized: "Library")
+        case .canonical: String(localized: "Canonical")
         }
     }
 }
@@ -167,8 +167,8 @@ enum SkillManagementProvider: String, Codable, Hashable, Sendable {
         switch self {
         case .skillsManager: "Skills Manager"
         case .skillsCLI: "Skills CLI"
-        case .manual: "External"
-        case .plugin: "Plugin"
+        case .manual: String(localized: "External")
+        case .plugin: String(localized: "Plugin")
         case .openClaw: "OpenClaw"
         }
     }

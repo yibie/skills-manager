@@ -270,6 +270,20 @@ struct ProjectBindingPresentationTests {
         #expect(projectBindingValidationFailureRoute(.replaced) == .error)
     }
 
+    @Test(arguments: [GitExcludeState.off, .notGitRepository])
+    func previewOmitsGitExclusionsThatWillNotBeWritten(state: GitExcludeState) {
+        let diff = gitExcludeEntryDiff(GitExcludeProbe(
+            projectID: UUID(),
+            state: state,
+            currentEntries: [],
+            desiredEntries: ["/.claude/settings.local.json"],
+            edit: nil
+        ))
+
+        #expect(diff.added.isEmpty)
+        #expect(diff.removed.isEmpty)
+    }
+
     private var compatibilityDiagnostic: ReaderDiagnostic {
         ReaderDiagnostic(
             readerID: "codex",

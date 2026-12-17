@@ -569,6 +569,10 @@ func projectBindingValidationFailureRoute(
 }
 
 func gitExcludeEntryDiff(_ probe: GitExcludeProbe) -> GitExcludeEntryDiff {
+    // Nothing is written in these states, but the probe still carries the entries it would want.
+    if probe.state == .off || probe.state == .notGitRepository {
+        return GitExcludeEntryDiff(added: [], removed: [])
+    }
     let current = Set(probe.currentEntries)
     let desired = Set(probe.desiredEntries)
     return GitExcludeEntryDiff(

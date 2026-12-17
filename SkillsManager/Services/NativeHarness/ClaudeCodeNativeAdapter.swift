@@ -2,7 +2,7 @@ import Foundation
 
 /// Claude Code reads a Collection as a plugin of the local `skills-manager` marketplace.
 /// Enable writes `enabledPlugins."<slug>@skills-manager": true` and nothing else: no
-/// `claude plugin install`, so no cache copy (plan §1.5, Phase 0).
+/// `claude plugin install` (plan §1.5, Phase 0). Claude Code may still write an install record.
 struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
     static let harnessID = "claude-code"
     static let marketplaceName = AgentRegistry.skillsManagerMarketplaceName
@@ -95,7 +95,7 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
             ) }
         guard registered == nil else { return [] }
         return [
-            "Register \(marketplaceRoot.path) as the Claude Code marketplace \"\(Self.marketplaceName)\" (claude plugin marketplace add). Claude Code adds extraKnownMarketplaces.\(Self.marketplaceName) to \(settingsFile.path).",
+            String(localized: "Register \(marketplaceRoot.path) as the Claude Code marketplace \"\(Self.marketplaceName)\" (claude plugin marketplace add). Claude Code adds extraKnownMarketplaces.\(Self.marketplaceName) to \(settingsFile.path)."),
         ]
     }
 
@@ -222,14 +222,14 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
             case .global where hasInstallRecord(key):
                 change.followUps = [.init(
                     arguments: ["plugin", "uninstall", key, "--scope", "user"],
-                    summary: "Clear Claude Code's install record for \(key)"
+                    summary: String(localized: "Clear Claude Code's install record for \(key)")
                 )]
             case let .project(_, root) where hasLocalInstallRecord(key, projectRoot: root):
                 // Run from the project: `--scope local` means the working directory's project.
                 // Without a record it fails with `not installed in local scope` (Task 0).
                 change.followUps = [.init(
                     arguments: ["plugin", "uninstall", key, "--scope", "local"],
-                    summary: "Clear Claude Code's local install record for \(key)",
+                    summary: String(localized: "Clear Claude Code's local install record for \(key)"),
                     workingDirectory: root
                 )]
             default:
@@ -247,7 +247,7 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
             if !otherOwned && !otherKeys {
                 change.followUps.append(.init(
                     arguments: ["plugin", "marketplace", "remove", Self.marketplaceName],
-                    summary: "Unregister the \(Self.marketplaceName) marketplace: no Collection uses it"
+                    summary: String(localized: "Unregister the \(Self.marketplaceName) marketplace: no Collection uses it")
                 ))
             }
         }

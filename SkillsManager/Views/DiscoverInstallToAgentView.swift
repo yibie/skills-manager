@@ -32,7 +32,7 @@ struct DiscoverInstallToAgentView: View {
             Divider()
 
             HStack {
-                Text(selected.isEmpty ? "Select install targets" : "\(selected.count) target\(selected.count == 1 ? "" : "s") selected")
+                Text(selected.isEmpty ? String(localized: "Select install targets") : String(localized: "\(selected.count) selected"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()

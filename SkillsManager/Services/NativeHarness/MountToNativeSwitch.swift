@@ -243,7 +243,7 @@ struct MountToNativeSwitch {
                 }
                 let removal = NativeFollowUpCommand(
                     arguments: ["plugin", "marketplace", "remove", ClaudeCodeNativeAdapter.marketplaceName],
-                    summary: "Unregister the \(ClaudeCodeNativeAdapter.marketplaceName) marketplace: no Collection uses it"
+                    summary: String(localized: "Unregister the \(ClaudeCodeNativeAdapter.marketplaceName) marketplace: no Collection uses it")
                 )
                 // With one Collection its own disable already lists the removal; say it once.
                 let listed = changes.contains { $0.change?.followUps.contains { $0.arguments == removal.arguments } == true }
@@ -295,11 +295,11 @@ struct MountToNativeSwitch {
         switch harnessID {
         case ClaudeCodeNativeAdapter.harnessID:
             // Measured (2.1.332): Claude Code deduplicates by real path, and the bare link wins.
-            "The old links stay. Claude Code loads each of these once, under its bare name, not as <collection>:<name>, because the link and the Collection point at the same folder: \(names.joined(separator: ", "))."
+            String(localized: "The old links stay. Claude Code loads each of these once, under its bare name, not as <collection>:<name>, because the link and the Collection point at the same folder: \(names.joined(separator: ", ")).")
         case AmpNativeAdapter.harnessID:
-            "The old links stay, and Amp loads its native folder first, so it keeps using the linked copy of: \(names.joined(separator: ", "))."
+            String(localized: "The old links stay, and Amp loads its native folder first, so it keeps using the linked copy of: \(names.joined(separator: ", ")).")
         default:
-            "The old links stay, so this agent may list these twice: \(names.joined(separator: ", "))."
+            String(localized: "The old links stay, so this agent may list these twice: \(names.joined(separator: ", ")).")
         }
     }
 
@@ -350,9 +350,9 @@ struct MountToNativeSwitch {
         }.map { DirectoryReader(agentID: $0.id, displayName: $0.displayName, evidence: .sameFolder) }
         let cross: [String: [(String, DirectoryReader.Evidence)]] = [
             ClaudeCodeNativeAdapter.harnessID: [
-                ("amp", .measured("Amp scans ~/.claude/skills (spec §5, Phase 0).")),
-                ("opencode", .unmeasured("Spec §4.4 lists OpenCode as a reader; not measured here.")),
-                ("cursor", .unmeasured("Spec §4.4 lists Cursor as a reader; not measured here.")),
+                ("amp", .measured(String(localized: "Amp scans ~/.claude/skills."))),
+                ("opencode", .unmeasured(String(localized: "Not verified."))),
+                ("cursor", .unmeasured(String(localized: "Not verified."))),
             ],
         ]
         for (id, evidence) in cross[harnessID] ?? [] where !readers.contains(where: { $0.agentID == id }) {

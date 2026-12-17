@@ -51,15 +51,15 @@ enum SkillSearch {
     static func sourceName(for skill: Skill) -> String {
         switch skill.source {
         case .local:
-            "Local"
+            String(localized: "Local")
         case .openClaw:
             "OpenClaw"
         case .symlinked:
-            "Symlinked"
+            String(localized: "Symlinked")
         case .plugin(let pluginSource, _):
             pluginSource
         case .projectLocal:
-            "Project"
+            String(localized: "Project")
         }
     }
 

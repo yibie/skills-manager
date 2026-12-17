@@ -15,8 +15,8 @@ struct NativeChangePreviewSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
                 Text(preview.action == .enable
-                    ? "\(harnessName) will load \(preview.collectionName) from Skills Manager. No Skill is copied."
-                    : "\(harnessName) will stop loading \(preview.collectionName). Skills stay in the library.")
+                    ? String(localized: "\(harnessName) will load \(preview.collectionName) from Skills Manager. No Skill is copied.")
+                    : String(localized: "\(harnessName) will stop loading \(preview.collectionName). Skills stay in the library."))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -75,7 +75,7 @@ struct NativeChangePreviewSheet: View {
                 HStack {
                     Button("Cancel", role: .cancel) { dismiss() }
                     Spacer()
-                    Button(preview.action == .enable ? "Enable" : "Disable") {
+                    Button(preview.action == .enable ? String(localized: "Enable") : String(localized: "Disable")) {
                         onConfirm()
                         dismiss()
                     }
@@ -84,7 +84,7 @@ struct NativeChangePreviewSheet: View {
                 }
             }
             .padding(20)
-            .navigationTitle(preview.action == .enable ? "Enable in \(harnessName)" : "Disable in \(harnessName)")
+            .navigationTitle(preview.action == .enable ? String(localized: "Enable in \(harnessName)") : String(localized: "Disable in \(harnessName)"))
         }
         .frame(minWidth: 620, minHeight: 360)
     }
@@ -100,9 +100,9 @@ struct NativeChangePreviewSheet: View {
 
 func nativeRefusalReasonText(_ reason: MaterializeReport.Refusal.Reason) -> String {
     switch reason {
-    case .outsideLibrary: "not in the Skills Manager library"
-    case .nameCollision: "another member has the same name"
-    case .occupiedByForeignEntry: "the Collection folder holds a file with this name"
+    case .outsideLibrary: String(localized: "not in the Skills Manager library")
+    case .nameCollision: String(localized: "another member has the same name")
+    case .occupiedByForeignEntry: String(localized: "the Collection folder holds a file with this name")
     }
 }
 
@@ -111,16 +111,19 @@ func nativeEditText(_ edit: NativeConfigEdit) -> String {
         let file = edit.snapshot.url.path
         switch edit.operation {
         case let .setBool(path, value):
-            return "Set \(path.joined(separator: ".")) = \(value) in \(file) (original backed up)"
+            return String(localized: "Set \(path.joined(separator: ".")) = \(String(value)) in \(file) (original backed up)")
         case let .removeKey(path):
-            return "Remove \(path.joined(separator: ".")) from \(file) (original backed up)"
+            return String(localized: "Remove \(path.joined(separator: ".")) from \(file) (original backed up)")
         case let .appendString(path, value):
-            return "Add \"\(value)\" to \(path.joined(separator: ".")) in \(file) (original backed up)"
+            return String(localized: "Add \"\(value)\" to \(path.joined(separator: ".")) in \(file) (original backed up)")
         case let .removeString(path, value):
-            return "Remove \"\(value)\" from \(path.joined(separator: ".")) in \(file) (original backed up)"
+            return String(localized: "Remove \"\(value)\" from \(path.joined(separator: ".")) in \(file) (original backed up)")
         case let .setString(path, value):
             let previous = (try? edit.snapshot.text).flatMap { try? ConfigTextEditor.string(at: path, in: $0) }
-            let from = previous.map { " from \"\($0)\"" } ?? ""
-            return "Set \(path.joined(separator: "."))\(from) to \"\(value)\" in \(file) (original backed up)"
+            let key = path.joined(separator: ".")
+            guard let previous else {
+                return String(localized: "Set \(key) to \"\(value)\" in \(file) (original backed up)")
+            }
+            return String(localized: "Set \(key) from \"\(previous)\" to \"\(value)\" in \(file) (original backed up)")
         }
 }

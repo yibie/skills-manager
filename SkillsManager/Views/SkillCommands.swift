@@ -30,7 +30,7 @@ struct SkillCommands: Commands {
 
             Divider()
 
-            Button(actions?.isStarred == true ? "Unstar" : "Star") { actions?.toggleStar?() }
+            Button(actions?.isStarred == true ? String(localized: "Unstar") : String(localized: "Star")) { actions?.toggleStar?() }
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(actions?.toggleStar == nil)
         }

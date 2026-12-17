@@ -2,6 +2,27 @@
 
 All notable changes to Skills Manager will be documented in this file.
 
+## [2.2.0] - Unreleased
+
+Full notes: `docs/releases/2.2.0.md`.
+
+### Added
+
+- Project Bindings: bind a Collection to a project folder, with a preview of every link, Git exclusion and Reader outcome. Built as 2.1, which was never released.
+- Central skill library in `~/.skills-manager/library/skills/`, and **Import Skills** to move existing Skills into it.
+- **Agent Loading**: Claude Code, Pi, Amp and OpenCode can load Collections through their own config instead of links, at user level or per project.
+- Simplified Chinese for the new flows, and for older windows that were still partly in English.
+
+### Changed
+
+- New installs go to the central library. Existing Skills stay where they are until you import them.
+- Each Skill installed through Skills CLI has its own ID. Stars, notes and Collection members saved under the old shared ID still resolve.
+
+### Fixed
+
+- Deleting a Skill from a list now shows its confirmation on macOS 27. Before, nothing happened.
+- The Project Binding preview no longer lists Git exclusions when Git exclusion management is off.
+
 ## [2.0.0] - 2026-08-04
 
 ### Changed

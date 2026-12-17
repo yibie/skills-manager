@@ -25,6 +25,7 @@ struct DiscoverView: View {
     @State private var searchErrorMessage: String?
     @State private var selectedSource: String?
     @State private var isSourceMenuHovered = false
+    @State private var pendingRemoval: DiscoverSkill?
 
     private var activeSearchText: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -53,12 +54,12 @@ struct DiscoverView: View {
 
     private var emptyStateDescription: String {
         if let searchErrorMessage, !activeSearchText.isEmpty {
-            return "Search failed: \(searchErrorMessage)"
+            return String(localized: "Search failed: \(searchErrorMessage)")
         }
         if activeSearchText.isEmpty {
-            return "No discoverable skills loaded from skills.sh."
+            return String(localized: "No discoverable skills loaded from skills.sh.")
         }
-        return "No skills match \"\(searchText)\"."
+        return String(localized: "No skills match \"\(searchText)\".")
     }
 
     var body: some View {
@@ -131,11 +132,11 @@ struct DiscoverView: View {
             Divider()
 
             if isLoading || isSearching {
-                ProgressView(isSearching ? "Searching skills.sh..." : "Loading skills.sh...")
+                ProgressView(isSearching ? String(localized: "Searching skills.sh...") : String(localized: "Loading skills.sh..."))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if filtered.isEmpty {
                 ContentUnavailableView(
-                    activeSearchText.isEmpty ? "No Skills" : "No Results",
+                    activeSearchText.isEmpty ? String(localized: "No Skills") : String(localized: "No Results"),
                     systemImage: "magnifyingglass",
                     description: Text(emptyStateDescription)
                 )
@@ -149,7 +150,7 @@ struct DiscoverView: View {
                             onLoadDetail: { Task { await onLoadDetail(entry) } },
                             onTry: { Task { await onTry(entry) } },
                             onInstall: { Task { await onInstall(entry) } },
-                            onUninstall: { Task { await onUninstall(entry) } }
+                            onRequestRemoval: { pendingRemoval = entry }
                         )
                         .listRowSeparator(.hidden)
                         .tag(entry.id)
@@ -160,6 +161,20 @@ struct DiscoverView: View {
         }
         .searchable(text: $searchText, prompt: "Search all skills.sh...")
         .navigationTitle("Discover")
+        // Outside the List: an alert attached to a row never appears on macOS 27.
+        .alert(
+            "Remove “\(pendingRemoval?.name ?? "")” from Library?",
+            isPresented: Binding(
+                get: { pendingRemoval != nil },
+                set: { if !$0 { pendingRemoval = nil } }
+            ),
+            presenting: pendingRemoval
+        ) { entry in
+            Button("Cancel", role: .cancel) {}
+            Button("Remove", role: .destructive) { Task { await onUninstall(entry) } }
+        } message: { _ in
+            Text("The detected lifecycle provider will remove this skill and its managed agent links.")
+        }
         .onChange(of: filtered.map(\.id)) {
             if let selectedSkillID, !filtered.contains(where: { $0.id == selectedSkillID }) {
                 self.selectedSkillID = nil
@@ -228,8 +243,7 @@ private struct DiscoverSkillRow: View {
     let onLoadDetail: () -> Void
     let onTry: () -> Void
     let onInstall: () -> Void
-    let onUninstall: () -> Void
-    @State private var isConfirmingRemoval = false
+    let onRequestRemoval: () -> Void
 
     var body: some View {
         SkillCard(
@@ -237,25 +251,23 @@ private struct DiscoverSkillRow: View {
             description: entry.summary ?? ""
         ) {
             if entry.isDescriptionTranslated {
-                SkillMetaBadge(text: "Translated", tint: .blue)
+                SkillMetaBadge(text: String(localized: "Translated"), tint: .blue)
             }
             if isInstalled {
-                SkillMetaBadge(text: "Installed", tint: .green)
+                SkillMetaBadge(text: String(localized: "Installed"), tint: .green)
             } else if match == .sameNameOnly {
-                SkillMetaBadge(text: "Same name in library", maxWidth: 150)
+                SkillMetaBadge(text: String(localized: "Same name in library"), maxWidth: 150)
             }
             SkillMetaBadge(text: sourceLabel, maxWidth: 96)
             SkillMetaBadge(text: compactInstalls, maxWidth: 84)
         } actions: {
             HStack(spacing: 8) {
-                Button(isInstalled ? "Try Again" : "Try", action: onTry)
+                Button(isInstalled ? String(localized: "Try Again") : String(localized: "Try"), action: onTry)
                     .buttonStyle(.bordered)
                     .controlSize(.small)
 
                 if isInstalled {
-                    Button("Remove from Library…") {
-                        isConfirmingRemoval = true
-                    }
+                    Button("Remove from Library…", action: onRequestRemoval)
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .tint(.red)
@@ -281,12 +293,6 @@ private struct DiscoverSkillRow: View {
                 onLoadDetail()
             }
         }
-        .alert("Remove “\(entry.name)” from Library?", isPresented: $isConfirmingRemoval) {
-            Button("Cancel", role: .cancel) {}
-            Button("Remove", role: .destructive, action: onUninstall)
-        } message: {
-            Text("The detected lifecycle provider will remove this skill and its managed agent links.")
-        }
     }
 
     private var isInstalled: Bool {
@@ -302,12 +308,12 @@ private struct DiscoverSkillRow: View {
         switch entry.installs {
         case 1_000_000...:
             let value = Double(entry.installs) / 1_000_000
-            return "\(value.formatted(.number.precision(.fractionLength(value >= 10 ? 0 : 1))))M installs"
+            return String(localized: "\(value.formatted(.number.precision(.fractionLength(value >= 10 ? 0 : 1))))M installs")
         case 1_000...:
             let value = Double(entry.installs) / 1_000
-            return "\(value.formatted(.number.precision(.fractionLength(value >= 100 ? 0 : 1))))K installs"
+            return String(localized: "\(value.formatted(.number.precision(.fractionLength(value >= 100 ? 0 : 1))))K installs")
         default:
-            return "\(entry.installs.formatted()) installs"
+            return String(localized: "\(entry.installs.formatted()) installs")
         }
     }
 }
@@ -431,9 +437,9 @@ private struct DiscoverDetailContent: View {
                 HStack(spacing: 8) {
                     detailBadge("skills.sh")
                     if entry.isDescriptionTranslated {
-                        detailBadge("Translated", tint: .blue)
+                        detailBadge(String(localized: "Translated"), tint: .blue)
                     }
-                    detailBadge("\(entry.installs.formatted()) installs")
+                    detailBadge(String(localized: "\(entry.installs.formatted()) installs"))
                     detailBadge(entry.skillId)
                 }
 
@@ -449,13 +455,13 @@ private struct DiscoverDetailContent: View {
                 .controlSize(.small)
 
                 if let summary = entry.summary, !summary.isEmpty {
-                    detailSection("Summary") {
+                    detailSection(String(localized: "Summary")) {
                         Text(summary)
                             .textSelection(.enabled)
                     }
                 }
 
-                detailSection("Alternative CLI Command") {
+                detailSection(String(localized: "Alternative CLI Command")) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Skills Manager installs this skill natively. Use this command only when working outside the app.")
                             .font(.caption)
@@ -470,19 +476,19 @@ private struct DiscoverDetailContent: View {
                 }
 
                 if let excerpt = entry.readmeExcerpt, !excerpt.isEmpty {
-                    detailSection("SKILL.md Excerpt") {
+                    detailSection(String(localized: "SKILL.md Excerpt")) {
                         Text(excerpt)
                             .textSelection(.enabled)
                     }
                 } else {
-                    detailSection("SKILL.md Excerpt") {
+                    detailSection(String(localized: "SKILL.md Excerpt")) {
                         Text("Loading detail content…")
                             .foregroundStyle(.secondary)
                     }
                 }
 
                 if !installActivities.isEmpty {
-                    detailSection("Install Activity") {
+                    detailSection(String(localized: "Install Activity")) {
                         DiscoverInstallActivityPanel(
                             activities: installActivities,
                             selectedSkillID: entry.id
@@ -802,10 +808,10 @@ struct DiscoverTryView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 12) {
                             if let summary = skill.summary, !summary.isEmpty {
-                                contextBlock(title: "Summary", body: summary)
+                                contextBlock(title: String(localized: "Summary"), body: summary)
                             }
                             if let excerpt = skill.readmeExcerpt, !excerpt.isEmpty {
-                                contextBlock(title: "SKILL.md Excerpt", body: excerpt)
+                                contextBlock(title: String(localized: "SKILL.md Excerpt"), body: excerpt)
                             }
                         }
                     }
@@ -881,7 +887,7 @@ struct DiscoverTryView: View {
                         Text("Running")
                     }
                 } else {
-                    Text(output == nil ? "Run Try" : "Try Again")
+                    Text(output == nil ? String(localized: "Run Try") : String(localized: "Try Again"))
                 }
             }
             .buttonStyle(.borderedProminent)

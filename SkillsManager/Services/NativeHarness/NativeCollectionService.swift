@@ -190,13 +190,13 @@ struct NativeCollectionService {
                 let same = entry.resolvingSymlinksInPath().standardizedFileURL.path == own
                 switch harnessID {
                 case ClaudeCodeNativeAdapter.harnessID where !same:
-                    return .init(skillID: member.persistenceID, reason: "Claude Code also loads \(entry.path), so it lists two different \(name) Skills: \(name) and <collection>:\(name).")
+                    return .init(skillID: member.persistenceID, reason: String(localized: "Claude Code also loads \(entry.path), so it lists two different \(name) Skills: \(name) and <collection>:\(name)."))
                 case AmpNativeAdapter.harnessID where !same:
-                    return .init(skillID: member.persistenceID, reason: "Amp loads \(entry.path) instead of the library copy of \(name).")
+                    return .init(skillID: member.persistenceID, reason: String(localized: "Amp loads \(entry.path) instead of the library copy of \(name)."))
                 case OpenCodeNativeAdapter.harnessID where !same:
-                    return .init(skillID: member.persistenceID, reason: "OpenCode loads the library copy of \(name) and hides \(entry.path).")
+                    return .init(skillID: member.persistenceID, reason: String(localized: "OpenCode loads the library copy of \(name) and hides \(entry.path)."))
                 case PiNativeAdapter.harnessID where !same:
-                    return .init(skillID: member.persistenceID, reason: "Pi finds two \(name) Skills; the first one found wins (\(entry.path)).")
+                    return .init(skillID: member.persistenceID, reason: String(localized: "Pi finds two \(name) Skills; the first one found wins (\(entry.path))."))
                 default:
                     return nil
                 }

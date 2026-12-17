@@ -136,9 +136,9 @@ struct MountToNativeSwitchSheet: View {
 
     private func readerText(_ reader: MountToNativeSwitch.DirectoryReader) -> String {
         switch reader.evidence {
-        case .sameFolder: "\(reader.displayName): Skills Manager mounts it into the same folder."
-        case let .measured(note): "\(reader.displayName) reads this folder. \(note)"
-        case let .unmeasured(note): "\(reader.displayName) may read this folder. \(note)"
+        case .sameFolder: String(localized: "\(reader.displayName): Skills Manager mounts it into the same folder.")
+        case let .measured(note): String(localized: "\(reader.displayName) reads this folder. \(note)")
+        case let .unmeasured(note): String(localized: "\(reader.displayName) may read this folder. \(note)")
         }
     }
 }

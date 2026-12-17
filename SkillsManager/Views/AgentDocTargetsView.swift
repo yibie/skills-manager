@@ -43,7 +43,7 @@ struct AgentDocTargetsView: View {
                     Section {
                         Picker("Mode", selection: modeBinding(for: group.entryFile)) {
                             ForEach(AgentDocSyncMode.allCases) { mode in
-                                Text(mode.rawValue.capitalized).tag(mode)
+                                Text(mode == .inject ? String(localized: "Inject") : String(localized: "Reference")).tag(mode)
                             }
                         }
                         .pickerStyle(.segmented)

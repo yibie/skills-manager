@@ -8,8 +8,8 @@ enum DiscoverDirectoryCategory: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .allTime: "All Time"
-        case .trending: "Trending"
+        case .allTime: String(localized: "All Time")
+        case .trending: String(localized: "Trending")
         }
     }
 

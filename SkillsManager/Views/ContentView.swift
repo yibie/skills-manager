@@ -39,9 +39,7 @@ private struct ProjectLifecycleCompensationError: LocalizedError {
     let compensationError: Error
 
     var errorDescription: String? {
-        "The Skill source operation failed: \(operationError.localizedDescription) "
-            + "Restoring Collection membership also failed: "
-            + compensationError.localizedDescription
+        String(localized: "The Skill source operation failed: \(operationError.localizedDescription) Restoring Collection membership also failed: \(compensationError.localizedDescription)")
     }
 }
 
@@ -49,9 +47,7 @@ private struct ProjectLifecycleRemovalError: LocalizedError {
     let operationError: Error
 
     var errorDescription: String? {
-        "The Skill source operation failed: \(operationError.localizedDescription) "
-            + "Collection membership was restored, but Project links already cleaned were "
-            + "not recreated automatically. Review the preview and use Reapply All."
+        String(localized: "The Skill source operation failed: \(operationError.localizedDescription) Collection membership was restored, but Project links already cleaned were not recreated automatically. Review the preview and use Reapply All.")
     }
 }
 
@@ -651,12 +647,12 @@ struct ContentView: View {
         switch action {
         case let .members(collectionName, preview):
             ProjectBindingLifecyclePreviewSheet(
-                title: "Apply Collection Changes?",
-                message: "“\(collectionName)” changed. Apply the new membership to \(preview.affectedProjectIDs.count) bound project(s), or save it for later Reapply.",
+                title: String(localized: "Apply Collection Changes?"),
+                message: String(localized: "“\(collectionName)” changed. Apply the new membership to \(preview.affectedProjectIDs.count) bound project(s), or save it for later Reapply."),
                 changeSet: preview.changeSet,
                 projectNames: projectNames,
-                primaryTitle: "Apply to \(preview.affectedProjectIDs.count) Projects",
-                secondaryTitle: "Later",
+                primaryTitle: String(localized: "Apply to \(preview.affectedProjectIDs.count) Projects"),
+                secondaryTitle: String(localized: "Later"),
                 onPrimary: { applyMemberChange(preview, choice: .apply) },
                 onSecondary: { applyMemberChange(preview, choice: .later) },
                 unownedLinkPreview: prepareUnownedLinkRemoval,
@@ -664,14 +660,14 @@ struct ContentView: View {
             )
         case let .removeBindings(title, preview):
             ProjectBindingLifecyclePreviewSheet(
-                title: "Unbind Project Collection?",
-                message: "Unbinding \(title) removes only Skills Manager-owned Project links. Changed, inaccessible, or unowned items keep the Binding for retry.",
+                title: String(localized: "Unbind Project Collection?"),
+                message: String(localized: "Unbinding \(title) removes only Skills Manager-owned Project links. Changed, inaccessible, or unowned items keep the Binding for retry."),
                 changeSet: preview.changeSet,
                 projectNames: projectNames,
-                primaryTitle: "Clean Up and Unbind",
+                primaryTitle: String(localized: "Clean Up and Unbind"),
                 secondaryTitle: preview.candidateLedgerIDs.isEmpty
-                    ? "Forget Binding and Leave Files Unmanaged"
-                    : "Forget Binding and Leave \(preview.candidateLedgerIDs.count) Unresolved Record(s)",
+                    ? String(localized: "Forget Binding and Leave Files Unmanaged")
+                    : String(localized: "Forget Binding and Leave \(preview.candidateLedgerIDs.count) Unresolved Record(s)"),
                 primaryIsDestructive: true,
                 secondaryIsDestructive: true,
                 onPrimary: { removeBindings(preview, forceForget: false) },
@@ -681,18 +677,20 @@ struct ContentView: View {
             )
         case let .deleteCollection(collectionName, preview, unmountFirst):
             ProjectBindingLifecyclePreviewSheet(
-                title: "Delete Collection?",
-                message: "Deleting “\(collectionName)” removes only Skills Manager-owned Project links\(unmountFirst ? " and its current global Mount links" : ""). Any inaccessible or changed links keep the Collection by default."
+                title: String(localized: "Delete Collection?"),
+                message: (unmountFirst
+                    ? String(localized: "Deleting “\(collectionName)” removes only Skills Manager-owned Project links and its current global Mount links. Any inaccessible or changed links keep the Collection by default.")
+                    : String(localized: "Deleting “\(collectionName)” removes only Skills Manager-owned Project links. Any inaccessible or changed links keep the Collection by default."))
                     + nativeDeletionText(collectionID: preview.collectionID),
                 changeSet: preview.removal.changeSet,
                 projectNames: projectNames,
                 readerOutcomeChanges: unmountFirst
                     ? preview.globalMountReaderImpacts.flatMap(\.readerOutcomeChanges)
                     : [],
-                primaryTitle: "Clean Up and Delete",
+                primaryTitle: String(localized: "Clean Up and Delete"),
                 secondaryTitle: preview.removal.candidateLedgerIDs.isEmpty
-                    ? "Delete Anyway and Leave Files Unmanaged"
-                    : "Delete Anyway and Leave \(preview.removal.candidateLedgerIDs.count) Unresolved Record(s)",
+                    ? String(localized: "Delete Anyway and Leave Files Unmanaged")
+                    : String(localized: "Delete Anyway and Leave \(preview.removal.candidateLedgerIDs.count) Unresolved Record(s)"),
                 primaryIsDestructive: true,
                 secondaryIsDestructive: true,
                 onPrimary: {
@@ -714,14 +712,14 @@ struct ContentView: View {
             )
         case let .deleteSkill(skill, preview, useTrash):
             ProjectBindingLifecyclePreviewSheet(
-                title: useTrash ? "Move Skill to Trash?" : "Delete Library Skill?",
-                message: "“\(skill.displayName)” belongs to \(preview.affectedCollectionIDs.count) Collection(s) and \(preview.affectedProjectIDs.count) bound project(s). Project links are cleaned before the Skill source is removed.",
+                title: useTrash ? String(localized: "Move Skill to Trash?") : String(localized: "Delete Library Skill?"),
+                message: String(localized: "“\(skill.displayName)” belongs to \(preview.affectedCollectionIDs.count) Collection(s) and \(preview.affectedProjectIDs.count) bound project(s). Project links are cleaned before the Skill source is removed."),
                 changeSet: preview.changeSet,
                 projectNames: projectNames,
-                primaryTitle: useTrash ? "Clean Up and Move to Trash" : "Clean Up and Delete",
+                primaryTitle: useTrash ? String(localized: "Clean Up and Move to Trash") : String(localized: "Clean Up and Delete"),
                 secondaryTitle: preview.candidateLedgerIDs.isEmpty
-                    ? "Delete Anyway and Leave Files Unmanaged"
-                    : "Delete Anyway and Leave \(preview.candidateLedgerIDs.count) Unresolved Record(s)",
+                    ? String(localized: "Delete Anyway and Leave Files Unmanaged")
+                    : String(localized: "Delete Anyway and Leave \(preview.candidateLedgerIDs.count) Unresolved Record(s)"),
                 primaryIsDestructive: true,
                 secondaryIsDestructive: true,
                 onPrimary: {
@@ -745,43 +743,43 @@ struct ContentView: View {
             )
         case let .retryDebt(preview):
             ProjectBindingLifecyclePreviewSheet(
-                title: "Retry Unresolved Links?",
-                message: "Retries only the exact unresolved records shown here. Every path and raw target is checked again before a filesystem change.",
+                title: String(localized: "Retry Unresolved Links?"),
+                message: String(localized: "Retries only the exact unresolved records shown here. Every path and raw target is checked again before a filesystem change."),
                 changeSet: preview.changeSet,
                 projectNames: projectNames,
-                primaryTitle: "Retry Unresolved Links",
+                primaryTitle: String(localized: "Retry Unresolved Links"),
                 onPrimary: { retryDebt(preview) },
                 unownedLinkPreview: prepareUnownedLinkRemoval,
                 onRemoveUnownedLink: removeUnownedLink
             )
         case let .dismissDebt(preview):
             ProjectBindingLifecyclePreviewSheet(
-                title: "Dismiss Unresolved Link Records?",
-                message: "This forgets only the exact Skills Manager ledger records shown here. Files on disk are not removed and will no longer be managed.",
+                title: String(localized: "Dismiss Unresolved Link Records?"),
+                message: String(localized: "This forgets only the exact Skills Manager ledger records shown here. Files on disk are not removed and will no longer be managed."),
                 changeSet: debtDismissalChangeSet(preview),
                 projectNames: projectNames,
-                primaryTitle: "Dismiss Records",
+                primaryTitle: String(localized: "Dismiss Records"),
                 primaryIsDestructive: true,
                 onPrimary: { dismissDebt(preview) }
             )
         case let .reapply(preview):
             ProjectBindingLifecyclePreviewSheet(
-                title: "Reapply Project Bindings?",
-                message: "Creates missing managed links and retargets owned links. Stale links and unowned objects are not removed.",
+                title: String(localized: "Reapply Project Bindings?"),
+                message: String(localized: "Creates missing managed links and retargets owned links. Stale links and unowned objects are not removed."),
                 changeSet: preview.changeSet,
                 projectNames: projectNames,
-                primaryTitle: "Reapply All",
+                primaryTitle: String(localized: "Reapply All"),
                 onPrimary: { executeBatch(preview) },
                 unownedLinkPreview: prepareUnownedLinkRemoval,
                 onRemoveUnownedLink: removeUnownedLink
             )
         case let .cleanStale(preview):
             ProjectBindingLifecyclePreviewSheet(
-                title: "Clean Stale Project Links?",
-                message: "Removes only links recorded in the Skills Manager ledger whose exact raw targets still match. Unowned links and unresolved debt are left untouched.",
+                title: String(localized: "Clean Stale Project Links?"),
+                message: String(localized: "Removes only links recorded in the Skills Manager ledger whose exact raw targets still match. Unowned links and unresolved debt are left untouched."),
                 changeSet: preview.changeSet,
                 projectNames: projectNames,
-                primaryTitle: "Clean Stale Links",
+                primaryTitle: String(localized: "Clean Stale Links"),
                 primaryIsDestructive: true,
                 onPrimary: { executeBatch(preview) },
                 unownedLinkPreview: prepareUnownedLinkRemoval,
@@ -1361,8 +1359,8 @@ struct ContentView: View {
             let subject = "\(harness), \(result.operation.collectionName)"
             switch result.outcome {
             case let .applied(warnings): return warnings.map { "\(subject): \($0)" }
-            case let .skipped(reason): return ["\(subject): skipped. \(reason)"]
-            case let .failed(message): return ["\(subject): failed. \(message)"]
+            case let .skipped(reason): return [String(localized: "\(subject): skipped. \(reason)")]
+            case let .failed(message): return [String(localized: "\(subject): failed. \(message)")]
             }
         }
         guard !lines.isEmpty else { return }
@@ -1721,7 +1719,7 @@ struct ContentView: View {
             refreshProjectBindingOverview()
             if let report = result.executionReport,
                ProjectBindingService.lifecycleExecutionNeedsAttention(report) {
-                store.errorMessage = "The member change was saved, but some Project links still need Reapply."
+                store.errorMessage = String(localized: "The member change was saved, but some Project links still need Reapply.")
             }
         } catch {
             store.errorMessage = error.localizedDescription
@@ -1735,9 +1733,9 @@ struct ContentView: View {
         guard !rows.isEmpty else { return "" }
         let lines = rows.map { row in
             let agent = AgentRegistry.agent(id: row.harnessID)?.displayName ?? row.harnessID
-            return "\(agent): remove \(row.keyPath.joined(separator: ".")) = \(row.writtenValue) from \(row.filePath)"
+            return String(localized: "\(agent): remove \(row.keyPath.joined(separator: ".")) = \(row.writtenValue) from \(row.filePath)")
         }.sorted()
-        return "\n\nIt is first turned off where it loads natively:\n" + lines.joined(separator: "\n")
+        return "\n\n" + String(localized: "It is first turned off where it loads natively:") + "\n" + lines.joined(separator: "\n")
     }
 
     /// Native edges go first, each through a fresh plan, so a delete never strands a config
@@ -1758,10 +1756,10 @@ struct ContentView: View {
                         .disable, collection: collection, members: resolution.members,
                         missingMemberIDs: resolution.missingIDs, allCollections: collectionRecords)
                     guard !disable.isBlocked else {
-                        let reason = disable.change?.refusal.map(ProjectNativeConfigPlanner.describe) ?? "blocked"
+                        let reason = disable.change?.refusal.map(ProjectNativeConfigPlanner.describe) ?? String(localized: "Blocked")
                         let agent = AgentRegistry.agent(id: harnessID)?.displayName ?? harnessID
                         guard forceForget else {
-                            store.errorMessage = "\(collection.name) could not be turned off in \(agent): \(reason) The Collection was kept. Use Delete Anyway to forget the entry and leave it in the file."
+                            store.errorMessage = String(localized: "\(collection.name) could not be turned off in \(agent): \(reason) The Collection was kept. Use Delete Anyway to forget the entry and leave it in the file.")
                             return
                         }
                         // Force Forget (plan §2): drop the rows, touch no file, name what is left.
@@ -1769,11 +1767,11 @@ struct ContentView: View {
                             $0.collectionID == collection.id && $0.harnessID == harnessID
                                 && $0.scope == NativeConfigScope.global.storageName
                         }
-                        let left = rows.map { "\($0.keyPath.joined(separator: ".")) in \($0.filePath)" }
+                        let left = rows.map { String(localized: "\($0.keyPath.joined(separator: ".")) in \($0.filePath)") }
                         rows.forEach(modelContext.delete)
                         collection.mountedAgentIDs.removeAll { $0 == harnessID }
                         try modelContext.save()
-                        store.errorMessage = "Left in \(agent)'s config, no longer managed: \(left.joined(separator: ", ")). \(reason)"
+                        store.errorMessage = String(localized: "Left in \(agent)'s config, no longer managed: \(left.joined(separator: ", ")). \(reason)")
                         continue
                     }
                     let result = try await service.apply(disable, collection: collection, members: resolution.members)
@@ -1790,7 +1788,7 @@ struct ContentView: View {
                 else {
                     refreshCollectionMountStatuses()
                     pendingProjectLifecycle = .deleteCollection(collectionName: fresh.expectedName, preview: fresh, unmountFirst: unmountFirst)
-                    store.errorMessage = "The Collection is off in native agents now, but its links or Project Bindings changed. Review the fresh preview."
+                    store.errorMessage = String(localized: "The Collection is off in native agents now, but its links or Project Bindings changed. Review the fresh preview.")
                     return
                 }
                 deleteCollection(fresh, unmountFirst: unmountFirst, forceForget: forceForget)
@@ -1851,7 +1849,7 @@ struct ContentView: View {
                     }
                     .allSatisfy { $0 }
                 guard allUnmounted else {
-                    store.errorMessage = "Collection links could not all be unmounted. The Collection was kept so you can retry."
+                    store.errorMessage = String(localized: "Collection links could not all be unmounted. The Collection was kept so you can retry.")
                     return
                 }
                 currentPreview = try ProjectBindingService.collectionDeletionPreview(
@@ -1911,7 +1909,7 @@ struct ContentView: View {
                         preview: fresh,
                         unmountFirst: false
                     )
-                    store.errorMessage = "Project cleanup is incomplete. The Collection and its Bindings were kept. Retry, or explicitly leave unresolved-link debt."
+                    store.errorMessage = String(localized: "Project cleanup is incomplete. The Collection and its Bindings were kept. Retry, or explicitly leave unresolved-link debt.")
                     return
                 }
             }
@@ -1949,7 +1947,7 @@ struct ContentView: View {
                         preview: fresh,
                         useTrash: useTrash
                     )
-                    store.errorMessage = "Project cleanup is incomplete. The Library Skill and Collection memberships were kept."
+                    store.errorMessage = String(localized: "Project cleanup is incomplete. The Library Skill and Collection memberships were kept.")
                     return
                 }
                 let leavesDebt = cleanup.finalization == .blocked
@@ -2034,7 +2032,7 @@ struct ContentView: View {
                 case .all:
                     break
                 }
-                store.errorMessage = "Some Project Binding changes could not be completed. The remaining items are still visible for retry."
+                store.errorMessage = String(localized: "Some Project Binding changes could not be completed. The remaining items are still visible for retry.")
             }
         } catch {
             store.errorMessage = error.localizedDescription
@@ -2098,7 +2096,7 @@ struct ContentView: View {
                     title: freshTitle,
                     fresh
                 )
-                store.errorMessage = "Project cleanup is incomplete. The Binding was kept so you can retry."
+                store.errorMessage = String(localized: "Project cleanup is incomplete. The Binding was kept so you can retry.")
                 return
             }
             pendingProjectLifecycle = nil
@@ -2149,7 +2147,7 @@ struct ContentView: View {
                         )
                     )
                 }
-                store.errorMessage = "Some unresolved links still need attention. Their ledger records were kept for retry."
+                store.errorMessage = String(localized: "Some unresolved links still need attention. Their ledger records were kept for retry.")
             }
         } catch {
             store.errorMessage = error.localizedDescription
@@ -2175,7 +2173,7 @@ struct ContentView: View {
               let destinationID = conflict.destinationIDs.first,
               let linkPath = conflict.linkPath
         else {
-            store.errorMessage = "The unowned link preview is incomplete. Refresh Project Bindings and try again."
+            store.errorMessage = String(localized: "The unowned link preview is incomplete. Refresh Project Bindings and try again.")
             return nil
         }
         do {
@@ -2187,7 +2185,7 @@ struct ContentView: View {
                 skills: store.skills,
                 compatibility: try projectBindingCompatibility()
             ) else {
-                store.errorMessage = "The unowned link changed after preview. Refresh Project Bindings and try again."
+                store.errorMessage = String(localized: "The unowned link changed after preview. Refresh Project Bindings and try again.")
                 return nil
             }
             return preview
@@ -2209,7 +2207,7 @@ struct ContentView: View {
             case .removed:
                 pendingProjectLifecycle = nil
             case let .skipped(reason):
-                store.errorMessage = "The unowned link was not removed: \(String(describing: reason))."
+                store.errorMessage = String(localized: "The unowned link was not removed: \(String(describing: reason)).")
             case let .failed(message):
                 store.errorMessage = message
             }
@@ -2221,9 +2219,9 @@ struct ContentView: View {
     private func bindingMenuLabel(_ binding: ProjectCollectionBindingRecord) -> String {
         let project = boundProjectRecords.first { $0.id == binding.projectID }
             .map { URL(fileURLWithPath: $0.path).lastPathComponent }
-            ?? "Missing Project"
+            ?? String(localized: "Missing Project")
         let collection = collectionRecords.first { $0.id == binding.collectionID }?.name
-            ?? "Missing Collection"
+            ?? String(localized: "Missing Collection")
         return "\(project) — \(collection)"
     }
 
@@ -2350,10 +2348,10 @@ struct ContentView: View {
                     "\($0.linkPath): \(legacyMigrationSkipReasonText($0.reason))"
                 }
                 let rollbacks = report.rollbackFailures.prefix(3).map {
-                    "Rollback failed: \($0)"
+                    String(localized: "Rollback failed: \($0)")
                 }
                 store.errorMessage = ([
-                    "The Codex migration completed with items that need attention.",
+                    String(localized: "The Codex migration completed with items that need attention."),
                 ] + skipped + rollbacks).joined(separator: "\n")
             }
         } catch {
@@ -2377,7 +2375,7 @@ struct ContentView: View {
                   let collection = collectionRecords.first(where: {
                       $0.id == preview.collectionID
                   }) else {
-                store.errorMessage = "The Agent Mount or Project Binding state changed. Review a fresh preview."
+                store.errorMessage = String(localized: "The Agent Mount or Project Binding state changed. Review a fresh preview.")
                 pendingGlobalMountReaderImpact = fresh
                 return
             }
@@ -2421,7 +2419,7 @@ struct ContentView: View {
                     )
                 )
                 guard fresh == expectedReaderImpact else {
-                    store.errorMessage = "The Agent Mount or Project Binding state changed. Review a fresh preview."
+                    store.errorMessage = String(localized: "The Agent Mount or Project Binding state changed. Review a fresh preview.")
                     return false
                 }
             } catch {
@@ -2633,7 +2631,7 @@ struct ContentView: View {
                 else { return }
                 let result = try await switcher.execute(plan, skills: store.skills)
                 let lines = result.failed.map(\.1) + result.warnings
-                    + (result.keptLinks.isEmpty ? [] : ["Links kept: \(result.keptLinks.joined(separator: ", "))"])
+                    + (result.keptLinks.isEmpty ? [] : [String(localized: "Links kept: \(result.keptLinks.joined(separator: ", "))")])
                 if !lines.isEmpty { store.errorMessage = lines.joined(separator: "\n") }
             } catch {
                 store.errorMessage = error.localizedDescription
@@ -3246,7 +3244,7 @@ private struct ProjectBindingLifecyclePreviewSheet: View {
     }
 
     private func projectLabel(_ id: UUID) -> String {
-        projectNames[id] ?? "Project \(id.uuidString.prefix(8))"
+        projectNames[id] ?? String(localized: "Project \(id.uuidString.prefix(8))")
     }
 
     private func summary(for projectID: UUID) -> String {
@@ -3275,21 +3273,23 @@ private struct ProjectBindingLifecyclePreviewSheet: View {
             $0.key.projectID == projectID
         }.count
         let configCount = changeSet.configOperations.filter { $0.projectID == projectID }.count
-        return "Create \(createCount) · Retarget \(retargetCount) · Remove \(removeCount) · Config \(configCount) · Reader \(readerCount) · Attention \(attentionCount)"
+        return String(localized: "Create \(createCount) · Retarget \(retargetCount) · Remove \(removeCount) · Config \(configCount) · Reader \(readerCount) · Attention \(attentionCount)")
     }
 
     private func details(for projectID: UUID) -> [String] {
         var details = changeSet.linksToCreate.filter {
             $0.key.projectID == projectID
-        }.map { "Create \($0.linkPath)" }
+        }.map { String(localized: "Create \($0.linkPath)") }
         details += changeSet.linksToRetarget.filter {
             $0.key.projectID == projectID
-        }.map { "Retarget \($0.linkPath)" }
+        }.map { String(localized: "Retarget \($0.linkPath)") }
         details += changeSet.linksToRemove.filter {
             $0.projectID == projectID
-        }.map { "Remove owned link \($0.linkPath)" }
+        }.map { String(localized: "Remove owned link \($0.linkPath)") }
         details += changeSet.configOperations.filter { $0.projectID == projectID }.flatMap { operation in
-            [(operation.action == .enable ? "Enable " : "Remove ") + "\(operation.collectionName) in \(operation.harnessID) project config"]
+            [operation.action == .enable
+                ? String(localized: "Enable \(operation.collectionName) in \(operation.harnessID) project config")
+                : String(localized: "Remove \(operation.collectionName) from \(operation.harnessID) project config")]
                 + projectNativeConfigDetails(operation)
         }
         details += changeSet.unavailableProjects.filter {
@@ -3304,7 +3304,7 @@ private struct ProjectBindingLifecyclePreviewSheet: View {
         }
         details += changeSet.unresolvedOwnedLinks.filter {
             $0.projectID == projectID
-        }.map { "Unresolved owned link: \($0.linkPath)" }
+        }.map { String(localized: "Unresolved owned link: \($0.linkPath)") }
         details += changeSet.conflicts.filter {
             $0.projectID == projectID
         }.map { conflict in
@@ -3337,7 +3337,7 @@ private struct ProjectBindingLifecyclePreviewSheet: View {
             $0.key.projectID == projectID
         }.flatMap { outcome in
             outcome.diagnostics.map {
-                "Reader \(outcome.surfaceID): \(localizedReaderDiagnosticText($0))"
+                String(localized: "Reader \(outcome.surfaceID): \(localizedReaderDiagnosticText($0))")
             }
         }
         details += readerOutcomeChanges.filter {
@@ -3345,9 +3345,9 @@ private struct ProjectBindingLifecyclePreviewSheet: View {
         }.map { change in
             let before = change.before.map(localizedReaderDiagnosticText).joined(separator: "; ")
             let after = change.after.map(localizedReaderDiagnosticText).joined(separator: "; ")
-            return "Reader \(change.surfaceID): \(before) → \(after)"
+            return String(localized: "Reader \(change.surfaceID): \(before) → \(after)")
         }
-        return details.isEmpty ? ["No filesystem operation is required."] : details
+        return details.isEmpty ? [String(localized: "No filesystem operation is required.")] : details
     }
 
     private func unownedConflicts(for projectID: UUID) -> [ProjectBindingConflict] {
@@ -3374,8 +3374,8 @@ private struct GlobalMountReaderImpactSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
                 Text(preview.desiredMounted
-                    ? "This Agent Mount changes how the listed Reader surfaces may discover same-name Project Skills. It does not modify Project links."
-                    : "This Agent Unmount changes how the listed Reader surfaces may discover same-name Project Skills. Project links remain in place.")
+                    ? String(localized: "This Agent Mount changes how the listed Reader surfaces may discover same-name Project Skills. It does not modify Project links.")
+                    : String(localized: "This Agent Unmount changes how the listed Reader surfaces may discover same-name Project Skills. Project links remain in place."))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -3404,7 +3404,7 @@ private struct GlobalMountReaderImpactSheet: View {
                 HStack {
                     Button("Cancel", role: .cancel) { dismiss() }
                     Spacer()
-                    Button(preview.desiredMounted ? "Continue Mount" : "Continue Unmount") {
+                    Button(preview.desiredMounted ? String(localized: "Continue Mount") : String(localized: "Continue Unmount")) {
                         onConfirm()
                     }
                     .keyboardShortcut(.defaultAction)
@@ -3417,7 +3417,7 @@ private struct GlobalMountReaderImpactSheet: View {
     }
 
     private func projectLabel(_ id: UUID) -> String {
-        projectNames[id] ?? "Project \(id.uuidString.prefix(8))"
+        projectNames[id] ?? String(localized: "Project \(id.uuidString.prefix(8))")
     }
 
     private func changes(for projectID: UUID) -> [ProjectBindingReaderOutcomeChange] {
@@ -3440,8 +3440,8 @@ private struct LegacyMountMigrationPreviewSheet: View {
 
     private var title: String {
         switch changeSet.phase {
-        case .createOfficialLinks: "Create Official Codex Links"
-        case .cleanupLegacyLinks: "Clean Up Legacy Codex Links"
+        case .createOfficialLinks: String(localized: "Create Official Codex Links")
+        case .cleanupLegacyLinks: String(localized: "Clean Up Legacy Codex Links")
         }
     }
 
@@ -3456,26 +3456,26 @@ private struct LegacyMountMigrationPreviewSheet: View {
                     .foregroundStyle(.orange)
                 } else {
                     Text(changeSet.phase == .createOfficialLinks
-                        ? "Official links are created in ~/.agents/skills first. No legacy link is removed by this operation."
-                        : "Only exact 2.0-managed legacy symlinks with a verified official replacement are removed. Reader impact is rechecked before every removal.")
+                        ? String(localized: "Official links are created in ~/.agents/skills first. No legacy link is removed by this operation.")
+                        : String(localized: "Only exact 2.0-managed legacy symlinks with a verified official replacement are removed. Reader impact is rechecked before every removal."))
                         .foregroundStyle(.secondary)
                 }
 
                 List {
                     migrationImpactSection(
-                        "Will become discoverable by",
+                        String(localized: "Will become discoverable by"),
                         entries: changeSet.readerImpact.willBecomeDiscoverableBy
                     )
                     migrationImpactSection(
-                        "May stop being discoverable by",
+                        String(localized: "May stop being discoverable by"),
                         entries: changeSet.readerImpact.mayStopBeingDiscoverableBy
                     )
                     migrationImpactSection(
-                        "May create duplicate discovery in",
+                        String(localized: "May create duplicate discovery in"),
                         entries: changeSet.readerImpact.mayCreateDuplicateDiscoveryIn
                     )
                     migrationImpactSection(
-                        "Reader impact unknown",
+                        String(localized: "Reader impact unknown"),
                         entries: changeSet.readerImpact.unknown
                     )
 
@@ -3561,17 +3561,17 @@ private func legacyMigrationSkipReasonText(
 ) -> String {
     switch reason {
     case .stalePreview:
-        "State changed after preview"
+        String(localized: "State changed after preview")
     case .conflict:
-        "Filesystem conflict"
+        String(localized: "Filesystem conflict")
     case .readerImpactUnknown:
-        "Reader impact is not fully established"
+        String(localized: "Reader impact is not fully established")
     case .postconditionFailed:
-        "Postcondition failed"
+        String(localized: "Postcondition failed")
     case let .revalidationFailed(message):
-        "Could not revalidate: \(message)"
+        String(localized: "Could not revalidate: \(message)")
     case let .executionFailed(message):
-        "Filesystem operation failed: \(message)"
+        String(localized: "Filesystem operation failed: \(message)")
     }
 }
 

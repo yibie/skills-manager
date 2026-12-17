@@ -82,7 +82,7 @@ struct ProjectSkillsView: View {
                 }
             }
         }
-        .navigationTitle(projectURL.map { "Project: \($0.lastPathComponent)" } ?? "Project")
+        .navigationTitle(projectURL.map { String(localized: "Project: \($0.lastPathComponent)") } ?? String(localized: "Project"))
         .frame(minWidth: 260)
         .searchable(text: $searchText, prompt: "Search project skills")
     }

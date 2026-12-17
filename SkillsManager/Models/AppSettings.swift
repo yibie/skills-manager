@@ -40,8 +40,8 @@ enum DescriptionLanguageMode: String, CaseIterable {
 
     var displayName: String {
         switch self {
-        case .system: return "Follow System"
-        case .manual: return "Manual"
+        case .system: return String(localized: "Follow System")
+        case .manual: return String(localized: "Manual")
         }
     }
 }

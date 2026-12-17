@@ -15,6 +15,8 @@ struct SkillListView: View {
 
     @State private var listSelection: Set<Skill> = []
     @State private var searchQuery = SkillSearchQuery()
+    /// Confirmed here, not in the row: an alert attached to a `List` row never appears on macOS 27.
+    @State private var pendingRemoval: Skill?
 
     private var scopedSkills: [Skill] {
         switch filter {
@@ -136,6 +138,23 @@ struct SkillListView: View {
             let visibleIDs = Set(visibleSkills.map(\.id))
             listSelection = listSelection.filter { visibleIDs.contains($0.id) }
         }
+        .alert(
+            pendingRemoval?.removalConfirmationTitle ?? "",
+            isPresented: Binding(
+                get: { pendingRemoval != nil },
+                set: { if !$0 { pendingRemoval = nil } }
+            ),
+            presenting: pendingRemoval
+        ) { skill in
+            Button("Cancel", role: .cancel) {}
+            if skill.canMoveToTrash {
+                Button("Move to Trash", role: .destructive) { Task { await onMoveToTrash(skill) } }
+            } else {
+                Button(skill.removalTitle, role: .destructive) { Task { await onUninstall(skill) } }
+            }
+        } message: { skill in
+            Text(skill.removalConfirmationMessage)
+        }
     }
 
     // MARK: - Batch helpers
@@ -144,8 +163,7 @@ struct SkillListView: View {
         SkillRow(
             skill: skill,
             onInstall: { Task { await onInstall(skill) } },
-            onUninstall: { Task { await onUninstall(skill) } },
-            onMoveToTrash: { Task { await onMoveToTrash(skill) } },
+            onRequestRemoval: { pendingRemoval = skill },
             onToggleStar: { onToggleStar(skill) },
             onAddToCollection: onAddToCollection.map { callback in
                 { callback(skill) }
@@ -208,7 +226,7 @@ private struct SkillFilterBar: View {
                 }
             } label: {
                 Label(
-                    query.activeFilterCount == 0 ? "Filter" : "Filters (\(query.activeFilterCount))",
+                    query.activeFilterCount == 0 ? String(localized: "Filter") : String(localized: "Filters (\(query.activeFilterCount))"),
                     systemImage: "line.3.horizontal.decrease.circle"
                 )
             }
@@ -216,7 +234,7 @@ private struct SkillFilterBar: View {
             .fixedSize()
             .help("Filter by status, source, agent, or starred state")
 
-            Text(resultCount == totalCount ? "\(totalCount) skills" : "\(resultCount) of \(totalCount)")
+            Text(resultCount == totalCount ? String(localized: "\(totalCount) skills") : String(localized: "\(resultCount) of \(totalCount)"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
@@ -239,9 +257,9 @@ private struct SkillFilterBar: View {
 private extension InstallState {
     var filterTitle: String {
         switch self {
-        case .installed: "Installed"
-        case .trial: "Trial"
-        case .notInstalled: "Not Installed"
+        case .installed: String(localized: "Installed")
+        case .trial: String(localized: "Trial")
+        case .notInstalled: String(localized: "Not Installed")
         }
     }
 }
@@ -302,13 +320,10 @@ private struct BatchActionBar: View {
 private struct SkillRow: View {
     let skill: Skill
     let onInstall: () -> Void
-    let onUninstall: () -> Void
-    let onMoveToTrash: () -> Void
+    let onRequestRemoval: () -> Void
     let onToggleStar: () -> Void
     var onAddToCollection: (() -> Void)? = nil
     var onRemoveFromCollection: (() -> Void)? = nil
-    @State private var isConfirmingTrash = false
-    @State private var isConfirmingRemoval = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -350,8 +365,8 @@ private struct SkillRow: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(skill.isStarred ? .yellow : .secondary)
-            .accessibilityLabel(skill.isStarred ? "Unstar \(skill.displayName)" : "Star \(skill.displayName)")
-            .help(skill.isStarred ? "Unstar" : "Star")
+            .accessibilityLabel(skill.isStarred ? String(localized: "Unstar \(skill.displayName)") : String(localized: "Star \(skill.displayName)"))
+            .help(skill.isStarred ? String(localized: "Unstar") : String(localized: "Star"))
 
             Menu {
                 actionMenuItems
@@ -369,23 +384,11 @@ private struct SkillRow: View {
         .contextMenu {
             actionMenuItems
         }
-        .alert("Move “\(skill.displayName)” to Trash?", isPresented: $isConfirmingTrash) {
-            Button("Cancel", role: .cancel) {}
-            Button("Move to Trash", role: .destructive, action: onMoveToTrash)
-        } message: {
-            Text("This moves \(skill.trashTargetURL.path) to Trash. Links to this skill from other agents may stop working.")
-        }
-        .alert(removalConfirmationTitle, isPresented: $isConfirmingRemoval) {
-            Button("Cancel", role: .cancel) {}
-            Button(removalTitle, role: .destructive, action: onUninstall)
-        } message: {
-            Text(removalConfirmationMessage)
-        }
     }
 
     @ViewBuilder
     private var actionMenuItems: some View {
-        Button(skill.isStarred ? "Unstar" : "Star") { onToggleStar() }
+        Button(skill.isStarred ? String(localized: "Unstar") : String(localized: "Star")) { onToggleStar() }
         if let onAddToCollection {
             Button("Add to Collection…", action: onAddToCollection)
         }
@@ -411,43 +414,9 @@ private struct SkillRow: View {
     @ViewBuilder
     private var removalAction: some View {
         if skill.canMoveToTrash {
-            Button("Move to Trash…", role: .destructive) {
-                isConfirmingTrash = true
-            }
+            Button("Move to Trash…", role: .destructive, action: onRequestRemoval)
         } else {
-            Button("\(removalTitle)…", role: .destructive) {
-                isConfirmingRemoval = true
-            }
-        }
-    }
-
-    private var removalTitle: String {
-        if skill.installState == .trial { return "Discard" }
-        return switch skill.provenance.provider {
-        case .skillsCLI: "Remove via Skills CLI"
-        case .skillsManager: "Delete from Library"
-        case .manual: "Uninstall"
-        case .plugin: "Move Plugin Cache to Trash"
-        case .openClaw: "Move OpenClaw Skill to Trash"
-        }
-    }
-
-    private var removalConfirmationTitle: String {
-        "\(removalTitle) “\(skill.displayName)”?"
-    }
-
-    private var removalConfirmationMessage: String {
-        switch skill.provenance.provider {
-        case .skillsCLI:
-            "Skills Manager will ask Skills CLI to remove this skill, then rescan every agent location."
-        case .skillsManager:
-            "This permanently deletes the canonical Library copy and removes its managed links from agents. Collection unmounting does not delete the Library copy."
-        case .manual:
-            "This removes the current installation."
-        case .plugin:
-            "This moves the cached plugin skill to Trash. Reinstalling or refreshing the plugin may restore it."
-        case .openClaw:
-            "This moves the OpenClaw skill from its current location to Trash."
+            Button("\(skill.removalTitle)…", role: .destructive, action: onRequestRemoval)
         }
     }
 
@@ -456,6 +425,45 @@ private struct SkillRow: View {
         case .installed: "checkmark.circle"
         case .trial: "clock"
         case .notInstalled: "circle.dashed"
+        }
+    }
+}
+
+// MARK: - Removal text
+
+private extension Skill {
+    var removalTitle: String {
+        if installState == .trial { return String(localized: "Discard") }
+        return switch provenance.provider {
+        case .skillsCLI: String(localized: "Remove via Skills CLI")
+        case .skillsManager: String(localized: "Delete from Library")
+        case .manual: String(localized: "Uninstall")
+        case .plugin: String(localized: "Move Plugin Cache to Trash")
+        case .openClaw: String(localized: "Move OpenClaw Skill to Trash")
+        }
+    }
+
+    var removalConfirmationTitle: String {
+        canMoveToTrash
+            ? String(localized: "Move “\(displayName)” to Trash?")
+            : String(localized: "\(removalTitle) “\(displayName)”?")
+    }
+
+    var removalConfirmationMessage: String {
+        if canMoveToTrash {
+            return String(localized: "This moves \(trashTargetURL.path) to Trash. Links to this skill from other agents may stop working.")
+        }
+        return switch provenance.provider {
+        case .skillsCLI:
+            String(localized: "Skills Manager will ask Skills CLI to remove this skill, then rescan every agent location.")
+        case .skillsManager:
+            String(localized: "This permanently deletes the canonical Library copy and removes its managed links from agents. Collection unmounting does not delete the Library copy.")
+        case .manual:
+            String(localized: "This removes the current installation.")
+        case .plugin:
+            String(localized: "This moves the cached plugin skill to Trash. Reinstalling or refreshing the plugin may restore it.")
+        case .openClaw:
+            String(localized: "This moves the OpenClaw skill from its current location to Trash.")
         }
     }
 }
