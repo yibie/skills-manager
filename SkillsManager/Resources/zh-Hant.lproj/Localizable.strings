@@ -806,3 +806,7 @@
 "Open this Collection" = "打開這個群組";
 "Projects" = "專案";
 "Find" = "尋找";
+"Queued" = "排隊中";
+"Succeeded" = "成功";
+"Failed" = "失敗";
+"Downloading %@" = "正在下載 %@";

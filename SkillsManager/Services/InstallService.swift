@@ -715,7 +715,7 @@ enum NativeSkillPackageInstaller {
         var request = URLRequest(url: archiveURL)
         request.setValue("skills-manager-macos", forHTTPHeaderField: "User-Agent")
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        appendLog("Downloading \(skill.repoURL.absoluteString)")
+        appendLog(String(localized: "Downloading \(skill.repoURL.absoluteString)"))
 
         let session = NetworkSessionFactory.makeEphemeralSession()
         let (downloadURL, response) = try await session.download(for: request)

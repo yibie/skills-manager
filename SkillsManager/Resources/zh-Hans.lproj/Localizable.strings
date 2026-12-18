@@ -824,3 +824,7 @@
 "Open this Collection" = "打开这个分组";
 "Projects" = "项目";
 "Find" = "查找";
+"Queued" = "排队中";
+"Succeeded" = "成功";
+"Failed" = "失败";
+"Downloading %@" = "正在下载 %@";

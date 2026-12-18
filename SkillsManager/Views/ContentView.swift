@@ -1064,6 +1064,12 @@ struct ContentView: View {
                 isInstalled: selectedDiscoverSkill.map { entry in
                     DiscoverLibraryMatcher.isInstalled(entry: entry, in: store.skills)
                 } ?? false,
+                removalNeedsPreview: {
+                    guard let entry = selectedDiscoverSkill,
+                          case .installed(let skill) = DiscoverLibraryMatcher.match(entry: entry, in: store.skills)
+                    else { return false }
+                    return skillDeletionNeedsPreview(skill)
+                },
                 isInstalling: selectedDiscoverSkill.map { store.isInstallingDiscoverSkill($0) } ?? false,
                 installActivities: store.orderedDiscoverInstallActivities(prioritizing: selectedDiscoverSkillID),
                 isTranslatingDescriptions: store.isTranslatingDescriptions,
@@ -3281,6 +3287,22 @@ private struct ProjectBindingLifecyclePreviewSheet: View {
         }
     }
 
+    private var cancelButton: some View {
+        Button("Cancel", role: .cancel) { dismiss() }
+    }
+
+    @ViewBuilder
+    private var secondaryButton: some View {
+        if let secondaryTitle, let onSecondary {
+            Button(secondaryTitle, role: secondaryIsDestructive ? .destructive : nil, action: onSecondary)
+        }
+    }
+
+    private var primaryButton: some View {
+        Button(primaryTitle, role: primaryIsDestructive ? .destructive : nil, action: onPrimary)
+            .keyboardShortcut(.defaultAction)
+    }
+
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
@@ -3330,23 +3352,21 @@ private struct ProjectBindingLifecyclePreviewSheet: View {
                 }
 
                 Divider()
-                HStack {
-                    Button("Cancel", role: .cancel) { dismiss() }
-                    Spacer()
-                    if let secondaryTitle, let onSecondary {
-                        if secondaryIsDestructive {
-                            Button(secondaryTitle, role: .destructive, action: onSecondary)
-                        } else {
-                            Button(secondaryTitle, action: onSecondary)
-                        }
+                // Long translations (German, Spanish, Korean…) don't fit in one row:
+                // stack the buttons instead of truncating their titles.
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        cancelButton
+                        Spacer()
+                        secondaryButton
+                        primaryButton
                     }
-                    if primaryIsDestructive {
-                        Button(primaryTitle, role: .destructive, action: onPrimary)
-                            .keyboardShortcut(.defaultAction)
-                    } else {
-                        Button(primaryTitle, action: onPrimary)
-                            .keyboardShortcut(.defaultAction)
+                    VStack(alignment: .trailing, spacing: 8) {
+                        primaryButton
+                        secondaryButton
+                        cancelButton
                     }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
             .padding(20)

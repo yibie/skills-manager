@@ -806,3 +806,7 @@
 "Open this Collection" = "このコレクションを開く";
 "Projects" = "プロジェクト";
 "Find" = "検索";
+"Queued" = "待機中";
+"Succeeded" = "成功";
+"Failed" = "失敗";
+"Downloading %@" = "%@ をダウンロード中";

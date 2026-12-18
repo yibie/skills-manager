@@ -806,3 +806,7 @@
 "Open this Collection" = "Diese Sammlung öffnen";
 "Projects" = "Projekte";
 "Find" = "Suchen";
+"Queued" = "In Warteschlange";
+"Succeeded" = "Erfolgreich";
+"Failed" = "Fehlgeschlagen";
+"Downloading %@" = "%@ wird geladen";

@@ -26,6 +26,17 @@ struct DiscoverView: View {
     @State private var selectedSource: String?
     @State private var isSourceMenuHovered = false
     @State private var pendingRemoval: DiscoverSkill?
+    @Environment(\.skillDeletionNeedsPreview) private var deletionNeedsPreview
+
+    /// A Skill in use opens the deletion preview straight away instead of an alert first.
+    private func requestRemoval(_ entry: DiscoverSkill) {
+        if case .installed(let skill) = DiscoverLibraryMatcher.match(entry: entry, in: installedSkills),
+           deletionNeedsPreview(skill) {
+            Task { await onUninstall(entry) }
+        } else {
+            pendingRemoval = entry
+        }
+    }
 
     private var activeSearchText: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -150,7 +161,7 @@ struct DiscoverView: View {
                             onLoadDetail: { Task { await onLoadDetail(entry) } },
                             onTry: { Task { await onTry(entry) } },
                             onInstall: { Task { await onInstall(entry) } },
-                            onRequestRemoval: { pendingRemoval = entry }
+                            onRequestRemoval: { requestRemoval(entry) }
                         )
                         .listRowSeparator(.hidden)
                         .tag(entry.id)
@@ -322,6 +333,7 @@ private struct DiscoverSkillRow: View {
 struct DiscoverDetailView: View {
     let entry: DiscoverSkill?
     let isInstalled: Bool
+    var removalNeedsPreview: () -> Bool = { false }
     let isInstalling: Bool
     let installActivities: [DiscoverInstallActivity]
     let isTranslatingDescriptions: Bool
@@ -337,6 +349,7 @@ struct DiscoverDetailView: View {
                 DiscoverDetailContent(
                     entry: entry,
                     isInstalled: isInstalled,
+                    removalNeedsPreview: removalNeedsPreview,
                     isInstalling: isInstalling,
                     installActivities: installActivities,
                     isTranslatingDescriptions: isTranslatingDescriptions,
@@ -370,6 +383,7 @@ struct DiscoverDetailView: View {
 private struct DiscoverDetailContent: View {
     let entry: DiscoverSkill
     let isInstalled: Bool
+    let removalNeedsPreview: () -> Bool
     let isInstalling: Bool
     let installActivities: [DiscoverInstallActivity]
     let isTranslatingDescriptions: Bool
@@ -414,7 +428,7 @@ private struct DiscoverDetailContent: View {
 
                         if isInstalled {
                             Button("Remove from Library…") {
-                                isConfirmingRemoval = true
+                                if removalNeedsPreview() { onUninstall() } else { isConfirmingRemoval = true }
                             }
                                 .buttonStyle(.bordered)
                                 .tint(.red)
@@ -601,7 +615,14 @@ private struct DiscoverInstallActivityCard: View {
         case .failed: .red
         }
 
-        Text(status.rawValue.capitalized)
+        let title: String = switch status {
+        case .queued: String(localized: "Queued")
+        case .running: String(localized: "Running")
+        case .succeeded: String(localized: "Succeeded")
+        case .failed: String(localized: "Failed")
+        }
+
+        Text(title)
             .font(.caption2)
             .foregroundStyle(tint)
             .padding(.horizontal, 6)

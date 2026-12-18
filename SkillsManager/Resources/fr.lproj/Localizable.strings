@@ -806,3 +806,7 @@
 "Open this Collection" = "Ouvrir cette collection";
 "Projects" = "Projets";
 "Find" = "Rechercher";
+"Queued" = "En attente";
+"Succeeded" = "Réussie";
+"Failed" = "Échec";
+"Downloading %@" = "Téléchargement de %@";
