@@ -69,13 +69,13 @@ enum ReaderAssessmentError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case let .unknownSurface(surfaceID):
-            "Unknown Reader Surface: \(surfaceID)"
+            String(localized: "Unknown Reader Surface: \(surfaceID)")
         case let .destinationDoesNotBelongToSurface(destinationID, surfaceID):
-            "Destination \(destinationID) does not belong to Reader Surface \(surfaceID)."
+            String(localized: "Destination \(destinationID) does not belong to Reader Surface \(surfaceID).")
         case let .invalidInvocationName(name):
-            "Invalid Skill invocation name: \(name)"
+            String(localized: "Invalid Skill invocation name: \(name)")
         case let .unsupportedReader(readerID):
-            "Reader \(readerID) has no 2.1 assessment rules."
+            String(localized: "Reader \(readerID) has no 2.1 assessment rules.")
         }
     }
 }
@@ -318,7 +318,7 @@ struct ReaderAssessmentService {
             return .unavailable(path: nil, reason: reason)
         case .homeRelative, .absolute:
             guard let root = scope.location.resolve(homeURL: request.homeURL) else {
-                return .unavailable(path: nil, reason: "The Reader scope cannot be resolved.")
+                return .unavailable(path: nil, reason: String(localized: "The Reader scope cannot be resolved."))
             }
             let entry = root.appendingPathComponent(request.invocationName)
             return inspectSkillEntry(at: entry)
@@ -355,7 +355,7 @@ struct ReaderAssessmentService {
         case .directory:
             return inspectResolvedSkillDirectory(entryURL, reportedPath: entryURL)
         case .other:
-            return .unavailable(path: entryURL, reason: "The same-name Reader entry is not a Skill directory.")
+            return .unavailable(path: entryURL, reason: String(localized: "The same-name Reader entry is not a Skill directory."))
         }
     }
 
@@ -366,7 +366,7 @@ struct ReaderAssessmentService {
         let canonicalDirectory = directoryURL.standardizedFileURL.resolvingSymlinksInPath()
         switch fileType(at: canonicalDirectory) {
         case .missing:
-            return .unavailable(path: reportedPath, reason: "The same-name Reader entry is dangling.")
+            return .unavailable(path: reportedPath, reason: String(localized: "The same-name Reader entry is dangling."))
         case let .unavailable(reason):
             return .unavailable(path: reportedPath, reason: reason)
         case .directory:
@@ -377,7 +377,7 @@ struct ReaderAssessmentService {
             case let .unavailable(reason):
                 return .unavailable(path: reportedPath, reason: reason)
             case .directory:
-                return .unavailable(path: reportedPath, reason: "SKILL.md is a directory.")
+                return .unavailable(path: reportedPath, reason: String(localized: "SKILL.md is a directory."))
             case .symbolicLink, .other:
                 guard access(skillFile.path, R_OK) == 0 else {
                     return .unavailable(
@@ -388,7 +388,7 @@ struct ReaderAssessmentService {
                 return .definition(path: reportedPath, sourceURL: canonicalDirectory)
             }
         case .symbolicLink, .other:
-            return .unavailable(path: reportedPath, reason: "The Reader entry target is not a Skill directory.")
+            return .unavailable(path: reportedPath, reason: String(localized: "The Reader entry target is not a Skill directory."))
         }
     }
 
@@ -399,7 +399,7 @@ struct ReaderAssessmentService {
         case let .unavailable(reason):
             return .unavailable(path: entryURL, reason: reason)
         case .directory:
-            return .unavailable(path: entryURL, reason: "The command entry is a directory.")
+            return .unavailable(path: entryURL, reason: String(localized: "The command entry is a directory."))
         case .symbolicLink, .other:
             guard access(entryURL.path, R_OK) == 0 else {
                 return .unavailable(

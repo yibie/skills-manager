@@ -289,7 +289,7 @@ enum GitExcludeService {
             if case let .failure(issue) = projectValidation {
                 return .skipped(unavailableState(for: issue))
             }
-            return .skipped(.gitUnavailable("Repository identity or Git scope changed."))
+            return .skipped(.gitUnavailable(String(localized: "Repository identity or Git scope changed.")))
         }
         if edit.kind == .apply, topology.hasMultipleWorktrees {
             return .skipped(.sharedWorktreePolicyBlocked(topology.registeredWorktreePaths.sorted()))
@@ -326,7 +326,7 @@ enum GitExcludeService {
             updated = replacingMarker(in: inspection, desiredEntries: desired)
         case .removeRepositoryWide:
             guard desired.isEmpty else {
-                return .failed("Repository-wide marker removal cannot add exclusions.")
+                return .failed(String(localized: "Repository-wide marker removal cannot add exclusions."))
             }
             updated = replacingMarker(in: inspection, desiredEntries: [])
         }

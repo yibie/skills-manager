@@ -153,7 +153,7 @@ struct ProjectNativeConfigResult: Equatable, Sendable {
 enum ProjectNativeConfigPlanner {
     /// The rule for all four harnesses in v1 (plan §1.1).
     static let globalCollectionNote =
-        "A Collection enabled for this agent in your user settings stays on in this project. Skills Manager cannot turn a user-level Collection off for one project."
+        String(localized: "A Collection enabled for this agent in your user settings stays on in this project. Skills Manager cannot turn a user-level Collection off for one project.")
 
     struct ProjectInput {
         let record: BoundProjectRecord
@@ -221,7 +221,7 @@ enum ProjectNativeConfigPlanner {
             guard let project = projectsByID[target.projectID], let root = project.root else {
                 // An enable in an unavailable project is already reported by the link graph.
                 if action == .disable {
-                    operations.append(blocked("The project cannot be reached, so its config entry stays until it can."))
+                    operations.append(blocked(String(localized: "The project cannot be reached, so its config entry stays until it can.")))
                 }
                 continue
             }
@@ -231,7 +231,7 @@ enum ProjectNativeConfigPlanner {
                         $0.projectID == target.projectID && $0.harnessID == target.harnessID && $0.collectionID == target.collectionID
                     }.map(\.filePath)).sorted()
                     operations.append(blocked(
-                        "The Collection no longer exists. Remove its entry from \(files.joined(separator: ", ")) by hand, then use Forget."
+                        String(localized: "The Collection no longer exists. Remove its entry from \(files.joined(separator: ", ")) by hand, then use Forget.")
                     ))
                 }
                 continue
@@ -241,7 +241,7 @@ enum ProjectNativeConfigPlanner {
                 target.harnessID,
                 NativeConfigMarker.createdKeys(project.record.nativeConfigMarkers)
             ) else {
-                operations.append(blocked("\(target.harnessID) has no native route."))
+                operations.append(blocked(String(localized: "\(target.harnessID) has no native route.")))
                 continue
             }
 
@@ -251,7 +251,7 @@ enum ProjectNativeConfigPlanner {
                 if !resolution.missingIDs.isEmpty || !refusals.isEmpty {
                     let names = resolution.missingIDs + refusals.map(\.linkName)
                     operations.append(blocked(
-                        "Members outside the Skills Manager library cannot load natively: \(names.joined(separator: ", ")). Import them first, or bind this Collection with links."
+                        String(localized: "Members outside the Skills Manager library cannot load natively: \(names.joined(separator: ", ")). Import them first, or bind this Collection with links.")
                     ))
                     continue
                 }
@@ -278,9 +278,9 @@ enum ProjectNativeConfigPlanner {
                     switch pi.projectTrust(root) {
                     case .trusted: break
                     case .notTrusted:
-                        status.append("Configured, not active: Pi loads project settings only after you trust this project in Pi.")
+                        status.append(String(localized: "Configured, not active: Pi loads project settings only after you trust this project in Pi."))
                     case let .unknown(reason):
-                        status.append("Configured, trust unknown: \(reason)")
+                        status.append(String(localized: "Configured, trust unknown: \(reason)"))
                     }
                 }
                 if target.harnessID == AmpNativeAdapter.harnessID {
@@ -297,7 +297,7 @@ enum ProjectNativeConfigPlanner {
                 .filter { !$0.hasPrefix(rootPath) }
             if !outside.isEmpty {
                 operations.append(blocked(
-                    "\(outside.joined(separator: ", ")) is outside the project: the project's config file is a link. Skills Manager does not edit a file outside the project through a Project Binding."
+                    String(localized: "\(outside.joined(separator: ", ")) is outside the project: the project's config file is a link. Skills Manager does not edit a file outside the project through a Project Binding.")
                 ))
                 continue
             }
@@ -332,7 +332,7 @@ enum ProjectNativeConfigPlanner {
         let user = adapter.observe(scope: .global, ledger: ledger)
         let hidden = user.entries.filter { $0.enabled && !project.isEnabled(slug: $0.slug) }.map(\.slug)
         guard !hidden.isEmpty else { return [] }
-        return ["This project's own Amp skill path hides user-level Collections: \(hidden.joined(separator: ", "))."]
+        return [String(localized: "This project's own Amp skill path hides user-level Collections: \(hidden.joined(separator: ", ")).")]
     }
 
     private static func hasOwnValue(_ adapter: any NativeHarnessAdapter, _ scope: NativeConfigScope) -> Bool {
@@ -412,7 +412,7 @@ enum ProjectNativeConfigPlanner {
                         || driftIsOurOwn(fresh: change, previewed: previewedChange, writtenFiles: writtenFiles)
                 else {
                     results.append(.init(operation: operation, outcome: .skipped(
-                        "The config changed after the preview. Review a fresh preview."
+                        String(localized: "The config changed after the preview. Review a fresh preview.")
                     )))
                     continue
                 }
@@ -421,7 +421,7 @@ enum ProjectNativeConfigPlanner {
                       let adapter = environment.makeAdapter(
                           operation.harnessID, NativeConfigMarker.createdKeys(project.nativeConfigMarkers))
                 else {
-                    results.append(.init(operation: operation, outcome: .skipped("The project is no longer bound.")))
+                    results.append(.init(operation: operation, outcome: .skipped(String(localized: "The project is no longer bound."))))
                     continue
                 }
                 let collections = try modelContext.fetch(FetchDescriptor<CollectionRecord>())
@@ -429,7 +429,7 @@ enum ProjectNativeConfigPlanner {
 
                 if operation.action == .enable {
                     guard let collection else {
-                        results.append(.init(operation: operation, outcome: .skipped("The Collection no longer exists.")))
+                        results.append(.init(operation: operation, outcome: .skipped(String(localized: "The Collection no longer exists."))))
                         continue
                     }
                     let members = CollectionSupport.resolveMemberIDs(collection.memberSkillIDs, skills: skills).members
@@ -451,7 +451,7 @@ enum ProjectNativeConfigPlanner {
                     result = try adapter.execute(change)
                 } catch ConfigFileWriteError.changedSinceRead {
                     results.append(.init(operation: operation, outcome: .skipped(
-                        "The config changed while Skills Manager was writing it. Nothing was written."
+                        String(localized: "The config changed while Skills Manager was writing it. Nothing was written.")
                     )))
                     continue
                 }
@@ -529,11 +529,11 @@ enum ProjectNativeConfigPlanner {
     static func describe(_ refusal: NativePlanRefusal) -> String {
         switch refusal {
         case let .unownedEntry(file, keyPath):
-            "\(file) already has \(keyPath.joined(separator: ".")) for this Collection, and Skills Manager did not write it. It is left alone."
+            String(localized: "\(file) already has \(keyPath.joined(separator: ".")) for this Collection, and Skills Manager did not write it. It is left alone.")
         case let .changedExternally(file, keyPath, expected):
-            "\(file) no longer holds \(expected) at \(keyPath.joined(separator: ".")) as Skills Manager wrote it. It is left alone."
+            String(localized: "\(file) no longer holds \(expected) at \(keyPath.joined(separator: ".")) as Skills Manager wrote it. It is left alone.")
         case let .configNotEditable(file, reason, manualEntry):
-            "\(file) cannot be edited safely: \(reason) Add this by hand: \(manualEntry)"
+            String(localized: "\(file) cannot be edited safely: \(reason) Add this by hand: \(manualEntry)")
         }
     }
 }

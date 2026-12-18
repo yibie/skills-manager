@@ -74,7 +74,7 @@ struct PiNativeAdapter: NativeHarnessAdapter {
         if scope == .global, !FileManager.default.fileExists(atPath: agentDirectory.path) {
             change.refusal = .configNotEditable(
                 file: url.path,
-                reason: "Pi is not set up on this Mac (\(agentDirectory.path) does not exist).",
+                reason: String(localized: "Pi is not set up on this Mac (\(agentDirectory.path) does not exist)."),
                 manualEntry: manualEntry
             )
             return change
@@ -219,8 +219,8 @@ struct PiNativeAdapter: NativeHarnessAdapter {
         if case let .project(_, root) = scope, !observation.entries.isEmpty {
             switch projectTrust(root) {
             case .trusted: break
-            case .notTrusted: observation.inactiveReason = "Configured, not active: project not trusted in Pi"
-            case let .unknown(reason): observation.inactiveReason = "Configured, trust unknown: \(reason)"
+            case .notTrusted: observation.inactiveReason = String(localized: "Configured, not active: project not trusted in Pi")
+            case let .unknown(reason): observation.inactiveReason = String(localized: "Configured, trust unknown: \(reason)")
             }
         }
         return observation
@@ -240,7 +240,7 @@ struct PiNativeAdapter: NativeHarnessAdapter {
     func projectTrust(_ root: URL) -> ProjectTrust {
         guard let data = try? Data(contentsOf: trustFile) else { return .notTrusted }
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return .unknown("\(trustFile.path) is not a JSON object")
+            return .unknown(String(localized: "\(trustFile.path) is not a JSON object"))
         }
         var current = ConfigFileWriter.canonicalURL(root).path
         while true {

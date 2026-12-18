@@ -440,11 +440,11 @@ enum LLMError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noApiKey:
-            return "No API key configured. Open Settings (⌘,) to add your key."
+            return String(localized: "No API key configured. Open Settings (⌘,) to add your key.")
         case .invalidResponse:
-            return "Invalid response received from the API."
+            return String(localized: "Invalid response received from the API.")
         case .httpError(let code, let body):
-            return "API request failed (\(code)): \(body.prefix(300))"
+            return String(localized: "API request failed (\(code)): \(body.prefix(300))")
         }
     }
 }

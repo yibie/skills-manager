@@ -11,9 +11,9 @@ enum SkillStoreRemovalError: Error, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .requiresLibraryUninstall:
-            "This skill is managed by Skills Manager and should be uninstalled instead."
+            String(localized: "This skill is managed by Skills Manager and should be uninstalled instead.")
         case let .missing(path):
-            "The skill no longer exists at \(path)."
+            String(localized: "The skill no longer exists at \(path).")
         }
     }
 }
@@ -26,10 +26,10 @@ enum DescriptionTranslationSkipReason: String, CaseIterable, Equatable, Sendable
 
     var summaryLabel: String {
         switch self {
-        case .alreadyTranslated: return "already translated"
-        case .missingBaseDescription: return "no summary"
-        case .samePrimaryLanguage: return "same language"
-        case .unchanged: return "unchanged"
+        case .alreadyTranslated: return String(localized: "already translated")
+        case .missingBaseDescription: return String(localized: "no summary")
+        case .samePrimaryLanguage: return String(localized: "same language")
+        case .unchanged: return String(localized: "unchanged")
         }
     }
 
@@ -52,11 +52,11 @@ enum DescriptionTranslationFailureReason: String, CaseIterable, Equatable, Senda
 
     var summaryLabel: String {
         switch self {
-        case .providerCooldown: return "cooldown"
-        case .serviceUnavailable: return "service unavailable"
-        case .modelUnavailable: return "model unavailable"
-        case .requestTimedOut: return "timeout"
-        case .requestFailed: return "request failed"
+        case .providerCooldown: return String(localized: "cooldown")
+        case .serviceUnavailable: return String(localized: "service unavailable")
+        case .modelUnavailable: return String(localized: "model unavailable")
+        case .requestTimedOut: return String(localized: "timeout")
+        case .requestFailed: return String(localized: "request failed")
         }
     }
 
@@ -76,7 +76,7 @@ enum DescriptionTranslationDeferredReason: String, CaseIterable, Equatable, Send
 
     var summaryLabel: String {
         switch self {
-        case .summaryNotLoaded: return "summary not loaded"
+        case .summaryNotLoaded: return String(localized: "summary not loaded")
         }
     }
 
@@ -605,16 +605,16 @@ final class SkillStore {
                 skillID: skill.id,
                 skillName: skill.name,
                 targetAgents: agentIDs,
-                command: "Skills Manager lifecycle",
+                command: String(localized: "Skills Manager lifecycle"),
                 startedAt: Date(),
                 finishedAt: nil,
                 status: .running,
-                log: ["Queued install for \(skill.name) to \(agentIDs.joined(separator: ", "))"]
+                log: [String(localized: "Queued install for \(skill.name) to \(agentIDs.joined(separator: ", "))")]
             )
         )
 
         do {
-            appendDiscoverInstallLog("Starting install through Skills Manager", activityID: activityID)
+            appendDiscoverInstallLog(String(localized: "Starting install through Skills Manager"), activityID: activityID)
             try await discoverInstaller(skill, agentIDs) { [weak self] line in
                 guard let self else { return }
                 Task { @MainActor in
@@ -622,7 +622,7 @@ final class SkillStore {
                 }
             }
             await reloadSkills()
-            finishDiscoverInstallActivity(activityID: activityID, status: .succeeded, finalMessage: "Install completed for \(agentIDs.joined(separator: ", "))")
+            finishDiscoverInstallActivity(activityID: activityID, status: .succeeded, finalMessage: String(localized: "Install completed for \(agentIDs.joined(separator: ", "))"))
         } catch {
             finishDiscoverInstallActivity(activityID: activityID, status: .failed, finalMessage: error.localizedDescription)
             errorMessage = error.localizedDescription

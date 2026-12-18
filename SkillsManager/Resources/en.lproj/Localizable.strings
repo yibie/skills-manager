@@ -31,9 +31,7 @@
 "%lld needs attention · %lld compatibility notes" = "%lld needs attention · %lld compatibility notes";
 "%lld missing managed links" = "%lld missing managed links";
 "%lld managed links need retargeting" = "%lld managed links need retargeting";
-"%lld stale managed links" = "%lld stale managed links";
 "%lld filesystem conflicts" = "%lld filesystem conflicts";
-"%lld unresolved managed links" = "%lld unresolved managed links";
 "Destinations: %@" = "Destinations: %@";
 "Project: %@" = "Project: %@";
 "Managed links are present" = "Managed links are present";
@@ -127,8 +125,6 @@
 "%@ · version not verified" = "%@ · version not verified";
 "%@ · not installed" = "%@ · not installed";
 "Project cleanup" = "Project cleanup";
-"%lld stale managed links need cleanup" = "%lld stale managed links need cleanup";
-"%lld unresolved managed links need review" = "%lld unresolved managed links need review";
 "%lld stale links · %lld unresolved links" = "%lld stale links · %lld unresolved links";
 "Local exclusion changes" = "Local exclusion changes";
 "Add: %@" = "Add: %@";
@@ -159,7 +155,6 @@
 "Cannot mount while Collection members are missing." = "Cannot mount while Collection members are missing.";
 "Detected" = "Detected";
 "Missing Collection Members" = "Missing Collection Members";
-"Mounted to %@ · Healthy" = "Mounted to %@ · Healthy";
 "No changes" = "No changes";
 "No Mountable Skills: mount intent cannot be applied" = "No Mountable Skills: mount intent cannot be applied";
 "No Skills in This Collection" = "No Skills in This Collection";
@@ -169,7 +164,6 @@
 "Skipped: %lld (%@)" = "Skipped: %lld (%@)";
 "Skills remain in the Library; only this Collection will be deleted." = "Skills remain in the Library; only this Collection will be deleted.";
 "Succeeded: %lld" = "Succeeded: %lld";
-"This Collection is mounted to: %@. “Unmount Links and Delete” removes those symlinks first; “Delete Only” leaves them on disk and unmanaged. Skills always remain in the Library." = "This Collection is mounted to: %@. “Unmount Links and Delete” removes those symlinks first; “Delete Only” leaves them on disk and unmanaged. Skills always remain in the Library.";
 
 /* Central skill store (2.2): native loading, Project config, Import */
 "%@ will load these Collections from the Skills Manager library through its own config, instead of links in %@." = "%@ will load these Collections from the Skills Manager library through its own config, instead of links in %@.";
@@ -261,7 +255,6 @@
 "Uninstall" = "Uninstall";
 "Move Plugin Cache to Trash" = "Move Plugin Cache to Trash";
 "Move OpenClaw Skill to Trash" = "Move OpenClaw Skill to Trash";
-"%@ “%@”?" = "%1$@ “%2$@”?";
 "Skills Manager will ask Skills CLI to remove this skill, then rescan every agent location." = "Skills Manager will ask Skills CLI to remove this skill, then rescan every agent location.";
 "This permanently deletes the canonical Library copy and removes its managed links from agents. Collection unmounting does not delete the Library copy." = "This permanently deletes the canonical Library copy and removes its managed links from agents. Collection unmounting does not delete the Library copy.";
 "This removes the current installation." = "This removes the current installation.";
@@ -487,3 +480,9 @@
 "Plugin" = "Plugin";
 "Inject" = "Inject";
 "Reference" = "Reference";
+"Discard “%@”?" = "Discard “%@”?";
+"Remove “%@” via Skills CLI?" = "Remove “%@” via Skills CLI?";
+"Delete “%@” from the Library?" = "Delete “%@” from the Library?";
+"Uninstall “%@”?" = "Uninstall “%@”?";
+"%lld stale managed links need cleanup" = "%lld stale managed links need cleanup";
+"%lld unresolved managed links need review" = "%lld unresolved managed links need review";

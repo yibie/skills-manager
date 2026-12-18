@@ -13,7 +13,7 @@ enum AgentDocsServiceError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .singleManagedMarker(let file):
-            "Managed block in \(file) has only one marker."
+            String(localized: "Managed block in \(file) has only one marker.")
         }
     }
 }

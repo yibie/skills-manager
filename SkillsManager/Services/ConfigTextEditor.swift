@@ -17,18 +17,18 @@ enum ConfigEditRefusal: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case let .unparseable(offset, reason):
-            return "The config file could not be read at byte \(offset): \(reason)."
+            return String(localized: "The config file could not be read at byte \(offset): \(reason).")
         case let .unexpectedType(path):
-            return "The config value at \(Self.describe(path)) has an unexpected type."
+            return String(localized: "The config value at \(Self.describe(path)) has an unexpected type.")
         case let .ambiguousDuplicateKey(path):
-            return "The config key \(Self.describe(path)) appears more than once."
+            return String(localized: "The config key \(Self.describe(path)) appears more than once.")
         case .invalidPath:
-            return "The config path is empty."
+            return String(localized: "The config path is empty.")
         }
     }
 
     private static func describe(_ path: [String]) -> String {
-        path.isEmpty ? "the top level" : "`" + path.joined(separator: " › ") + "`"
+        path.isEmpty ? String(localized: "the top level") : "`" + path.joined(separator: " › ") + "`"
     }
 }
 
@@ -578,7 +578,7 @@ private struct Parser {
         guard index < bytes.count else { return nil }
         let root = try parseValue(depth: 0)
         try skipTrivia()
-        guard index == bytes.count else { throw failure("unexpected content after the top-level value") }
+        guard index == bytes.count else { throw failure(String(localized: "unexpected content after the top-level value")) }
         return root
     }
 
@@ -601,7 +601,7 @@ private struct Parser {
                 while true {
                     guard index + 1 < bytes.count else {
                         index = start
-                        throw failure("unterminated block comment")
+                        throw failure(String(localized: "unterminated block comment"))
                     }
                     if bytes[index] == 0x2A, bytes[index + 1] == 0x2F {
                         index += 2
@@ -616,7 +616,7 @@ private struct Parser {
     }
 
     private mutating func parseValue(depth: Int) throws -> Node {
-        guard depth < Self.maximumDepth else { throw failure("nesting is too deep") }
+        guard depth < Self.maximumDepth else { throw failure(String(localized: "nesting is too deep")) }
         guard let byte = current else { throw failure("expected a value") }
         let start = index
         switch byte {
@@ -651,7 +651,7 @@ private struct Parser {
             let itemStart = index
             var key: String?
             if isObject {
-                guard current == 0x22 else { throw failure("expected a quoted key") }
+                guard current == 0x22 else { throw failure(String(localized: "expected a quoted key")) }
                 key = try parseString()
                 try skipTrivia()
                 guard current == 0x3A else { throw failure("expected `:` after a key") }
@@ -683,17 +683,17 @@ private struct Parser {
 
     private mutating func parseNumber() throws {
         if current == 0x2D { index += 1 }
-        guard let first = current, (0x30...0x39).contains(first) else { throw failure("invalid number") }
+        guard let first = current, (0x30...0x39).contains(first) else { throw failure(String(localized: "invalid number")) }
         while let byte = current, (0x30...0x39).contains(byte) { index += 1 }
         if current == 0x2E {
             index += 1
-            guard let byte = current, (0x30...0x39).contains(byte) else { throw failure("invalid number") }
+            guard let byte = current, (0x30...0x39).contains(byte) else { throw failure(String(localized: "invalid number")) }
             while let byte = current, (0x30...0x39).contains(byte) { index += 1 }
         }
         if current == 0x65 || current == 0x45 {
             index += 1
             if current == 0x2B || current == 0x2D { index += 1 }
-            guard let byte = current, (0x30...0x39).contains(byte) else { throw failure("invalid number") }
+            guard let byte = current, (0x30...0x39).contains(byte) else { throw failure(String(localized: "invalid number")) }
             while let byte = current, (0x30...0x39).contains(byte) { index += 1 }
         }
     }
@@ -714,7 +714,7 @@ private struct Parser {
         while true {
             guard let byte = current else {
                 index = start
-                throw failure("unterminated string")
+                throw failure(String(localized: "unterminated string"))
             }
             switch byte {
             case 0x22:
@@ -723,7 +723,7 @@ private struct Parser {
                 return String(decoding: output, as: UTF8.self)
             case 0x5C:
                 index += 1
-                guard let escape = current else { throw failure("unterminated escape") }
+                guard let escape = current else { throw failure(String(localized: "unterminated escape")) }
                 index += 1
                 if escape == 0x75 {
                     guard index + 4 <= bytes.count,
@@ -758,10 +758,10 @@ private struct Parser {
                 case 0x74: output.append(0x09)
                 default:
                     index -= 1
-                    throw failure("invalid escape")
+                    throw failure(String(localized: "invalid escape"))
                 }
             case 0x00..<0x20:
-                throw failure("control character in string")
+                throw failure(String(localized: "control character in string"))
             default:
                 flushSurrogate()
                 output.append(byte)
@@ -784,7 +784,7 @@ enum StrictJSON {
         var errorDescription: String? {
             switch self {
             case let .notStrictJSON(harness):
-                "\(harness) cannot read this file: it is not plain JSON (comments or trailing commas). \(harness) ignores it until it is fixed."
+                String(localized: "\(harness) cannot read this file: it is not plain JSON (comments or trailing commas). \(harness) ignores it until it is fixed.")
             }
         }
     }
@@ -819,7 +819,7 @@ struct ConfigFileSnapshot: Equatable, Sendable {
         get throws {
             guard let data else { return "" }
             guard let text = String(data: data, encoding: .utf8) else {
-                throw ConfigEditRefusal.unparseable(offset: 0, reason: "the file is not UTF-8 text")
+                throw ConfigEditRefusal.unparseable(offset: 0, reason: String(localized: "the file is not UTF-8 text"))
             }
             return text
         }
@@ -835,9 +835,9 @@ enum ConfigFileWriteError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case let .changedSinceRead(url):
-            return "\(url.path) changed while Skills Manager was editing it. Nothing was written."
+            return String(localized: "\(url.path) changed while Skills Manager was editing it. Nothing was written.")
         case let .notARegularFile(url):
-            return "\(url.path) is not a regular file."
+            return String(localized: "\(url.path) is not a regular file.")
         }
     }
 }

@@ -36,13 +36,13 @@ struct MountProbe: Equatable, Sendable {
 /// canonical(~/.config/agents/skills/)是库的本体,永远不删。
 /// 实体技能(.local)挂载前先迁移进 canonical,原处留 link,原 agent 不受影响。
 enum ActivationService {
-    static let missingLibraryMemberReason = "Library member missing"
-    static let missingCanonicalContentReason = "canonical content missing"
-    static let missingAgentLinkReason = "agent link missing"
-    static let wrongSymlinkDestinationReason = "wrong symlink destination"
-    static let conflictingRealFileReason = "real file or directory exists"
-    static let sharedCollectionReferenceReason = "referenced by another Collection at the same target directory"
-    static let projectBindingReferenceReason = "referenced by a Project Binding"
+    static let missingLibraryMemberReason = String(localized: "Library member missing")
+    static let missingCanonicalContentReason = String(localized: "canonical content missing")
+    static let missingAgentLinkReason = String(localized: "agent link missing")
+    static let wrongSymlinkDestinationReason = String(localized: "wrong symlink destination")
+    static let conflictingRealFileReason = String(localized: "real file or directory exists")
+    static let sharedCollectionReferenceReason = String(localized: "referenced by another Collection at the same target directory")
+    static let projectBindingReferenceReason = String(localized: "referenced by a Project Binding")
 
     /// 状态灯纯函数:意图 + 磁盘事实 → 卡片/开关状态。
     static func status(intentMounted: Bool, linkedCount: Int, memberCount: Int) -> MountStatus {
@@ -145,7 +145,7 @@ enum ActivationService {
         case conflict(URL)
         var errorDescription: String? {
             switch self {
-            case .conflict(let url): "A file or directory already exists at \(url.path)."
+            case .conflict(let url): String(localized: "A file or directory already exists at \(url.path).")
             }
         }
     }

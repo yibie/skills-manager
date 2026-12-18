@@ -155,25 +155,25 @@ struct LibraryImportService {
 
     private func state(of skill: Skill, real: URL, entry: URL) -> LibraryImportCandidate.State {
         if skill.provenance.provider == .plugin {
-            return .blocked("Lives in a harness plugin cache, which that harness owns.")
+            return .blocked(String(localized: "Lives in a harness plugin cache, which that harness owns."))
         }
         if case .plugin = skill.source {
-            return .blocked("Lives in a harness plugin cache, which that harness owns.")
+            return .blocked(String(localized: "Lives in a harness plugin cache, which that harness owns."))
         }
         if !skill.isDedicatedDirectory {
-            return .blocked("A loose file in a shared skills folder, not a Skill directory of its own.")
+            return .blocked(String(localized: "A loose file in a shared skills folder, not a Skill directory of its own."))
         }
         if case .projectLocal = skill.source {
-            return .blocked("Inside a project. Only global locations are imported in this version.")
+            return .blocked(String(localized: "Inside a project. Only global locations are imported in this version."))
         }
         if projectRoots.contains(where: { isInside(real, resolved($0)) }) {
-            return .blocked("Inside a project. Only global locations are imported in this version.")
+            return .blocked(String(localized: "Inside a project. Only global locations are imported in this version."))
         }
         if isInside(real, resolved(skillsManagerHome)) {
-            return .blocked("Already inside \(skillsManagerHome.path).")
+            return .blocked(String(localized: "Already inside \(skillsManagerHome.path)."))
         }
         if (try? FileManager.default.attributesOfItem(atPath: entry.path)) != nil {
-            return .blocked("The library already has \(entry.lastPathComponent).")
+            return .blocked(String(localized: "The library already has \(entry.lastPathComponent)."))
         }
         switch skill.provenance.provider {
         case .skillsCLI, .openClaw:
@@ -232,7 +232,7 @@ struct LibraryImportService {
                   now.id == previewed.id, now.realDirectory == previewed.realDirectory,
                   now.state == previewed.state, now.libraryDirectory == previewed.libraryDirectory
             else {
-                result.skipped.append((previewed.skill.name, "It changed after the preview."))
+                result.skipped.append((previewed.skill.name, String(localized: "It changed after the preview.")))
                 continue
             }
             do {

@@ -140,7 +140,7 @@ private struct CollectionCard: View {
             return String(localized: "Skills remain in the Library; only this Collection will be deleted.")
         }
         return String.localizedStringWithFormat(
-            String(localized: "This Collection is mounted to: %@. “Unmount Links and Delete” removes those symlinks first; “Delete Only” leaves them on disk and unmanaged. Skills always remain in the Library."),
+            String(localized: "This Collection is mounted to: %@. “Unmount Links and Delete Collection” removes those symlinks first; “Delete Collection Only (Keep Disk Links)” leaves them on disk and unmanaged. Skills always remain in the Library."),
             mountedAgentNames.joined(separator: ", ")
         )
     }

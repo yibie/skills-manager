@@ -7,9 +7,9 @@ enum SymlinkInstallerError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .destinationConflict(let url):
-            "A file or directory already exists at \(url.path)."
+            String(localized: "A file or directory already exists at \(url.path).")
         case .unsafePackageLink(let url):
-            "The skill package contains a link outside its own directory: \(url.path)."
+            String(localized: "The skill package contains a link outside its own directory: \(url.path).")
         }
     }
 }

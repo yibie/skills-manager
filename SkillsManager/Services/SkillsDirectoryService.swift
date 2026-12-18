@@ -321,7 +321,7 @@ enum SkillsDirectoryError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .fetchFailed(let resource):
-            return "Failed to fetch skills directory resource: \(resource)"
+            return String(localized: "Failed to fetch skills directory resource: \(resource)")
         }
     }
 }

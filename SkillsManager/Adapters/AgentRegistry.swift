@@ -249,7 +249,7 @@ enum AgentRegistry {
                     id: "claude-enterprise",
                     kind: .enterprise,
                     location: .unavailable(
-                        "Claude documents enterprise Skills through managed settings, not a portable directory."
+                        String(localized: "Claude documents enterprise Skills through managed settings, not a portable directory.")
                     )
                 ),
             ]
@@ -266,7 +266,7 @@ enum AgentRegistry {
                     id: "codex-system",
                     kind: .system,
                     location: .unavailable(
-                        "Codex documents the system scope as bundled and does not expose a filesystem directory."
+                        String(localized: "Codex documents the system scope as bundled and does not expose a filesystem directory.")
                     )
                 ),
             ]

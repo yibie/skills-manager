@@ -210,6 +210,12 @@
 		49BE97C6453BC49FC8520E32 /* DiscoverLibraryMatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverLibraryMatchTests.swift; sourceTree = "<group>"; };
 		4DAF8A55BCF1AA63B7D99BCE /* ProjectBindingExecutionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectBindingExecutionTests.swift; sourceTree = "<group>"; };
 		522C4FF85D5865CEB9DEEF64 /* LLMService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LLMService.swift; sourceTree = "<group>"; };
+		5C77193789BA378F963886BB /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		A6A91BD3875F4D1056B64B31 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
+		5AD885852E583AE153A69673 /* ko */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/Localizable.strings; sourceTree = "<group>"; };
+		CAEE699857C9DAE8251C3449 /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/Localizable.strings; sourceTree = "<group>"; };
+		371E923BD7281F59095D1F62 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/Localizable.strings; sourceTree = "<group>"; };
+		E2EEFA5BC100EFF4F1D09B33 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/Localizable.strings; sourceTree = "<group>"; };
 		527FA5A3E187E5E037760F42 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		52C4A4957C14CE0EEBB00D79 /* ProjectScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectScanner.swift; sourceTree = "<group>"; };
 		541163F5E744A67FA92AE00F /* SkillStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillStore.swift; sourceTree = "<group>"; };
@@ -618,6 +624,12 @@
 				Base,
 				en,
 				"zh-Hans",
+				"zh-Hant",
+				ja,
+				ko,
+				fr,
+				de,
+				es,
 			);
 			mainGroup = CC56A8FD91FC65855EEC6C19;
 			minimizedProjectReferenceProxies = 1;
@@ -816,6 +828,12 @@
 			children = (
 				527FA5A3E187E5E037760F42 /* en */,
 				01C2E14D6847C68737C169D3 /* zh-Hans */,
+				5C77193789BA378F963886BB /* zh-Hant */,
+				A6A91BD3875F4D1056B64B31 /* ja */,
+				5AD885852E583AE153A69673 /* ko */,
+				CAEE699857C9DAE8251C3449 /* fr */,
+				371E923BD7281F59095D1F62 /* de */,
+				E2EEFA5BC100EFF4F1D09B33 /* es */,
 			);
 			name = Localizable.strings;
 			sourceTree = "<group>";

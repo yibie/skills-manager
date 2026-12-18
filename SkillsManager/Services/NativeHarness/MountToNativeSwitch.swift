@@ -103,8 +103,8 @@ struct MountToNativeSwitch {
 
         var errorDescription: String? {
             switch self {
-            case .blocked: "This switch is blocked. Review the preview."
-            case .previewStale: "Collections, links or the agent's config changed after the preview. Review a fresh preview."
+            case .blocked: String(localized: "This switch is blocked. Review the preview.")
+            case .previewStale: String(localized: "Collections, links or the agent's config changed after the preview. Review a fresh preview.")
             }
         }
     }
@@ -235,7 +235,7 @@ struct MountToNativeSwitch {
             }
             let projectNative = NativeProjectDestination.boundScopes(harnessID: harnessID, modelContext: modelContext)
             if !projectNative.isEmpty {
-                blockers.append("\(projectNative.count) project(s) load Collections into this agent through project config. Unbind them, or keep this agent native.")
+                blockers.append(String(localized: "\(projectNative.count) project(s) load Collections into this agent through project config. Unbind them, or keep this agent native."))
             }
             if harnessID == ClaudeCodeNativeAdapter.harnessID, !native.isEmpty {
                 let remaining = try service.ledger().filter { row in
@@ -314,7 +314,7 @@ struct MountToNativeSwitch {
             }
         }
         return owners.filter { $0.value.count > 1 }.sorted { $0.key < $1.key }.map { name, collections in
-            "\(name) is in \(collections.joined(separator: ", ")). Claude Code loads it once, and its prefix depends on which of these are enabled."
+            String(localized: "\(name) is in \(collections.joined(separator: ", ")). Claude Code loads it once, and its prefix depends on which of these are enabled.")
         }
     }
 
@@ -334,7 +334,7 @@ struct MountToNativeSwitch {
         case let .edit(edit):
             return .clear(edit)
         case let .refused(refusal):
-            return .blocked("Amp hides \(agentSkillsDirectory.path) (\(AmpNativeAdapter.disableGlobalAgentsSkillsKey) is on), so links there would not load. \(ProjectNativeConfigPlanner.describe(refusal))")
+            return .blocked(String(localized: "Amp hides \(agentSkillsDirectory.path) (\(AmpNativeAdapter.disableGlobalAgentsSkillsKey) is on), so links there would not load. \(ProjectNativeConfigPlanner.describe(refusal))"))
         }
     }
 
@@ -396,7 +396,7 @@ struct MountToNativeSwitch {
                     break
                 case .broken, .unverified:
                     // Not shown to load: keep the links so nothing disappears.
-                    result.failed.append((collection.id, "\(collection.name): kept its links, because \(AgentRegistry.agent(id: harnessID)?.displayName ?? harnessID) was not shown to load it."))
+                    result.failed.append((collection.id, String(localized: "\(collection.name): kept its links, because \(AgentRegistry.agent(id: harnessID)?.displayName ?? harnessID) was not shown to load it.")))
                     result.keptLinks += previewed.linkRemovals.filter { $0.collectionID == collection.id }.map(\.linkName)
                     continue
                 }

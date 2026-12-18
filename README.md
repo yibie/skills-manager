@@ -54,7 +54,7 @@ Mount        links a Collection into one or more agents on demand
 | Ownership and recovery | Basic provider install and removal flows | Provider ownership is preserved; takeover keeps recoverable backups and refuses ambiguous destructive repairs |
 | Navigation | Directory-oriented agent views | Agent home pages, conflict diagnosis, full-site Discover search, Copy ID, Copy Path, and Show in Finder |
 | Agent support | Core agent scanning and installation | A broader registry, including first-class XDG-aware OpenCode support and correctly classified neutral shared roots |
-| Localization | UI strings did not have a consistent English fallback | English is the source and fallback language; macOS can select the bundled Simplified Chinese localization |
+| Localization | UI strings did not have a consistent English fallback | English is the source and fallback language. The interface is also in Simplified and Traditional Chinese, Japanese, Korean, French, German and Spanish, chosen by macOS |
 
 The architecture remains local-first: there is no Skills Manager backend, unmounting never deletes the Library copy, and network access is limited to features such as Discover, translation fallback, and LLM Try calls.
 

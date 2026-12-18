@@ -446,7 +446,18 @@ private extension Skill {
     var removalConfirmationTitle: String {
         canMoveToTrash
             ? String(localized: "Move “\(displayName)” to Trash?")
-            : String(localized: "\(removalTitle) “\(displayName)”?")
+            : removalQuestion
+    }
+
+    /// A whole question per action: word order differs between languages.
+    private var removalQuestion: String {
+        if installState == .trial { return String(localized: "Discard “\(displayName)”?") }
+        return switch provenance.provider {
+        case .skillsCLI: String(localized: "Remove “\(displayName)” via Skills CLI?")
+        case .skillsManager: String(localized: "Delete “\(displayName)” from the Library?")
+        case .manual: String(localized: "Uninstall “\(displayName)”?")
+        case .plugin, .openClaw: String(localized: "Move “\(displayName)” to Trash?")
+        }
     }
 
     var removalConfirmationMessage: String {

@@ -594,7 +594,7 @@ enum LegacyMountMigrationService {
             if let reason = assessment.inventoryError {
                 unknownEvidence[GlobalSkillReaderDefinition(
                     id: "unverified-inventory-\(assessment.destinationID)",
-                    displayName: "Unverified Reader inventory"
+                    displayName: String(localized: "Unverified Reader inventory")
                 )] = reason
             }
         }
@@ -613,7 +613,7 @@ enum LegacyMountMigrationService {
                 LegacyReaderImpactEntry(
                     reader: $0,
                     affectedLinkNames: affectedLinkNames,
-                    evidenceSummary: summaries[$0] ?? "Reader evidence is incomplete."
+                    evidenceSummary: summaries[$0] ?? String(localized: "Reader evidence is incomplete.")
                 )
             }
         }
@@ -649,7 +649,7 @@ enum LegacyMountMigrationService {
     private static func migrationUnknownReason(_ impact: LegacyReaderImpact) -> String {
         let reasons = impact.unknown.map(\.evidenceSummary)
         return reasons.isEmpty
-            ? "Reader impact is not fully established."
+            ? String(localized: "Reader impact is not fully established.")
             : reasons.joined(separator: "; ")
     }
 
@@ -792,9 +792,9 @@ private enum LegacyMountMigrationExecutionError: Error, LocalizedError {
     var errorDescription: String? {
         switch self {
         case let .filesystemChanged(path):
-            "The filesystem changed before the exact migration operation at \(path)."
+            String(localized: "The filesystem changed before the exact migration operation at \(path).")
         case .postconditionFailed:
-            "The migration filesystem postcondition could not be verified."
+            String(localized: "The migration filesystem postcondition could not be verified.")
         }
     }
 }

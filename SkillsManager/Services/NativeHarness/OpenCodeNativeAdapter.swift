@@ -144,7 +144,7 @@ struct OpenCodeNativeAdapter: NativeHarnessAdapter {
         if scope == .global, !FileManager.default.fileExists(atPath: configDirectory.path) {
             change.refusal = .configNotEditable(
                 file: configDirectory.appendingPathComponent("opencode.json").path,
-                reason: "OpenCode is not set up on this Mac (\(configDirectory.path) does not exist).",
+                reason: String(localized: "OpenCode is not set up on this Mac (\(configDirectory.path) does not exist)."),
                 manualEntry: manualEntry
             )
             return change
@@ -226,7 +226,7 @@ struct OpenCodeNativeAdapter: NativeHarnessAdapter {
             }
             change.edits = [.init(snapshot: list.snapshot, operation: .appendString(path: list.keyPath, value: value), newText: newText)]
             if list.keyPath.count > 1 {
-                change.notes.append("\(file) uses the deprecated \"skills\": {\"paths\": [...]} form. The entry is added to \"paths\".")
+                change.notes.append(String(localized: "\(file) uses the deprecated \"skills\": {\"paths\": [...]} form. The entry is added to \"paths\"."))
             }
             guard owned == nil else { return change }
             change.ledgerInserts = [ManagedConfigEntry(

@@ -342,11 +342,11 @@ struct ProjectBindingDiskSnapshot: Equatable, Sendable {
             case .realFile:
                 return .available
             case .directory:
-                return .unavailable("SKILL.md is a directory")
+                return .unavailable(String(localized: "SKILL.md is a directory"))
             case .symbolicLink:
                 let resolvedSkillFile = skillFile.resolvingSymlinksInPath().standardizedFileURL
                 guard resolvedSkillFile.path != skillFile.standardizedFileURL.path else {
-                    return .unavailable("SKILL.md symlink could not be resolved")
+                    return .unavailable(String(localized: "SKILL.md symlink could not be resolved"))
                 }
                 switch inspectObject(at: resolvedSkillFile, fileManager: fileManager) {
                 case .realFile:
@@ -354,15 +354,15 @@ struct ProjectBindingDiskSnapshot: Equatable, Sendable {
                 case .missing:
                     return .missing
                 case .directory:
-                    return .unavailable("SKILL.md is a directory")
+                    return .unavailable(String(localized: "SKILL.md is a directory"))
                 case .symbolicLink:
-                    return .unavailable("SKILL.md symlink could not be resolved")
+                    return .unavailable(String(localized: "SKILL.md symlink could not be resolved"))
                 case let .unavailable(reason):
                     return .unavailable(reason)
                 }
             }
         case .realFile, .symbolicLink:
-            return .unavailable("Canonical source is not a directory")
+            return .unavailable(String(localized: "Canonical source is not a directory"))
         }
     }
 
@@ -380,7 +380,7 @@ struct ProjectBindingDiskSnapshot: Equatable, Sendable {
         case .symbolicLink:
             let resolved = url.resolvingSymlinksInPath().standardizedFileURL
             guard resolved.path != url.standardizedFileURL.path else {
-                return .unavailable("Destination symlink could not be resolved")
+                return .unavailable(String(localized: "Destination symlink could not be resolved"))
             }
             return inspectDestinationDirectory(at: resolved, fileManager: fileManager)
         case .directory:
@@ -527,11 +527,11 @@ enum GlobalMountReaderImpactError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case let .collectionNotFound(id):
-            "Collection \(id.uuidString) no longer exists."
+            String(localized: "Collection \(id.uuidString) no longer exists.")
         case let .agentNotFound(id):
-            "Agent \(id) is no longer registered."
+            String(localized: "Agent \(id) is no longer registered.")
         case let .readerImpactUnverified(surfaceID, destinationID, reason):
-            "Reader impact for \(surfaceID) at \(destinationID) could not be verified: \(reason)"
+            String(localized: "Reader impact for \(surfaceID) at \(destinationID) could not be verified: \(reason)")
         }
     }
 }
@@ -904,25 +904,25 @@ enum ProjectBindingExecutionError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case let .bindingAlreadyExists(id):
-            "Project Binding \(id.uuidString) is already persisted."
+            String(localized: "Project Binding \(id.uuidString) is already persisted.")
         case .bindingSetChanged:
-            "The selected Project Bindings changed after preview."
+            String(localized: "The selected Project Bindings changed after preview.")
         case let .projectNotFound(id):
-            "Project \(id.uuidString) is no longer persisted."
+            String(localized: "Project \(id.uuidString) is no longer persisted.")
         case let .proposedProjectChanged(id):
-            "Project \(id.uuidString) changed after preview. Choose the Project again."
+            String(localized: "Project \(id.uuidString) changed after preview. Choose the Project again.")
         case let .collectionNotFound(id):
-            "Collection \(id.uuidString) is no longer persisted."
+            String(localized: "Collection \(id.uuidString) is no longer persisted.")
         case let .collectionChanged(id):
-            "Collection \(id.uuidString) changed after preview."
+            String(localized: "Collection \(id.uuidString) changed after preview.")
         case let .collectionMembersChanged(id):
-            "Collection \(id.uuidString) members changed after preview."
+            String(localized: "Collection \(id.uuidString) members changed after preview.")
         case .debtSetChanged:
-            "The selected unresolved links changed after preview."
+            String(localized: "The selected unresolved links changed after preview.")
         case let .gitExcludePolicyChanged(id):
-            "Project \(id.uuidString) Git exclude policy changed after preview."
+            String(localized: "Project \(id.uuidString) Git exclude policy changed after preview.")
         case let .gitExcludePolicyMustBeChangedAtProjectLevel(id):
-            "Project \(id.uuidString) already has Bindings; change Git exclusions at Project level."
+            String(localized: "Project \(id.uuidString) already has Bindings; change Git exclusions at Project level.")
         }
     }
 }
@@ -970,11 +970,11 @@ private enum ProjectBindingMutationError: Error, LocalizedError {
     var errorDescription: String? {
         switch self {
         case let .postconditionFailed(path):
-            "The filesystem did not match the expected result at \(path)."
+            String(localized: "The filesystem did not match the expected result at \(path).")
         case let .unsafePath(path):
-            "The verified Destination path changed at \(path)."
+            String(localized: "The verified Destination path changed at \(path).")
         case let .filesystemChanged(path):
-            "The filesystem changed at \(path)."
+            String(localized: "The filesystem changed at \(path).")
         }
     }
 }
@@ -1617,7 +1617,7 @@ enum ProjectBindingService {
                 guard let freshProbe = state.changeSet.gitExcludeProbes.first(where: {
                     $0.projectID == previewProbe.projectID
                 }) else {
-                    result = .skipped(.gitUnavailable("Project Git exclude state is unavailable."))
+                    result = .skipped(.gitUnavailable(String(localized: "Project Git exclude state is unavailable.")))
                     gitExcludeResults.append(.init(
                         projectID: previewProbe.projectID,
                         edit: previewProbe.edit,
@@ -3121,7 +3121,7 @@ enum ProjectBindingService {
             $0.projectID == projectID
         }) ?? GitExcludeProbe(
             projectID: projectID,
-            state: .gitUnavailable("Project Git exclude state is unavailable."),
+            state: .gitUnavailable(String(localized: "Project Git exclude state is unavailable.")),
             currentEntries: [],
             desiredEntries: [],
             edit: nil

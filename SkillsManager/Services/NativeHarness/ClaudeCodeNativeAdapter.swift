@@ -294,7 +294,7 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
 
         guard !change.followUps.isEmpty else { return result }
         guard let claude = locateClaude() else {
-            result.warnings = change.followUps.map { "\($0.summary): claude was not found" }
+            result.warnings = change.followUps.map { String(localized: "\($0.summary): claude was not found") }
             return result
         }
         for command in change.followUps {
@@ -342,7 +342,7 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
     /// not load it (2.1.332, probed); exit 0 lists `Skills (N)  a, b, c`.
     func verify(slug: String, expectedSkillNames: [String]) -> NativeHealth {
         let key = Self.pluginKey(slug: slug)
-        guard let claude = locateClaude() else { return .unverified("claude was not found") }
+        guard let claude = locateClaude() else { return .unverified(String(localized: "claude was not found")) }
         let result: BoundedProcessResult
         do {
             result = try run(claude, ["plugin", "details", key])
@@ -350,19 +350,19 @@ struct ClaudeCodeNativeAdapter: NativeHarnessAdapter {
             return .unverified(error.localizedDescription)
         }
         let output = result.combinedOutput
-        if result.timedOut { return .unverified("`claude plugin details \(key)` timed out") }
+        if result.timedOut { return .unverified(String(localized: "`claude plugin details \(key)` timed out")) }
         if result.terminationStatus != 0 {
             return output.localizedCaseInsensitiveContains("not found")
-                ? .broken("Claude Code does not load \(key). Check that \(settingsFile.path) is plain JSON and the marketplace is registered.")
-                : .unverified("`claude plugin details \(key)` failed (exit \(result.terminationStatus)): \(output)")
+                ? .broken(String(localized: "Claude Code does not load \(key). Check that \(settingsFile.path) is plain JSON and the marketplace is registered."))
+                : .unverified(String(localized: "`claude plugin details \(key)` failed (exit \(result.terminationStatus)): \(output)"))
         }
         guard let loaded = Self.skillNames(fromDetails: output) else {
-            return .unverified("Could not read the Skills list from `claude plugin details \(key)`.")
+            return .unverified(String(localized: "Could not read the Skills list from `claude plugin details \(key)`."))
         }
         let missing = expectedSkillNames.filter { !loaded.contains($0) }
         return missing.isEmpty
             ? .healthy
-            : .broken("Claude Code loads \(key) without: \(missing.joined(separator: ", ")).")
+            : .broken(String(localized: "Claude Code loads \(key) without: \(missing.joined(separator: ", "))."))
     }
 
     /// The names after `Skills (N)`. `nil` when the line is missing or the count disagrees.

@@ -112,13 +112,13 @@ struct NativeCollectionService {
         var errorDescription: String? {
             switch self {
             case .blocked:
-                "This change is blocked. Review the preview."
+                String(localized: "This change is blocked. Review the preview.")
             case .previewStale:
-                "The harness config changed after the preview. Review a fresh preview."
+                String(localized: "The harness config changed after the preview. Review a fresh preview.")
             case let .configKeptChanging(path):
-                "\(path) kept changing while Skills Manager tried to edit it. Nothing was written. Try again."
+                String(localized: "\(path) kept changing while Skills Manager tried to edit it. Nothing was written. Try again.")
             case let .materializeIncomplete(names):
-                "Some Collection members could not be linked: \(names.joined(separator: ", ")). Nothing was enabled."
+                String(localized: "Some Collection members could not be linked: \(names.joined(separator: ", ")). Nothing was enabled.")
             }
         }
     }
@@ -285,7 +285,7 @@ struct NativeCollectionService {
                 switch health {
                 case .healthy, .notChecked: break
                 case let .broken(reason): result.warnings.append(reason)
-                case let .unverified(reason): result.warnings.append("Could not check the result: \(reason)")
+                case let .unverified(reason): result.warnings.append(String(localized: "Could not check the result: \(reason)"))
                 }
             }
             return result

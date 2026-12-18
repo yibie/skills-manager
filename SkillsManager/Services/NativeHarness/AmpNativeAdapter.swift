@@ -122,7 +122,7 @@ struct AmpNativeAdapter: NativeHarnessAdapter {
         if !FileManager.default.fileExists(atPath: configDirectory.path) {
             change.refusal = .configNotEditable(
                 file: globalSettingsFile.path,
-                reason: "Amp is not set up on this Mac (\(configDirectory.path) does not exist).",
+                reason: String(localized: "Amp is not set up on this Mac (\(configDirectory.path) does not exist)."),
                 manualEntry: manualEntry(value)
             )
             return change
@@ -139,7 +139,7 @@ struct AmpNativeAdapter: NativeHarnessAdapter {
             do {
                 list = try readList(project)
             } catch {
-                change.notes.append("Not updated: \(settingsFile(for: project).path): \(error.localizedDescription)")
+                change.notes.append(String(localized: "Not updated: \(settingsFile(for: project).path): \(error.localizedDescription)"))
                 continue
             }
             guard list.items != nil else { continue }
@@ -147,7 +147,7 @@ struct AmpNativeAdapter: NativeHarnessAdapter {
                          ledgerScope: Self.projectMirrorScope, ledger: ledger, into: &mirror)
             if let refusal = mirror.refusal {
                 // A project this change cannot update is named, never skipped silently.
-                change.notes.append("Not updated: \(describe(refusal))")
+                change.notes.append(String(localized: "Not updated: \(describe(refusal))"))
                 continue
             }
             change.edits += mirror.edits
@@ -206,7 +206,7 @@ struct AmpNativeAdapter: NativeHarnessAdapter {
                 // A global Collection repeated here; its global disable removes it again.
                 change.ledgerInserts.append(entry(owner.collectionID, scope: scope, ledgerScope: Self.projectMirrorScope, file: file, value: item))
             } else {
-                change.notes.append("Copied from your Amp settings into \(file): \(item)")
+                change.notes.append(String(localized: "Copied from your Amp settings into \(file): \(item)"))
             }
         }
         return change
@@ -235,7 +235,7 @@ struct AmpNativeAdapter: NativeHarnessAdapter {
         let path = [Self.pathKey]
         let file = edit.snapshot.url.path
         guard appCreatedKeyFiles.contains(file) else {
-            change.notes.append("\(file) keeps its \(Self.pathKey) value: you wrote that key, so Skills Manager leaves it in place.")
+            change.notes.append(String(localized: "\(file) keeps its \(Self.pathKey) value: you wrote that key, so Skills Manager leaves it in place."))
             return
         }
         let deleting = Set(change.ledgerDeletes)
@@ -271,7 +271,7 @@ struct AmpNativeAdapter: NativeHarnessAdapter {
         let url = settingsFile(for: scope)
         guard !value.contains(Self.separator) else {
             change.refusal = .configNotEditable(
-                file: url.path, reason: "The Skills Manager folder path contains `:`, which Amp uses as a separator.",
+                file: url.path, reason: String(localized: "The Skills Manager folder path contains `:`, which Amp uses as a separator."),
                 manualEntry: manualEntry(value))
             return false
         }
@@ -381,8 +381,8 @@ struct AmpNativeAdapter: NativeHarnessAdapter {
 
     private func describe(_ refusal: NativePlanRefusal) -> String {
         switch refusal {
-        case let .unownedEntry(file, _): "\(file) already lists this folder in an entry Skills Manager did not write"
-        case let .changedExternally(file, _, expected): "\(file) no longer holds \(expected) as written"
+        case let .unownedEntry(file, _): String(localized: "\(file) already lists this folder in an entry Skills Manager did not write")
+        case let .changedExternally(file, _, expected): String(localized: "\(file) no longer holds \(expected) as written")
         case let .configNotEditable(file, reason, _): "\(file): \(reason)"
         }
     }
@@ -406,7 +406,7 @@ struct AmpNativeAdapter: NativeHarnessAdapter {
             } catch {
                 // Nothing written yet: let the caller re-plan or report.
                 if index == 0 { throw error }
-                result.warnings.append("\(edit.snapshot.url.path) was not updated: \(error.localizedDescription)")
+                result.warnings.append(String(localized: "\(edit.snapshot.url.path) was not updated: \(error.localizedDescription)"))
             }
         }
         let editedFiles = Set(change.edits.map(\.snapshot.url.path))
@@ -458,7 +458,7 @@ struct AmpNativeAdapter: NativeHarnessAdapter {
         let url = globalSettingsFile
         let manual = "\"\(key)\": true"
         guard key == Self.disableGlobalAgentsSkillsKey || key == Self.disableClaudeCodeSkillsKey else {
-            return .refused(.configNotEditable(file: url.path, reason: "Unknown Amp setting \(key).", manualEntry: manual))
+            return .refused(.configNotEditable(file: url.path, reason: String(localized: "Unknown Amp setting \(key)."), manualEntry: manual))
         }
         do {
             let snapshot = try writer.read(url)

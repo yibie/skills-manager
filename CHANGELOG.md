@@ -11,7 +11,8 @@ Full notes: `docs/releases/2.2.0.md`.
 - Project Bindings: bind a Collection to a project folder, with a preview of every link, Git exclusion and Reader outcome. Built as 2.1, which was never released.
 - Central skill library in `~/.skills-manager/library/skills/`, and **Import Skills** to move existing Skills into it.
 - **Agent Loading**: Claude Code, Pi, Amp and OpenCode can load Collections through their own config instead of links, at user level or per project.
-- Simplified Chinese for the new flows, and for older windows that were still partly in English.
+- The interface in Traditional Chinese, Japanese, Korean, French, German and Spanish, the same eight languages as Skill descriptions.
+- Simplified Chinese for every window, including error messages that were in English.
 
 ### Changed
 
@@ -21,6 +22,7 @@ Full notes: `docs/releases/2.2.0.md`.
 ### Fixed
 
 - Deleting a Skill from a list now shows its confirmation on macOS 27. Before, nothing happened.
+- A Skill removal dialog asks one whole question per action, so it reads correctly in every language.
 - The Project Binding preview no longer lists Git exclusions when Git exclusion management is off.
 
 ## [2.0.0] - 2026-08-04

@@ -145,11 +145,11 @@ enum NativeHarnessError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case let .executableNotFound(name):
-            "Skills Manager could not find `\(name)`. Install it or check your shell PATH, then try again."
+            String(localized: "Skills Manager could not find `\(name)`. Install it or check your shell PATH, then try again.")
         case let .commandFailed(command, status, output):
             "`\(command)` failed (exit \(status)): \(output)"
         case let .marketplaceConflict(name, path):
-            "A Claude Code marketplace named \(name) already points at \(path). Remove it with `claude plugin marketplace remove \(name)` and try again."
+            String(localized: "A Claude Code marketplace named \(name) already points at \(path). Remove it with `claude plugin marketplace remove \(name)` and try again.")
         }
     }
 }

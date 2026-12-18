@@ -259,7 +259,7 @@ struct SkillLifecycleService: Sendable {
             guard nativeRoot.resolvingSymlinksInPath() == targetRoot.resolvingSymlinksInPath() else {
                 throw SkillLifecycleError.ambiguousStoreRoot(skill.name)
             }
-            appendLog("The original provider is unavailable; taking over management in Skills Manager.")
+            appendLog(String(localized: "The original provider is unavailable; taking over management in Skills Manager."))
             try await installNative(
                 DiscoverSkill(
                     id: "\(sourceURL.absoluteString):\(skillID)",
@@ -328,7 +328,7 @@ struct SkillLifecycleService: Sendable {
             )
         } else {
             if skill.provenance.provider == .skillsCLI {
-                appendLog("The original provider is unavailable; removing the installation natively.")
+                appendLog(String(localized: "The original provider is unavailable; removing the installation natively."))
             }
             try removeNative(skill)
             if skill.provenance.provider == .skillsCLI {
@@ -474,7 +474,7 @@ struct SkillLifecycleService: Sendable {
         do {
             try SkillsCLILockfile.removeEntry(named: skillName, from: skillsCLILockfileURL)
         } catch {
-            appendLog("Installed skill was handled, but Skills CLI metadata could not be updated: \(error.localizedDescription)")
+            appendLog(String(localized: "Installed skill was handled, but Skills CLI metadata could not be updated: \(error.localizedDescription)"))
         }
     }
 
@@ -732,13 +732,13 @@ enum NativeSkillPackageInstaller {
         try FileManager.default.copyItem(at: downloadURL, to: archive)
         try FileManager.default.createDirectory(at: extracted, withIntermediateDirectories: true)
 
-        appendLog("Extracting skill package")
+        appendLog(String(localized: "Extracting skill package"))
         try await Task.detached {
             try extract(archive: archive, to: extracted)
         }.value
         let skillDirectory = try findSkillDirectory(in: extracted, skillID: skill.skillId)
 
-        appendLog("Installing into the Skills Manager library")
+        appendLog(String(localized: "Installing into the Skills Manager library"))
         try SymlinkInstaller.install(
             sourceDirectory: skillDirectory,
             skillName: skill.skillId,
@@ -892,25 +892,25 @@ enum SkillLifecycleError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingExecutable(let command):
-            "Unable to find the external provider executable `\(command)`."
+            String(localized: "Unable to find the external provider executable `\(command)`.")
         case .missingSource(let skill):
-            "No update source is known for \(skill)."
+            String(localized: "No update source is known for \(skill).")
         case .ambiguousStoreRoot(let skill):
-            "\(skill) exists in both the Skills Manager library and the canonical folder. Remove one copy before updating."
+            String(localized: "\(skill) exists in both the Skills Manager library and the canonical folder. Remove one copy before updating.")
         case .unsupportedSource(let url):
-            "Skills Manager cannot yet acquire skill packages from \(url.host ?? url.absoluteString)."
+            String(localized: "Skills Manager cannot yet acquire skill packages from \(url.host ?? url.absoluteString).")
         case .downloadFailed(let url):
-            "Failed to download the skill source from \(url.absoluteString)."
+            String(localized: "Failed to download the skill source from \(url.absoluteString).")
         case .archiveExtractionFailed:
-            "The downloaded skill package could not be extracted."
+            String(localized: "The downloaded skill package could not be extracted.")
         case .skillNotFound(let skill):
-            "The downloaded repository does not contain a skill named \(skill)."
+            String(localized: "The downloaded repository does not contain a skill named \(skill).")
         case .providerCommandFailed(let status):
-            "The external skill provider exited with status \(status)."
+            String(localized: "The external skill provider exited with status \(status).")
         case .externalSkillRequiresExplicitRemoval(let url):
-            "The external skill at \(url.path) must be explicitly moved to Trash."
+            String(localized: "The external skill at \(url.path) must be explicitly moved to Trash.")
         case .invalidProviderMetadata:
-            "The external provider metadata is not valid JSON."
+            String(localized: "The external provider metadata is not valid JSON.")
         }
     }
 }

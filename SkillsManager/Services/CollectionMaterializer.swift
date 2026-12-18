@@ -324,7 +324,7 @@ enum MaterializerError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidSlug(let slug):
-            "The Collection slug \"\(slug)\" is not valid, so no directory was written."
+            String(localized: "The Collection slug \"\(slug)\" is not valid, so no directory was written.")
         }
     }
 }

@@ -38,15 +38,37 @@ struct LocalizationTests {
     }
 
     /// A key whose placeholder types differ from the code's (`%@` for an Int) is never found, and a
-    /// translation with the wrong placeholders prints garbage. Both languages are checked whole.
-    @Test
-    func everyTranslationKeepsItsPlaceholders() throws {
-        let appBundle = Bundle(for: SkillStore.self)
-        let english = try strings("en", in: appBundle)
-        let chinese = try strings("zh-Hans", in: appBundle)
-        #expect(Set(english.keys).subtracting(chinese.keys).isEmpty)
-        for (key, value) in Array(english) + Array(chinese) {
+    /// translation with the wrong placeholders prints garbage. Every language is checked whole.
+    @Test(arguments: ["en", "zh-Hans", "zh-Hant", "ja", "ko", "fr", "de", "es"])
+    func everyTranslationKeepsItsPlaceholders(language: String) throws {
+        for (key, value) in try strings(language, in: Bundle(for: SkillStore.self)) {
+            #expect(!value.isEmpty, "Empty value for: \(key)")
             #expect(orderedPlaceholders(key) == orderedPlaceholders(value), "Placeholder mismatch for: \(key)")
+        }
+    }
+
+    /// Simplified Chinese is the complete list; a key missing elsewhere shows as English.
+    @Test(arguments: ["zh-Hant", "ja", "ko", "fr", "de", "es"])
+    func everyLanguageTranslatesTheSameKeys(language: String) throws {
+        let appBundle = Bundle(for: SkillStore.self)
+        let reference = Set(try strings("zh-Hans", in: appBundle).keys)
+        #expect(Set(try strings("en", in: appBundle).keys).isSubset(of: reference))
+        #expect(Set(try strings(language, in: appBundle).keys).symmetricDifference(reference).isEmpty)
+    }
+
+    /// Output of git or an agent CLI is English; comparing it with translated text fails in other languages.
+    @Test
+    func commandOutputIsNotMatchedAgainstTranslatedText() throws {
+        let sources = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("SkillsManager")
+        let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
+        for case let file as URL in files where file.pathExtension == "swift" {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            #expect(
+                text.firstMatch(of: /(?:[cC]ontains|hasPrefix|hasSuffix)\(String\(localized:/) == nil,
+                "Translated text used for matching in \(file.lastPathComponent)"
+            )
         }
     }
 
@@ -58,7 +80,7 @@ struct LocalizationTests {
 
     /// Placeholder types in argument order: `%2$@ %1$lld` gives `["lld", "@"]`.
     private func orderedPlaceholders(_ value: String) -> [String] {
-        value.matches(of: /%(?:([0-9]+)\$)?(lld|@)/).enumerated()
+        value.matches(of: /%(?:([0-9]+)\$)?(lld|d|@)/).enumerated()
             .map { index, match in (match.1.flatMap { Int($0) } ?? index + 1, String(match.2)) }
             .sorted { $0.0 < $1.0 }
             .map(\.1)
@@ -235,7 +257,10 @@ struct LocalizationTests {
             "Uninstall",
             "Move Plugin Cache to Trash",
             "Move OpenClaw Skill to Trash",
-            "%@ “%@”?",
+            "Discard “%@”?",
+            "Remove “%@” via Skills CLI?",
+            "Delete “%@” from the Library?",
+            "Uninstall “%@”?",
             "Skills Manager will ask Skills CLI to remove this skill, then rescan every agent location.",
             "This permanently deletes the canonical Library copy and removes its managed links from agents. Collection unmounting does not delete the Library copy.",
             "This removes the current installation.",

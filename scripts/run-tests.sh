@@ -37,7 +37,8 @@ export XCTestBundlePath="$PRODUCTS/Skills Manager.app/Contents/PlugIns/SkillsMan
 export DYLD_FRAMEWORK_PATH="$PRODUCTS:$PRODUCTS/PackageFrameworks:$DEVELOPER/Library/Frameworks:$DEVELOPER/Library/PrivateFrameworks"
 export DYLD_LIBRARY_PATH="$PRODUCTS:$DEVELOPER/usr/lib"
 
-"$HOST" -ApplePersistenceIgnoreState YES > "$LOG" 2>&1 &
+# Assertions quote the English text, so the host runs in English on every Mac.
+"$HOST" -ApplePersistenceIgnoreState YES -AppleLanguages "(en)" > "$LOG" 2>&1 &
 HOST_PID=$!
 unset DYLD_INSERT_LIBRARIES DYLD_FRAMEWORK_PATH DYLD_LIBRARY_PATH XCInjectBundleInto XCTestBundlePath
 

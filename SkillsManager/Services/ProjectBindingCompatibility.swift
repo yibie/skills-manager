@@ -100,13 +100,13 @@ enum ProjectBindingCompatibilityError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingResource:
-            "Project Binding compatibility evidence is missing."
+            String(localized: "Project Binding compatibility evidence is missing.")
         case let .malformedJSON(reason):
-            "Project Binding compatibility evidence is malformed: \(reason)"
+            String(localized: "Project Binding compatibility evidence is malformed: \(reason)")
         case let .unsupportedSchemaVersion(version):
-            "Project Binding compatibility schema \(version) is not supported."
+            String(localized: "Project Binding compatibility schema \(version) is not supported.")
         case let .invalidMatrix(reason):
-            "Project Binding compatibility evidence is invalid: \(reason)"
+            String(localized: "Project Binding compatibility evidence is invalid: \(reason)")
         }
     }
 }
@@ -362,14 +362,14 @@ struct ProjectBindingCompatibility: Sendable {
             destinationID: destinationID,
             purpose: .migrationImpact
         ) else {
-            return .unknown("Migration-impact evidence is missing.")
+            return .unknown(String(localized: "Migration-impact evidence is missing."))
         }
         guard case let .detected(_, installed) = installedVersion else {
             switch installedVersion {
             case .notInstalled:
-                return .unknown("The Reader is not installed.")
+                return .unknown(String(localized: "The Reader is not installed."))
             case .versionUnknown:
-                return .unknown("The installed Reader version could not be verified.")
+                return .unknown(String(localized: "The installed Reader version could not be verified."))
             case .detected:
                 preconditionFailure("handled above")
             }
@@ -377,7 +377,7 @@ struct ProjectBindingCompatibility: Sendable {
         guard let validation = edge.validations.first(where: {
             SemanticReaderVersion.parse(from: $0.readerVersion) == installed
         }) else {
-            return .unknown("The installed Reader version has no committed migration Canary.")
+            return .unknown(String(localized: "The installed Reader version has no committed migration Canary."))
         }
         switch validation.result {
         case .legacyNotDiscovered:
@@ -392,7 +392,7 @@ struct ProjectBindingCompatibility: Sendable {
                   validation.scenarios.first(where: { $0.scenarioID == "legacy-only" })?
                     .discoveryBehavior == "discoveredAndInvoked"
             else {
-                return .unknown("The migration Canary is missing a required successful scenario.")
+                return .unknown(String(localized: "The migration Canary is missing a required successful scenario."))
             }
             return .observed(MigrationImpactEvidence(
                 readerVersion: installed,
@@ -400,7 +400,7 @@ struct ProjectBindingCompatibility: Sendable {
                 scenarios: validation.scenarios
             ))
         case .failed, .notRun:
-            return .unknown(validation.failureReason ?? "The migration Canary did not run successfully.")
+            return .unknown(validation.failureReason ?? String(localized: "The migration Canary did not run successfully."))
         }
     }
 
@@ -414,7 +414,7 @@ struct ProjectBindingCompatibility: Sendable {
             return MigrationReaderSetAssessment(
                 destinationID: destinationID,
                 evidenceByReader: [:],
-                inventoryError: "The migration Reader inventory is missing."
+                inventoryError: String(localized: "The migration Reader inventory is missing.")
             )
         }
 
@@ -427,17 +427,17 @@ struct ProjectBindingCompatibility: Sendable {
             switch entry.evidenceKind {
             case .documented:
                 guard let documentation = entry.documentation else {
-                    evidenceByReader[reader] = .unknown("Official documentation evidence is missing.")
+                    evidenceByReader[reader] = .unknown(String(localized: "Official documentation evidence is missing."))
                     continue
                 }
                 evidenceByReader[reader] = .established(
-                    "Official docs · \(documentation.section) · verified \(documentation.verifiedAt)"
+                    String(localized: "Official docs · \(documentation.section) · verified \(documentation.verifiedAt)")
                 )
             case .versionedCanary:
                 guard let surfaceID = entry.surfaceID,
                       let installedVersion = installedVersions[surfaceID] else {
                     evidenceByReader[reader] = .unknown(
-                        entry.evidenceReason ?? "The installed Reader version is unavailable."
+                        entry.evidenceReason ?? String(localized: "The installed Reader version is unavailable.")
                     )
                     continue
                 }
@@ -452,7 +452,7 @@ struct ProjectBindingCompatibility: Sendable {
                     )
                 case let .legacyNotDiscovered(version, testedAt):
                     evidenceByReader[reader] = .absent(
-                        "Canary \(version) did not discover this root · tested \(testedAt)"
+                        String(localized: "Canary \(version.description) did not discover this root · tested \(testedAt)")
                     )
                 case let .unknown(reason):
                     evidenceByReader[reader] = .unknown(reason)
