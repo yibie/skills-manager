@@ -293,7 +293,6 @@
 "Install" = "Installieren";
 "Install Activity" = "Installationsaktivität";
 "Install Instead" = "Stattdessen installieren";
-"Install Skill" = "Skill installieren";
 "Install Targets" = "Installationsziele";
 "Install completed for %@" = "Installation für %@ abgeschlossen";
 "Install to Agent" = "In Agent installieren";
@@ -556,7 +555,6 @@
 "Select a Document" = "Dokument auswählen";
 "Select a Skill" = "Skill auswählen";
 "Select agents above" = "Agenten oben auswählen";
-"Select install targets" = "Installationsziele auswählen";
 "Selected" = "Ausgewählt";
 "Set %@ = %@ in %@ (original backed up)" = "%1$@ = %2$@ in %3$@ festlegen (Original gesichert)";
 "Set %@ from \"%@\" to \"%@\" in %@ (original backed up)" = "%1$@ in %4$@ von „%2$@“ auf „%3$@“ ändern (Original gesichert)";
@@ -796,3 +794,15 @@
 "Delete “%@” from the Library?" = "„%@“ aus der Bibliothek löschen?";
 "Uninstall “%@”?" = "„%@“ deinstallieren?";
 "This Collection is mounted to: %@. “Unmount Links and Delete Collection” removes those symlinks first; “Delete Collection Only (Keep Disk Links)” leaves them on disk and unmanaged. Skills always remain in the Library." = "Diese Sammlung ist eingehängt in: %@. „Links aushängen und Sammlung löschen“ entfernt zuerst diese symbolischen Links. „Nur Sammlung löschen (Links auf Volume behalten)“ lässt sie auf dem Volume zurück; sie werden dann nicht mehr verwaltet. Die Skills bleiben immer in der Bibliothek.";
+
+/* 3.0 interface */
+"Queued install for %@ into the library" = "Installation von %@ in die Bibliothek eingereiht";
+"Installed into the library. Add it to a Collection to use it with an agent." = "In der Bibliothek installiert. Fügen Sie den Skill einer Sammlung hinzu, um ihn mit einem Agenten zu nutzen.";
+"Also remove its links from %@" = "Auch ihre Links aus %@ entfernen";
+"Collections" = "Sammlungen";
+"Mounted to at least one agent" = "In mindestens einen Agenten eingehängt";
+"Not mounted" = "Nicht eingehängt";
+"None" = "Keine";
+"Open this Collection" = "Diese Sammlung öffnen";
+"Projects" = "Projekte";
+"Find" = "Suchen";

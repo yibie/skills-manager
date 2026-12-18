@@ -123,7 +123,6 @@ private struct CollectionCard: View {
 
     @State private var isRenamePresented = false
     @State private var renameText = ""
-    @State private var isDeleteConfirmPresented = false
 
     private var unmountedAgents: [AgentDefinition] {
         detectedAgents.filter { !collection.mountedAgentIDs.contains($0.id) }
@@ -133,16 +132,6 @@ private struct CollectionCard: View {
         collection.mountedAgentIDs.map { id in
             detectedAgents.first { $0.id == id }?.displayName ?? id
         }
-    }
-
-    private var deleteDialogMessage: String {
-        if collection.mountedAgentIDs.isEmpty {
-            return String(localized: "Skills remain in the Library; only this Collection will be deleted.")
-        }
-        return String.localizedStringWithFormat(
-            String(localized: "This Collection is mounted to: %@. “Unmount Links and Delete Collection” removes those symlinks first; “Delete Collection Only (Keep Disk Links)” leaves them on disk and unmanaged. Skills always remain in the Library."),
-            mountedAgentNames.joined(separator: ", ")
-        )
     }
 
     private var statusText: (text: String, isWarning: Bool) {
@@ -189,7 +178,8 @@ private struct CollectionCard: View {
                         isRenamePresented = true
                     }
                     Divider()
-                    Button("Delete Collection…", role: .destructive) { isDeleteConfirmPresented = true }
+                    // The deletion preview asks whether to remove the agent links too.
+                    Button("Delete Collection…", role: .destructive) { onDelete(true) }
                 } label: {
                     Image(systemName: "ellipsis")
                         .frame(width: 24, height: 24)
@@ -275,21 +265,6 @@ private struct CollectionCard: View {
         .frame(minHeight: 170)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
-        .confirmationDialog(
-            "Delete “\(collection.name)”?",
-            isPresented: $isDeleteConfirmPresented,
-            titleVisibility: .visible
-        ) {
-            if collection.mountedAgentIDs.isEmpty {
-                Button("Delete Collection", role: .destructive) { onDelete(false) }
-            } else {
-                Button("Unmount Links and Delete Collection", role: .destructive) { onDelete(true) }
-                Button("Delete Collection Only (Keep Disk Links)", role: .destructive) { onDelete(false) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(deleteDialogMessage)
-        }
         .alert("Rename Collection", isPresented: $isRenamePresented) {
             TextField("Collection Name", text: $renameText)
             Button("Rename") { onRename(renameText) }

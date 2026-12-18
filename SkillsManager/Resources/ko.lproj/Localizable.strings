@@ -293,7 +293,6 @@
 "Install" = "설치";
 "Install Activity" = "설치 활동";
 "Install Instead" = "대신 설치";
-"Install Skill" = "스킬 설치";
 "Install Targets" = "설치 대상";
 "Install completed for %@" = "%@ 설치 완료";
 "Install to Agent" = "에이전트에 설치";
@@ -556,7 +555,6 @@
 "Select a Document" = "문서 선택";
 "Select a Skill" = "스킬 선택";
 "Select agents above" = "위에서 에이전트 선택";
-"Select install targets" = "설치 대상 선택";
 "Selected" = "선택됨";
 "Set %@ = %@ in %@ (original backed up)" = "%3$@에서 %1$@ = %2$@ 설정(원본 백업됨)";
 "Set %@ from \"%@\" to \"%@\" in %@ (original backed up)" = "%4$@에서 %1$@을(를) \"%2$@\"에서 \"%3$@\"(으)로 변경(원본 백업됨)";
@@ -796,3 +794,15 @@
 "Delete “%@” from the Library?" = "“%@”을(를) 라이브러리에서 삭제하겠습니까?";
 "Uninstall “%@”?" = "“%@”을(를) 설치 제거하겠습니까?";
 "This Collection is mounted to: %@. “Unmount Links and Delete Collection” removes those symlinks first; “Delete Collection Only (Keep Disk Links)” leaves them on disk and unmanaged. Skills always remain in the Library." = "이 컬렉션이 마운트된 위치: %@. ‘링크 마운트 해제 후 컬렉션 삭제’는 해당 심볼릭 링크를 먼저 제거합니다. ‘컬렉션만 삭제(디스크 링크 유지)’는 링크를 관리하지 않는 상태로 디스크에 남겨 둡니다. 스킬은 항상 라이브러리에 유지됩니다.";
+
+/* 3.0 interface */
+"Queued install for %@ into the library" = "%@을(를) 라이브러리에 설치하는 작업이 대기열에 추가됨";
+"Installed into the library. Add it to a Collection to use it with an agent." = "라이브러리에 설치했습니다. 에이전트에서 사용하려면 컬렉션에 추가하세요.";
+"Also remove its links from %@" = "%@에서 링크도 제거";
+"Collections" = "컬렉션";
+"Mounted to at least one agent" = "하나 이상의 에이전트에 마운트됨";
+"Not mounted" = "마운트되지 않음";
+"None" = "없음";
+"Open this Collection" = "이 컬렉션 열기";
+"Projects" = "프로젝트";
+"Find" = "찾기";

@@ -119,8 +119,11 @@ struct ContentView: View {
     @State private var selectedConflict: SkillConflict? = nil
     @State private var selectedDiscoverSkillID: String? = nil
     @State private var pendingDiscoverTrySkill: DiscoverSkill? = nil
-    @State private var pendingDiscoverInstallSkill: DiscoverSkill? = nil
-    @State private var pendingCollectionSkill: Skill? = nil
+    @State private var pendingCollectionAdd: CollectionAddRequest? = nil
+    @State private var pendingDetailRemoval: Skill? = nil
+    /// A Collection just created from Control Center: its detail opens with the Skill picker.
+    @State private var memberPickerCollectionID: UUID? = nil
+    @State private var skillSearchText = ""
     @State private var isNewAgentDocPresented = false
     @State private var isAgentDocTargetsPresented = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
@@ -245,6 +248,8 @@ struct ContentView: View {
 
     var body: some View {
         splitView
+        .environment(\.skillDeletionNeedsPreview, skillDeletionNeedsPreview)
+        .environment(\.sharedSkillSearchText, $skillSearchText)
         .preferredColorScheme(uiStateMatrixPreferredColorScheme)
         .onChange(of: selectedFilter) {
             selectedSkill = nil
@@ -373,15 +378,10 @@ struct ContentView: View {
             }
 
         }
-        .sheet(item: $pendingDiscoverInstallSkill) { skill in
-            DiscoverInstallToAgentView(skill: skill) { agentIDs in
-                await store.installDiscoverSkill(skill, agentIDs: agentIDs)
-            }
-        }
         .sheet(item: $pendingDiscoverTrySkill) { skill in
             DiscoverTryView(skill: skill) {
                 pendingDiscoverTrySkill = nil
-                pendingDiscoverInstallSkill = skill
+                Task { await store.installDiscoverSkill(skill) }
             }
         }
         .sheet(isPresented: $isNewAgentDocPresented) {
@@ -396,17 +396,19 @@ struct ContentView: View {
                 }
             }
         }
-        .sheet(item: $pendingCollectionSkill) { skill in
+        .sheet(item: $pendingCollectionAdd) { request in
             CollectionPickerSheet(
                 collections: collectionRecords,
                 onPick: { collection in
-                    if !collection.memberSkillIDs.contains(where: {
-                        CollectionSupport.memberID($0, matches: skill, skills: store.skills)
-                    }) {
+                    let newIDs = request.skills.filter { skill in
+                        !collection.memberSkillIDs.contains(where: {
+                            CollectionSupport.memberID($0, matches: skill, skills: store.skills)
+                        })
+                    }.map(\.persistenceID)
+                    if !newIDs.isEmpty {
                         requestCollectionMemberChange(
                             collection,
-                            desiredMemberSkillIDs: collection.memberSkillIDs
-                                + [skill.persistenceID]
+                            desiredMemberSkillIDs: collection.memberSkillIDs + newIDs
                         )
                     }
                 },
@@ -418,7 +420,7 @@ struct ContentView: View {
                         id: id,
                         name: trimmed,
                         sortOrder: collectionRecords.count,
-                        memberSkillIDs: [skill.persistenceID],
+                        memberSkillIDs: request.skills.map(\.persistenceID),
                         slug: CollectionSlug.unique(for: id, taken: Set(collectionRecords.map(\.slug)))
                     )
                     modelContext.insert(record)
@@ -542,21 +544,30 @@ struct ContentView: View {
                 return
             }
             #endif
-            async let skills: Void = store.reloadSkills()
+            // The Discover catalog takes seconds to load; nothing below depends on it.
             async let discover: Void = store.reloadDiscoverableSkillsDirectory()
-            _ = await (skills, discover)
+            await store.reloadSkills()
             reconcileCollectionMemberIDs()
             refreshCollectionMountStatuses()
             refreshProjectBindingOverview()
             store.merge(records: skillRecords)
-            store.startDiscoverDirectoryRefreshLoop()
             store.startWatchingSkillDirectories()
+            await discover
+            store.startDiscoverDirectoryRefreshLoop()
         }
         .onChange(of: skillRecords) {
             guard !usesUIStateMatrixFixture else { return }
             store.merge(records: skillRecords)
         }
         .onChange(of: collectionRecords) {
+            // The sidebar tag carries the name: follow a rename, leave a deleted Collection.
+            if case let .collection(id, name) = selectedFilter {
+                if let record = collectionRecords.first(where: { $0.id == id }) {
+                    if record.name != name { selectedFilter = .collection(id, name: record.name) }
+                } else {
+                    selectedFilter = .controlCenter
+                }
+            }
             refreshCollectionMountStatuses()
             refreshProjectBindingOverview()
         }
@@ -569,7 +580,7 @@ struct ContentView: View {
         .onChange(of: managedProjectLinkRecords) {
             refreshProjectBindingOverview()
         }
-        .onChange(of: store.skills) {
+        .onChange(of: skillPlacementSignature) {
             guard !usesUIStateMatrixFixture else { return }
             // 文件 watcher 重扫 / ⌘R 后重算状态灯(如 link 被手动删掉 → 黄灯)
             reconcileCollectionMemberIDs()
@@ -709,6 +720,18 @@ struct ContentView: View {
                 },
                 unownedLinkPreview: prepareUnownedLinkRemoval,
                 onRemoveUnownedLink: removeUnownedLink
+                ,
+                option: preview.expectedMountedAgentIDs.isEmpty ? nil : (
+                    title: String(localized: "Also remove its links from \(mountedAgentNames(preview.expectedMountedAgentIDs))"),
+                    isOn: Binding(
+                        get: { unmountFirst },
+                        set: { pendingProjectLifecycle = .deleteCollection(
+                            collectionName: collectionName,
+                            preview: preview,
+                            unmountFirst: $0
+                        ) }
+                    )
+                )
             )
         case let .deleteSkill(skill, preview, useTrash):
             ProjectBindingLifecyclePreviewSheet(
@@ -808,7 +831,9 @@ struct ContentView: View {
             NavigationSplitView(columnVisibility: $columnVisibility) {
                 sidebarColumn
             } content: {
+                // Wide enough for a row's badges (Translated, Installed, source, installs).
                 primaryColumn
+                    .navigationSplitViewColumnWidth(min: 300, ideal: 340)
             } detail: {
                 detailContent
             }
@@ -830,7 +855,15 @@ struct ContentView: View {
             agentDocCount: store.agentDocs.count,
             conflictCount: store.conflicts.count,
             currentProjectURL: store.currentProjectURL,
-            showsOnlyControlCenter: usesUIStateMatrixFixture
+            showsOnlyControlCenter: usesUIStateMatrixFixture,
+            collections: collectionRecords.map {
+                SidebarCollection(
+                    id: $0.id,
+                    name: $0.name,
+                    memberCount: $0.memberSkillIDs.count,
+                    isMounted: !$0.mountedAgentIDs.isEmpty
+                )
+            }
         )
         .navigationSplitViewColumnWidth(min: 200, ideal: 220)
     }
@@ -851,17 +884,20 @@ struct ContentView: View {
                     )
                 },
                 onOpen: { selectedFilter = .collection($0.id, name: $0.name) },
-                onCreate: { name in createCollection(name: name) },
+                onCreate: { name in
+                    // Open the new Collection with its Skill picker: the next step is always adding Skills.
+                    if let record = createCollection(name: name) {
+                        memberPickerCollectionID = record.id
+                        selectedFilter = .collection(record.id, name: record.name)
+                    }
+                },
                 onToggleAgent: { collection, agentID, mount in
                     requestSetMounted(collection: collection, agentID: agentID, mount: mount)
                 },
                 onReapply: { collection, agentID in
                     requestSetMounted(collection: collection, agentID: agentID, mount: true)
                 },
-                onRename: { collection, name in
-                    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty { collection.name = trimmed }
-                },
+                onRename: { collection, name in renameCollection(collection, to: name) },
                 onDelete: { collection, unmountFirst in
                     requestCollectionDeletion(collection, unmountFirst: unmountFirst)
                 }
@@ -883,7 +919,7 @@ struct ContentView: View {
                     await store.loadDiscoverSkillDetail(entry)
                     pendingDiscoverTrySkill = store.discoverableSkillDetails[entry.id] ?? entry
                 },
-                onInstall: { entry in pendingDiscoverInstallSkill = entry },
+                onInstall: { entry in await store.installDiscoverSkill(entry) },
                 onUninstall: { entry in requestDiscoverSkillDeletion(entry) },
                 onRefresh: { await store.refreshDiscoverableSkillsDirectory() },
                 onTranslateLoaded: { await store.translateDescriptions(using: locale, scope: .loadedDiscoverDetails) }
@@ -939,6 +975,10 @@ struct ContentView: View {
                     $0.collectionID == collection.id
                 },
                 selectedSkill: $selectedSkill,
+                opensMemberPicker: memberPickerCollectionID == collection.id,
+                onMemberPickerOpened: { memberPickerCollectionID = nil },
+                onRename: { name in renameCollection(collection, to: name) },
+                onDelete: { requestCollectionDeletion(collection, unmountFirst: true) },
                 onToggleAgent: { agentID, mount in
                     requestSetMounted(collection: collection, agentID: agentID, mount: mount)
                 },
@@ -1010,7 +1050,8 @@ struct ContentView: View {
                 onUninstall: { skill in requestSkillDeletion(skill, useTrash: false) },
                 onMoveToTrash: { skill in requestSkillDeletion(skill, useTrash: true) },
                 onToggleStar: { skill in toggleStar(for: skill) },
-                onAddToCollection: { skill in pendingCollectionSkill = skill }
+                onAddToCollection: { skill in pendingCollectionAdd = CollectionAddRequest(skills: [skill]) },
+                onAddSelectionToCollection: { skills in pendingCollectionAdd = CollectionAddRequest(skills: skills) }
             )
         }
     }
@@ -1031,7 +1072,7 @@ struct ContentView: View {
                     await store.loadDiscoverSkillDetail(entry)
                     pendingDiscoverTrySkill = store.discoverableSkillDetails[entry.id] ?? entry
                 },
-                onInstall: { entry in pendingDiscoverInstallSkill = entry },
+                onInstall: { entry in await store.installDiscoverSkill(entry) },
                 onUninstall: { entry in requestDiscoverSkillDeletion(entry) },
                 onTranslate: { entry in await store.translateDescriptions(using: locale, scope: .discoverSkill(id: entry.id)) }
             )
@@ -1071,8 +1112,37 @@ struct ContentView: View {
                 },
                 onImportToLibrary: usesUIStateMatrixFixture ? nil : { skill in
                     pendingImport = ImportRequest(preselected: [skill.persistenceID])
+                },
+                usage: currentSelectedSkill.map(skillUsage) ?? .empty,
+                onOpenCollection: { id in
+                    if let record = collectionRecords.first(where: { $0.id == id }) {
+                        selectedFilter = .collection(id, name: record.name)
+                    }
+                },
+                onAddToCollection: { skill in pendingCollectionAdd = CollectionAddRequest(skills: [skill]) },
+                onRemove: usesUIStateMatrixFixture ? nil : { skill in
+                    if skillDeletionNeedsPreview(skill) {
+                        requestSkillDeletion(skill, useTrash: skill.canMoveToTrash)
+                    } else {
+                        pendingDetailRemoval = skill
+                    }
                 }
             )
+            .alert(
+                pendingDetailRemoval?.removalConfirmationTitle ?? "",
+                isPresented: Binding(
+                    get: { pendingDetailRemoval != nil },
+                    set: { if !$0 { pendingDetailRemoval = nil } }
+                ),
+                presenting: pendingDetailRemoval
+            ) { skill in
+                Button("Cancel", role: .cancel) {}
+                Button(skill.canMoveToTrash ? String(localized: "Move to Trash") : skill.removalTitle, role: .destructive) {
+                    requestSkillDeletion(skill, useTrash: skill.canMoveToTrash)
+                }
+            } message: { skill in
+                Text(skill.removalConfirmationMessage)
+            }
         }
     }
 
@@ -1591,6 +1661,31 @@ struct ContentView: View {
         }
     }
 
+    private func skillUsage(_ skill: Skill) -> SkillUsage {
+        let ids = Set([skill.persistenceID, skill.id] + [skill.legacyPersistenceID].compactMap { $0 })
+        let collections = collectionRecords.filter { !ids.isDisjoint(with: $0.memberSkillIDs) }
+        let collectionIDs = Set(collections.map(\.id))
+        let agentNames = Set(collections.flatMap(\.mountedAgentIDs))
+            .map { AgentRegistry.agent(id: $0)?.displayName ?? $0 }
+        let projectNames = Set(projectBindingPresentations
+            .filter { collectionIDs.contains($0.collectionID) }
+            .map(\.projectName))
+        return SkillUsage(
+            collections: collections.map { .init(id: $0.id, name: $0.name) },
+            agentNames: agentNames.sorted(),
+            projectNames: projectNames.sorted()
+        )
+    }
+
+    private func renameCollection(_ collection: CollectionRecord, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { collection.name = trimmed }
+    }
+
+    private func mountedAgentNames(_ agentIDs: [String]) -> String {
+        agentIDs.map { AgentRegistry.agent(id: $0)?.displayName ?? $0 }.joined(separator: ", ")
+    }
+
     private func requestCollectionDeletion(
         _ collection: CollectionRecord,
         unmountFirst: Bool
@@ -1631,6 +1726,23 @@ struct ContentView: View {
             useTrash: useTrash
         ))
         presentNextQueuedSkillDeletion()
+    }
+
+    /// True when deleting the Skill touches a Collection, a bound project or a ledger entry,
+    /// so the cleanup preview opens and confirms on its own.
+    private func skillDeletionNeedsPreview(_ skill: Skill) -> Bool {
+        guard !usesUIStateMatrixFixture,
+              let compatibility = try? projectBindingCompatibility(),
+              let preview = try? ProjectBindingService.librarySkillDeletionPreview(
+                  skill: skill,
+                  modelContext: modelContext,
+                  skills: store.skills,
+                  compatibility: compatibility
+              )
+        else { return false }
+        return !(preview.affectedCollectionIDs.isEmpty
+            && preview.affectedProjectIDs.isEmpty
+            && preview.affectedLedgers.isEmpty)
     }
 
     private func presentNextQueuedSkillDeletion() {
@@ -2267,9 +2379,10 @@ struct ContentView: View {
         return FileManager.default.fileExists(atPath: target.path)
     }
 
-    private func createCollection(name: String) {
+    @discardableResult
+    private func createCollection(name: String) -> CollectionRecord? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else { return nil }
         let id = UUID()
         let record = CollectionRecord(
             id: id,
@@ -2279,6 +2392,7 @@ struct ContentView: View {
         )
         modelContext.insert(record)
         refreshCollectionMountStatuses()
+        return record
     }
 
     private func requestSetMounted(
@@ -2734,6 +2848,16 @@ struct ContentView: View {
         Task { await store.reloadSkills() }
     }
 
+    /// What mount and binding state depends on. A star or a translated description changes
+    /// `store.skills` but none of this, so it no longer re-runs those refreshes.
+    private var skillPlacementSignature: [String] {
+        store.skills.map { skill in
+            [skill.id, skill.persistenceID, skill.directoryPath.path, skill.canonicalPath?.path ?? "",
+             skill.installState.rawValue, skill.compatibleAgents.joined(separator: ",")]
+                .joined(separator: "|")
+        }
+    }
+
     /// Toggles a skill's star in both SwiftData and the state file shared with the TUI.
     private func toggleStar(for skill: Skill) {
         let newValue = !skill.isStarred
@@ -3139,6 +3263,8 @@ private struct ProjectBindingLifecyclePreviewSheet: View {
     var onSecondary: (() -> Void)? = nil
     var unownedLinkPreview: ((ProjectBindingConflict) -> ProjectUnownedLinkRemovalPreview?)? = nil
     var onRemoveUnownedLink: ((ProjectUnownedLinkRemovalPreview) -> Void)? = nil
+    /// A choice that changes this preview, shown under the message.
+    var option: (title: String, isOn: Binding<Bool>)? = nil
 
     private var projectIDs: [UUID] {
         let values = changeSet.linksToCreate.map(\.key.projectID)
@@ -3161,6 +3287,10 @@ private struct ProjectBindingLifecyclePreviewSheet: View {
                 Text(message)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+
+                if let option {
+                    Toggle(option.title, isOn: option.isOn)
+                }
 
                 if projectIDs.isEmpty {
                     ContentUnavailableView(
@@ -3594,4 +3724,10 @@ private func legacyMigrationSkipReasonText(
 struct ImportRequest: Identifiable {
     let id = UUID()
     let preselected: Set<String>
+}
+
+/// Skills waiting for the Collection picker: one from a row, several from a selection.
+struct CollectionAddRequest: Identifiable {
+    let id = UUID()
+    let skills: [Skill]
 }

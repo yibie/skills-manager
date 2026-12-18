@@ -293,7 +293,6 @@
 "Install" = "安裝";
 "Install Activity" = "安裝記錄";
 "Install Instead" = "改為安裝";
-"Install Skill" = "安裝技能";
 "Install Targets" = "安裝目標";
 "Install completed for %@" = "已完成 %@ 的安裝";
 "Install to Agent" = "安裝到 Agent";
@@ -556,7 +555,6 @@
 "Select a Document" = "選擇文件";
 "Select a Skill" = "選擇技能";
 "Select agents above" = "在上方選擇 Agent";
-"Select install targets" = "選擇安裝目標";
 "Selected" = "已選取";
 "Set %@ = %@ in %@ (original backed up)" = "在 %3$@ 中設定 %1$@ = %2$@（已備份原始檔案）";
 "Set %@ from \"%@\" to \"%@\" in %@ (original backed up)" = "在 %4$@ 中將 %1$@ 從 \"%2$@\" 改為 \"%3$@\"（已備份原始檔案）";
@@ -796,3 +794,15 @@
 "Delete “%@” from the Library?" = "要從技能庫刪除「%@」嗎？";
 "Uninstall “%@”?" = "要解除安裝「%@」嗎？";
 "This Collection is mounted to: %@. “Unmount Links and Delete Collection” removes those symlinks first; “Delete Collection Only (Keep Disk Links)” leaves them on disk and unmanaged. Skills always remain in the Library." = "此群組已掛載到：%@。「卸載連結並刪除群組」會先移除那些符號連結；「僅刪除群組（保留磁碟上的連結）」會將它們留在磁碟上且不再受管理。技能一律保留在技能庫中。";
+
+/* 3.0 interface */
+"Queued install for %@ into the library" = "已排入佇列：將 %@ 安裝到技能庫";
+"Installed into the library. Add it to a Collection to use it with an agent." = "已安裝到技能庫。把它加入群組，Agent 才能使用。";
+"Also remove its links from %@" = "同時移除它在 %@ 中的連結";
+"Collections" = "群組";
+"Mounted to at least one agent" = "已掛載到至少一個 Agent";
+"Not mounted" = "未掛載";
+"None" = "無";
+"Open this Collection" = "打開這個群組";
+"Projects" = "專案";
+"Find" = "尋找";

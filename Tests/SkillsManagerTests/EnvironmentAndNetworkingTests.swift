@@ -146,6 +146,40 @@ struct EnvironmentAndNetworkingTests {
         #expect(agents.withLock { $0 } == ["claude-code", "cursor", "codex"])
     }
 
+    @MainActor
+    @Test
+    func discoverInstallWithoutAgentsInstallsIntoTheLibraryOnly() async throws {
+        let calls = Locked<[[String]]>([])
+        let store = SkillStore(
+            directoryService: SkillsDirectoryService(),
+            discoverCache: makeIsolatedDiscoverCache(),
+            discoverInstaller: { _, agentIDs, _ in
+                calls.withLock { $0.append(agentIDs) }
+            }
+        )
+        let skill = DiscoverSkill(
+            id: "repo:solo",
+            source: "repo",
+            skillId: "solo",
+            name: "Solo",
+            installs: 1,
+            repoURL: URL(string: "https://github.com/example/repo")!,
+            installCommand: "npx skills add https://github.com/example/repo --skill solo",
+            baseDescription: nil,
+            baseDescriptionLocale: "en",
+            localizedDescription: nil,
+            readmeExcerpt: nil
+        )
+
+        await store.installDiscoverSkill(skill)
+
+        // The installer still runs, with no agent: the Skill lands in the library only.
+        #expect(calls.withLock { $0 } == [[]])
+        let activity = try #require(store.discoverInstallActivity(for: skill.id))
+        #expect(activity.status == DiscoverInstallStatus.succeeded)
+        #expect(activity.targetAgents.isEmpty)
+    }
+
     @Test
     func agentRegistryIncludesClaudeCodeAsInstallTarget() {
         #expect(AgentRegistry.agent(id: "claude-code")?.displayName == "Claude Code")
@@ -349,6 +383,47 @@ struct EnvironmentAndNetworkingTests {
         #expect(parsed.body.contains("Track rankings and indexing over time."))
         #expect(parsed.body.contains("name: seo-monitoring") == false)
         #expect(parsed.body.contains("metadata:") == false)
+    }
+
+    /// Many SKILL.md files write the description as a YAML block scalar. Before 3.0 the list
+    /// showed ">" for them, and a nested `description` (under an env var, say) replaced the real one.
+    @Test
+    func skillParserReadsBlockScalarsAndPrefersTopLevelKeys() {
+        let folded = SkillParser.parse(content: """
+        ---
+        name: caveman-commit
+        description: >
+          Write a Conventional Commits message.
+          Use for "write a commit".
+        metadata:
+          version: 2.1.0
+        ---
+        Body
+        """)
+        #expect(folded.frontmatter["description"] == "Write a Conventional Commits message. Use for \"write a commit\".")
+        #expect(folded.frontmatter["version"] == "2.1.0")
+
+        let literal = SkillParser.parse(content: """
+        ---
+        description: |-
+          Line one
+          Line two
+        ---
+        """)
+        #expect(literal.frontmatter["description"] == "Line one\nLine two")
+
+        let nested = SkillParser.parse(content: """
+        ---
+        name: tool
+        requires:
+          envVars:
+            - name: API_KEY
+              description: The key for the API
+        description: 'Runs the tool: fast.'
+        ---
+        """)
+        #expect(nested.frontmatter["description"] == "Runs the tool: fast.")
+        #expect(nested.frontmatter["name"] == "tool")
     }
 
     @Test

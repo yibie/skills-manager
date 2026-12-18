@@ -12,6 +12,11 @@ struct SkillDetailView: View {
     var onTranslate: (Skill) async -> Void = { _ in }
     /// Opens the Import panel with this Skill selected. Shown only outside the library.
     var onImportToLibrary: ((Skill) -> Void)? = nil
+    /// Where the selected Skill is in use, and the actions that change it.
+    var usage: SkillUsage = .empty
+    var onOpenCollection: (UUID) -> Void = { _ in }
+    var onAddToCollection: ((Skill) -> Void)? = nil
+    var onRemove: ((Skill) -> Void)? = nil
 
     var body: some View {
         Group {
@@ -25,7 +30,11 @@ struct SkillDetailView: View {
                     onInstallToAgent: { agentIDs in Task { await onInstallToAgent(skill, agentIDs) } },
                     onUpdate: { Task { await onUpdate(skill) } },
                     onTranslate: { Task { await onTranslate(skill) } },
-                    onImportToLibrary: skill.storeRoot == .library ? nil : onImportToLibrary.map { action in { action(skill) } }
+                    onImportToLibrary: skill.storeRoot == .library ? nil : onImportToLibrary.map { action in { action(skill) } },
+                    usage: usage,
+                    onOpenCollection: onOpenCollection,
+                    onAddToCollection: onAddToCollection.map { action in { action(skill) } },
+                    onRemove: onRemove.map { action in { action(skill) } }
                 )
             } else {
                 placeholder
@@ -43,6 +52,16 @@ struct SkillDetailView: View {
     }
 }
 
+/// Where a Skill is in use: its Collections, the agents that load it, the projects bound to it.
+struct SkillUsage: Equatable {
+    struct CollectionRef: Equatable { let id: UUID; let name: String }
+    var collections: [CollectionRef] = []
+    /// Agents a containing Collection is mounted to, by display name.
+    var agentNames: [String] = []
+    var projectNames: [String] = []
+    static let empty = SkillUsage()
+}
+
 // MARK: - Detail content (extracted to keep body simple)
 
 private struct DetailContent: View {
@@ -54,6 +73,10 @@ private struct DetailContent: View {
     let onUpdate: () -> Void
     let onTranslate: () -> Void
     var onImportToLibrary: (() -> Void)? = nil
+    var usage: SkillUsage = .empty
+    var onOpenCollection: (UUID) -> Void = { _ in }
+    var onAddToCollection: (() -> Void)? = nil
+    var onRemove: (() -> Void)? = nil
 
     @State private var showInstallToAgent = false
 
@@ -94,9 +117,7 @@ private struct DetailContent: View {
                 metaRow
             }
 
-            if !skill.compatibleAgents.isEmpty {
-                agentInfoRow
-            }
+            usageRows
 
             if !skill.description.isEmpty {
                 Text(skill.description)
@@ -175,7 +196,70 @@ private struct DetailContent: View {
                 .help("Move this Skill into the Skills Manager library and leave a link at its current path")
             }
             installButton
+            if let onAddToCollection {
+                Button(action: onAddToCollection) {
+                    Label("Add to Collection…", systemImage: "folder.badge.plus")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+            if let onRemove {
+                Button(role: .destructive, action: onRemove) {
+                    Label(skill.canMoveToTrash ? String(localized: "Move to Trash…") : "\(skill.removalTitle)…",
+                          systemImage: "trash")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
         }
+    }
+
+    /// Collections, agents and projects in one place: where this Skill is in use.
+    @ViewBuilder
+    private var usageRows: some View {
+        let agents = Array(Set(skill.compatibleAgents + usage.agentNames)).sorted()
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 6) {
+            GridRow {
+                usageLabel("Collections", systemImage: "folder")
+                if usage.collections.isEmpty {
+                    Text("None").foregroundStyle(.tertiary)
+                } else {
+                    FlowLayout(hSpacing: 6, vSpacing: 6) {
+                        ForEach(usage.collections, id: \.id) { collection in
+                            Button(collection.name) { onOpenCollection(collection.id) }
+                                .buttonStyle(.link)
+                                .help("Open this Collection")
+                        }
+                    }
+                }
+            }
+            GridRow {
+                usageLabel("Agents", systemImage: "cpu")
+                if agents.isEmpty {
+                    Text("None").foregroundStyle(.tertiary)
+                } else {
+                    FlowLayout(hSpacing: 6, vSpacing: 6) {
+                        ForEach(agents, id: \.self) { SkillMetaBadge(text: $0) }
+                    }
+                }
+            }
+            GridRow {
+                usageLabel("Projects", systemImage: "folder.badge.gearshape")
+                if usage.projectNames.isEmpty {
+                    Text("None").foregroundStyle(.tertiary)
+                } else {
+                    Text(usage.projectNames.joined(separator: ", "))
+                        .textSelection(.enabled)
+                }
+            }
+        }
+        .font(.callout)
+    }
+
+    private func usageLabel(_ title: LocalizedStringKey, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .foregroundStyle(.secondary)
+            .gridColumnAlignment(.leading)
     }
 
     private var translateButton: some View {
@@ -193,16 +277,6 @@ private struct DetailContent: View {
         .controlSize(.small)
         .disabled(isTranslatingDescription || skill.baseDescription.isEmpty)
         .help("Translate this description only when the bundled translation catalog does not cover it")
-    }
-
-    private var agentInfoRow: some View {
-        FlowLayout(hSpacing: 8, vSpacing: 8) {
-            agentPill
-
-            ForEach(skill.compatibleAgents, id: \.self) { agent in
-                SkillMetaBadge(text: agent)
-            }
-        }
     }
 
     private var starButton: some View {
@@ -246,16 +320,6 @@ private struct DetailContent: View {
         .buttonStyle(.bordered)
         .controlSize(.small)
         .help("Update using \(skill.provenance.provider.displayName)")
-    }
-
-    private var agentPill: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "cpu")
-                .font(.caption)
-            Text("Agents")
-                .font(.caption)
-        }
-        .foregroundStyle(.secondary)
     }
 
     // MARK: Markdown body

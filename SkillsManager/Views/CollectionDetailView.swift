@@ -12,6 +12,10 @@ struct CollectionDetailView: View {
     var reportFor: (String) -> MountReport? = { _ in nil }
     var projectBindings: [ProjectBindingPresentation] = []
     @Binding var selectedSkill: Skill?
+    var opensMemberPicker = false
+    var onMemberPickerOpened: () -> Void = {}
+    var onRename: (String) -> Void = { _ in }
+    var onDelete: () -> Void = {}
     let onToggleAgent: (String, Bool) -> Void
     let onReapply: (String) -> Void
     let onAddMembers: ([String]) -> Void
@@ -27,8 +31,9 @@ struct CollectionDetailView: View {
     var onChooseProjectAgain: (ProjectBindingPresentation) -> Void = { _ in }
     var onRetryProjectBinding: (ProjectBindingPresentation) -> Void = { _ in }
     var onOpenPrivacySecurity: () -> Void = {}
-
     @State private var isPickerPresented = false
+    @State private var isRenamePresented = false
+    @State private var renameText = ""
 
     private var resolution: CollectionSupport.Resolution {
         CollectionSupport.resolveMemberIDs(collection.memberSkillIDs, skills: skills)
@@ -73,6 +78,20 @@ struct CollectionDetailView: View {
                     Button("＋ Add Skills") { isPickerPresented = true }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                    Menu {
+                        Button("Rename…") {
+                            renameText = collection.name
+                            isRenamePresented = true
+                        }
+                        Divider()
+                        Button("Delete Collection…", role: .destructive, action: onDelete)
+                    } label: {
+                        Image(systemName: "ellipsis")
+                    }
+                    .menuIndicator(.hidden)
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("More actions")
                 }
 
                 FlowLayout(hSpacing: 8, vSpacing: 8) {
@@ -156,6 +175,16 @@ struct CollectionDetailView: View {
             if let selectedSkill, !memberIDs.contains(selectedSkill.id) {
                 self.selectedSkill = nil
             }
+        }
+        .onAppear {
+            guard opensMemberPicker else { return }
+            isPickerPresented = true
+            onMemberPickerOpened()
+        }
+        .alert("Rename Collection", isPresented: $isRenamePresented) {
+            TextField("Collection Name", text: $renameText)
+            Button("Rename") { onRename(renameText) }
+            Button("Cancel", role: .cancel) {}
         }
         .sheet(isPresented: $isPickerPresented) {
             MemberPicker(

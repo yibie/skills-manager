@@ -173,7 +173,7 @@ Pure local architecture — no backend, works offline except for network-backed 
 
 The macOS app owns the lifecycle:
 
-- `skills.sh` supplies discovery data only. Installing from Discover downloads the GitHub skill package directly, preserves its scripts/assets, writes it to the managed Library, and creates agent links without requiring Node or `npx`.
+- `skills.sh` supplies discovery data only. Installing from Discover downloads the GitHub skill package directly, preserves its scripts/assets, and writes it to the Skills Manager library without requiring Node or `npx`. Add it to a Collection to give it to agents.
 - Skills installed by the Vercel Skills CLI are recognized from its global v3 lock file and managed through that provider when `npx` is available.
 - If that provider is unavailable, an update can move the existing provider copy to Trash and adopt the refreshed package into the managed Library; native removal also clears stale provider metadata.
 - New installs and imported Skills live in `~/.skills-manager/library/skills/`. Each Collection has a directory under `~/.skills-manager/collections/<slug>/`, which native agents load: Claude Code as a local marketplace plugin (`enabledPlugins`, never `claude plugin install`), Pi via `packages`, Amp via `amp.skills.path`, OpenCode via `skills`. Config edits keep every byte outside the entry and are backed up to `~/.skills-manager/backups/`.

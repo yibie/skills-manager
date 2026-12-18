@@ -295,7 +295,6 @@
 "Agent Doc Targets" = "Agent 文档目标";
 "Removing a target stops future syncs but does not remove an existing managed block from that file." = "移除目标会停止后续同步，但不会删除该文件中已有的托管内容块。";
 
-"Install Skill" = "安装技能";
 "Install to Agent" = "安装到 Agent";
 
 "Pick the display language for translated skill descriptions." = "选择技能描述翻译的显示语言。";
@@ -532,7 +531,6 @@
 "“%@” belongs to %lld Collection(s) and %lld bound project(s). Project links are cleaned before the Skill source is removed." = "“%1$@”属于 %2$lld 个分组和 %3$lld 个已绑定的项目。移除技能源文件前，会先清理项目链接。";
 "“%@” changed. Apply the new membership to %lld bound project(s), or save it for later Reapply." = "“%1$@”已改动。可以把新成员应用到 %2$lld 个已绑定的项目，或先保存，以后再重新应用。";
 "Succeeded %lld · Skipped %lld" = "成功 %1$lld · 跳过 %2$lld";
-"Select install targets" = "选择安装目标";
 "%@ installs" = "%@ 次安装";
 "%@K installs" = "%@K 次安装";
 "%@M installs" = "%@M 次安装";
@@ -814,3 +812,15 @@
 "Delete “%@” from the Library?" = "从技能库中删除“%@”？";
 "Uninstall “%@”?" = "卸载“%@”？";
 "This Collection is mounted to: %@. “Unmount Links and Delete Collection” removes those symlinks first; “Delete Collection Only (Keep Disk Links)” leaves them on disk and unmanaged. Skills always remain in the Library." = "该分组已挂载到：%@。“取消挂载链接并删除分组”会先移除对应的符号链接；“仅删除分组（保留磁盘链接）”会把链接留在磁盘上，且不再由本应用管理。技能本体始终保留在技能库中。";
+
+/* 3.0 interface */
+"Queued install for %@ into the library" = "已排队：将 %@ 安装到技能库";
+"Installed into the library. Add it to a Collection to use it with an agent." = "已安装到技能库。把它加入分组，Agent 才能使用。";
+"Also remove its links from %@" = "同时移除它在 %@ 中的链接";
+"Collections" = "分组";
+"Mounted to at least one agent" = "已挂载到至少一个 Agent";
+"Not mounted" = "未挂载";
+"None" = "无";
+"Open this Collection" = "打开这个分组";
+"Projects" = "项目";
+"Find" = "查找";

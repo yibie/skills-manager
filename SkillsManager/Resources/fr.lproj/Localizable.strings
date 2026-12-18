@@ -293,7 +293,6 @@
 "Install" = "Installer";
 "Install Activity" = "Activité d’installation";
 "Install Instead" = "Installer plutôt";
-"Install Skill" = "Installer la compétence";
 "Install Targets" = "Cibles d’installation";
 "Install completed for %@" = "Installation terminée pour %@";
 "Install to Agent" = "Installer sur un agent";
@@ -556,7 +555,6 @@
 "Select a Document" = "Sélectionnez un document";
 "Select a Skill" = "Sélectionnez une compétence";
 "Select agents above" = "Sélectionnez des agents ci-dessus";
-"Select install targets" = "Sélectionner les cibles d’installation";
 "Selected" = "Sélectionnée";
 "Set %@ = %@ in %@ (original backed up)" = "Définir %1$@ = %2$@ dans %3$@ (original sauvegardé)";
 "Set %@ from \"%@\" to \"%@\" in %@ (original backed up)" = "Changer %1$@ de \"%2$@\" en \"%3$@\" dans %4$@ (original sauvegardé)";
@@ -796,3 +794,15 @@
 "Delete “%@” from the Library?" = "Supprimer « %@ » de la bibliothèque ?";
 "Uninstall “%@”?" = "Désinstaller « %@ » ?";
 "This Collection is mounted to: %@. “Unmount Links and Delete Collection” removes those symlinks first; “Delete Collection Only (Keep Disk Links)” leaves them on disk and unmanaged. Skills always remain in the Library." = "Cette collection est montée sur : %@. « Démonter les liens et supprimer la collection » retire d’abord ces liens symboliques ; « Supprimer seulement la collection (garder les liens sur le disque) » les laisse sur le disque, sans gestion. Les compétences restent toujours dans la bibliothèque.";
+
+/* 3.0 interface */
+"Queued install for %@ into the library" = "Installation de %@ dans la bibliothèque mise en file d’attente";
+"Installed into the library. Add it to a Collection to use it with an agent." = "Installée dans la bibliothèque. Ajoutez-la à une collection pour l’utiliser avec un agent.";
+"Also remove its links from %@" = "Retirer aussi ses liens de %@";
+"Collections" = "Collections";
+"Mounted to at least one agent" = "Montée sur au moins un agent";
+"Not mounted" = "Non montée";
+"None" = "Aucun";
+"Open this Collection" = "Ouvrir cette collection";
+"Projects" = "Projets";
+"Find" = "Rechercher";

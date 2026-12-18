@@ -9,6 +9,8 @@ struct SidebarView: View {
     var conflictCount: Int = 0
     var currentProjectURL: URL? = nil
     var showsOnlyControlCenter = false
+    /// Collections in Control Center order, so one click opens any of them.
+    var collections: [SidebarCollection] = []
 
     @State private var isAgentsExpanded = false
 
@@ -44,6 +46,19 @@ struct SidebarView: View {
                     }
                 }
 
+                if !collections.isEmpty {
+                    Section("Collections") {
+                        ForEach(collections) { collection in
+                            Label(collection.name, systemImage: collection.isMounted ? "folder.fill" : "folder")
+                                .badge(collection.memberCount)
+                                .help(collection.isMounted
+                                    ? String(localized: "Mounted to at least one agent")
+                                    : String(localized: "Not mounted"))
+                                .tag(SidebarFilter.collection(collection.id, name: collection.name))
+                        }
+                    }
+                }
+
                 if !agentNames.isEmpty {
                     Section {
                         DisclosureGroup(isExpanded: $isAgentsExpanded) {
@@ -73,6 +88,13 @@ struct SidebarView: View {
         .listStyle(.sidebar)
         .navigationTitle("Skills")
     }
+}
+
+struct SidebarCollection: Identifiable, Equatable {
+    let id: UUID
+    let name: String
+    let memberCount: Int
+    let isMounted: Bool
 }
 
 // MARK: - Row subview

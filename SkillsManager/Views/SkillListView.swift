@@ -1,6 +1,52 @@
 import SwiftUI
 import AppKit
 
+/// Whether deleting a Skill needs the project cleanup preview. When it does, that preview is the
+/// only confirmation, so the list skips its own alert.
+private struct SkillDeletionNeedsPreviewKey: EnvironmentKey {
+    static let defaultValue: @MainActor (Skill) -> Bool = { _ in false }
+}
+
+/// Search text shared by every Skill list, so it survives moving between All Skills,
+/// a Collection and an agent.
+private struct SharedSkillSearchTextKey: EnvironmentKey {
+    static let defaultValue: Binding<String>? = nil
+}
+
+extension EnvironmentValues {
+    var skillDeletionNeedsPreview: @MainActor (Skill) -> Bool {
+        get { self[SkillDeletionNeedsPreviewKey.self] }
+        set { self[SkillDeletionNeedsPreviewKey.self] = newValue }
+    }
+
+    var sharedSkillSearchText: Binding<String>? {
+        get { self[SharedSkillSearchTextKey.self] }
+        set { self[SharedSkillSearchTextKey.self] = newValue }
+    }
+}
+
+/// ⌘F puts the cursor in the toolbar search field. `searchFocused` needs macOS 15; on 14 the
+/// shortcut does nothing.
+struct SearchFieldShortcut: ViewModifier {
+    @FocusState private var isFocused: Bool
+
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content
+                .searchFocused($isFocused)
+                .background {
+                    Button("Find") { isFocused = true }
+                        .keyboardShortcut("f", modifiers: .command)
+                        .opacity(0)
+                        .frame(width: 0, height: 0)
+                        .accessibilityHidden(true)
+                }
+        } else {
+            content
+        }
+    }
+}
+
 struct SkillListView: View {
     let skills: [Skill]
     let filter: SidebarFilter
@@ -12,11 +58,14 @@ struct SkillListView: View {
     let onToggleStar: (Skill) -> Void
     var onAddToCollection: ((Skill) -> Void)? = nil
     var onRemoveFromCollection: ((Skill) -> Void)? = nil
+    var onAddSelectionToCollection: (([Skill]) -> Void)? = nil
 
     @State private var listSelection: Set<Skill> = []
     @State private var searchQuery = SkillSearchQuery()
     /// Confirmed here, not in the row: an alert attached to a `List` row never appears on macOS 27.
     @State private var pendingRemoval: Skill?
+    @Environment(\.skillDeletionNeedsPreview) private var deletionNeedsPreview
+    @Environment(\.sharedSkillSearchText) private var sharedSearchText
 
     private var scopedSkills: [Skill] {
         switch filter {
@@ -51,6 +100,10 @@ struct SkillListView: View {
         SkillSearch.results(in: scopedSkills, query: searchQuery)
     }
 
+    private var duplicateNames: Set<String> {
+        Set(Dictionary(grouping: skills, by: \.name).filter { $0.value.count > 1 }.keys)
+    }
+
     private var sourceOptions: [String] {
         Set(scopedSkills.map(SkillSearch.sourceName(for:))).sorted()
     }
@@ -66,6 +119,9 @@ struct SkillListView: View {
     }
 
     var body: some View {
+        // Searched once per update instead of once per use below.
+        let visibleSkills = visibleSkills
+        let scopedSkills = scopedSkills
         VStack(spacing: 0) {
             SkillFilterBar(
                 query: $searchQuery,
@@ -116,7 +172,14 @@ struct SkillListView: View {
                                 listSelection = []
                                 Task { await uninstallBatch(batch) }
                             },
-                            onDeselect: { listSelection = [] }
+                            onDeselect: { listSelection = [] },
+                            onAddToCollection: onAddSelectionToCollection.map { action in
+                                {
+                                    let batch = listSelection.sorted { $0.displayName < $1.displayName }
+                                    listSelection = []
+                                    action(batch)
+                                }
+                            }
                         )
                     }
                 }
@@ -125,6 +188,15 @@ struct SkillListView: View {
         .navigationTitle(filter.title)
         .frame(minWidth: 260)
         .searchable(text: $searchQuery.text, prompt: "Search names, descriptions, tags, agents")
+        .modifier(SearchFieldShortcut())
+        .onAppear {
+            if let sharedSearchText, searchQuery.text != sharedSearchText.wrappedValue {
+                searchQuery.text = sharedSearchText.wrappedValue
+            }
+        }
+        .onChange(of: searchQuery.text) {
+            sharedSearchText?.wrappedValue = searchQuery.text
+        }
         // Sync single-selection → detail panel
         .onChange(of: listSelection) {
             selectedSkill = listSelection.count == 1 ? listSelection.first : nil
@@ -157,13 +229,24 @@ struct SkillListView: View {
         }
     }
 
+    private func requestRemoval(_ skill: Skill) {
+        guard deletionNeedsPreview(skill) else {
+            pendingRemoval = skill
+            return
+        }
+        Task {
+            if skill.canMoveToTrash { await onMoveToTrash(skill) } else { await onUninstall(skill) }
+        }
+    }
+
     // MARK: - Batch helpers
 
     private func row(for skill: Skill) -> some View {
         SkillRow(
             skill: skill,
+            showsLocation: duplicateNames.contains(skill.name),
             onInstall: { Task { await onInstall(skill) } },
-            onRequestRemoval: { pendingRemoval = skill },
+            onRequestRemoval: { requestRemoval(skill) },
             onToggleStar: { onToggleStar(skill) },
             onAddToCollection: onAddToCollection.map { callback in
                 { callback(skill) }
@@ -271,6 +354,7 @@ private struct BatchActionBar: View {
     let onInstall: () -> Void
     let onUninstall: () -> Void
     let onDeselect: () -> Void
+    var onAddToCollection: (() -> Void)? = nil
     @State private var isConfirmingRemoval = false
 
     private var hasInstallable: Bool { selection.contains { $0.installState != .installed } }
@@ -286,6 +370,11 @@ private struct BatchActionBar: View {
 
             Spacer()
 
+            if let onAddToCollection {
+                Button("Add to Collection…", action: onAddToCollection)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
             if hasInstallable {
                 Button("Install") { onInstall() }
                     .buttonStyle(.bordered)
@@ -319,6 +408,8 @@ private struct BatchActionBar: View {
 
 private struct SkillRow: View {
     let skill: Skill
+    /// Another row has the same name: show the folder so the two can be told apart.
+    var showsLocation = false
     let onInstall: () -> Void
     let onRequestRemoval: () -> Void
     let onToggleStar: () -> Void
@@ -349,8 +440,15 @@ private struct SkillRow: View {
                 }
 
                 HStack(spacing: 5) {
+                    if showsLocation {
+                        Text(skill.folderLabel)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                            .help(skill.directoryPath.path)
+                        Text(verbatim: "·")
+                    }
                     Text(SkillSearch.sourceName(for: skill))
-                    Text("·")
+                    Text(verbatim: "·")
                     Label(skill.installState.filterTitle, systemImage: installStateIcon)
                 }
                 .font(.caption2)
@@ -431,7 +529,7 @@ private struct SkillRow: View {
 
 // MARK: - Removal text
 
-private extension Skill {
+extension Skill {
     var removalTitle: String {
         if installState == .trial { return String(localized: "Discard") }
         return switch provenance.provider {
@@ -503,3 +601,12 @@ private func showSkillInFinder(_ skill: Skill) {
     .frame(width: 300, height: 500)
 }
 #endif
+
+extension Skill {
+    /// The folder that holds this Skill, with the home folder as `~`.
+    var folderLabel: String {
+        let parent = directoryPath.deletingLastPathComponent().path
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return parent.hasPrefix(home) ? "~" + parent.dropFirst(home.count) : parent
+    }
+}

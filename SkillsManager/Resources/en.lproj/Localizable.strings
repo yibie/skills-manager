@@ -382,7 +382,6 @@
 "“%@” belongs to %lld Collection(s) and %lld bound project(s). Project links are cleaned before the Skill source is removed." = "“%1$@” belongs to %2$lld Collection(s) and %3$lld bound project(s). Project links are cleaned before the Skill source is removed.";
 "“%@” changed. Apply the new membership to %lld bound project(s), or save it for later Reapply." = "“%1$@” changed. Apply the new membership to %2$lld bound project(s), or save it for later Reapply.";
 "Succeeded %lld · Skipped %lld" = "Succeeded %1$lld · Skipped %2$lld";
-"Select install targets" = "Select install targets";
 "%@ installs" = "%@ installs";
 "%@K installs" = "%@K installs";
 "%@M installs" = "%@M installs";

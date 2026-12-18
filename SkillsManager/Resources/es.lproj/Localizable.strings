@@ -293,7 +293,6 @@
 "Install" = "Instalar";
 "Install Activity" = "Actividad de instalación";
 "Install Instead" = "Instalar en su lugar";
-"Install Skill" = "Instalar skill";
 "Install Targets" = "Destinos de instalación";
 "Install completed for %@" = "Instalación completada para %@";
 "Install to Agent" = "Instalar en un agente";
@@ -556,7 +555,6 @@
 "Select a Document" = "Seleccione un documento";
 "Select a Skill" = "Seleccione una skill";
 "Select agents above" = "Seleccione agentes arriba";
-"Select install targets" = "Seleccione destinos de instalación";
 "Selected" = "Seleccionado";
 "Set %@ = %@ in %@ (original backed up)" = "Establecer %@ = %@ en %@ (con copia de seguridad del original)";
 "Set %@ from \"%@\" to \"%@\" in %@ (original backed up)" = "Cambiar %@ de \"%@\" a \"%@\" en %@ (con copia de seguridad del original)";
@@ -796,3 +794,15 @@
 "Delete “%@” from the Library?" = "¿Eliminar “%@” de la biblioteca?";
 "Uninstall “%@”?" = "¿Desinstalar “%@”?";
 "This Collection is mounted to: %@. “Unmount Links and Delete Collection” removes those symlinks first; “Delete Collection Only (Keep Disk Links)” leaves them on disk and unmanaged. Skills always remain in the Library." = "Esta colección está montada en: %@. “Desmontar enlaces y eliminar colección” quita antes esos enlaces simbólicos; “Eliminar solo la colección (conservar enlaces en disco)” los deja en el disco, sin gestionar. Las skills siempre permanecen en la biblioteca.";
+
+/* 3.0 interface */
+"Queued install for %@ into the library" = "Instalación en cola: %@ en la biblioteca";
+"Installed into the library. Add it to a Collection to use it with an agent." = "Instalada en la biblioteca. Añade la skill a una colección para usarla con un agente.";
+"Also remove its links from %@" = "Quitar también sus enlaces de %@";
+"Collections" = "Colecciones";
+"Mounted to at least one agent" = "Montada en al menos un agente";
+"Not mounted" = "No montada";
+"None" = "Ninguno";
+"Open this Collection" = "Abrir esta colección";
+"Projects" = "Proyectos";
+"Find" = "Buscar";

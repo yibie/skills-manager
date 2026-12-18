@@ -35,7 +35,8 @@ struct SkillCard<Badges: View, Actions: View>: View {
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            HStack(spacing: 6) {
+            // Badges wrap to a second line instead of squeezing each other into "Sam…brary".
+            FlowLayout(hSpacing: 6, vSpacing: 4) {
                 badges
             }
             .frame(maxWidth: .infinity, alignment: .leading)

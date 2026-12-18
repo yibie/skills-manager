@@ -13,10 +13,14 @@ Full notes: `docs/releases/3.0.0.md`.
 - **Agent Loading**: Claude Code, Pi, Amp and OpenCode can load Collections through their own config instead of links, at user level or per project.
 - The interface in Traditional Chinese, Japanese, Korean, French, German and Spanish, the same eight languages as Skill descriptions.
 - Simplified Chinese for every window, including error messages that were in English.
+- Collections in the sidebar; a Skill's detail shows its Collections, agents and projects; batch Add to Collection; ⌘F focuses search.
 
 ### Changed
 
 - New installs go to the central library. Existing Skills stay where they are until you import them.
+- Discover installs into the library only; Collections decide which agents get the Skill.
+- Deleting a mounted Collection, or a Skill in use, takes one preview instead of an alert and a preview.
+- Stars and Collection state are ready at launch without waiting for the Discover directory.
 - Each Skill installed through Skills CLI has its own ID. Stars, notes and Collection members saved under the old shared ID still resolve.
 
 ### Fixed
@@ -24,6 +28,7 @@ Full notes: `docs/releases/3.0.0.md`.
 - Deleting a Skill from a list now shows its confirmation on macOS 27. Before, nothing happened.
 - A Skill removal dialog asks one whole question per action, so it reads correctly in every language.
 - The Project Binding preview no longer lists Git exclusions when Git exclusion management is off.
+- Descriptions written as a YAML block (`>` or `|`) show their text instead of `>`.
 
 ## [2.0.0] - 2026-08-04
 

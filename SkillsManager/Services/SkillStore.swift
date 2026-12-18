@@ -595,7 +595,6 @@ final class SkillStore {
     }
 
     func installDiscoverSkill(_ skill: DiscoverSkill, agentIDs: [String]) async {
-        guard !agentIDs.isEmpty else { return }
         guard !isInstallingDiscoverSkill(skill) else { return }
 
         let activityID = "\(skill.id):\(UUID().uuidString)"
@@ -609,7 +608,9 @@ final class SkillStore {
                 startedAt: Date(),
                 finishedAt: nil,
                 status: .running,
-                log: [String(localized: "Queued install for \(skill.name) to \(agentIDs.joined(separator: ", "))")]
+                log: [agentIDs.isEmpty
+                    ? String(localized: "Queued install for \(skill.name) into the library")
+                    : String(localized: "Queued install for \(skill.name) to \(agentIDs.joined(separator: ", "))")]
             )
         )
 
@@ -622,16 +623,22 @@ final class SkillStore {
                 }
             }
             await reloadSkills()
-            finishDiscoverInstallActivity(activityID: activityID, status: .succeeded, finalMessage: String(localized: "Install completed for \(agentIDs.joined(separator: ", "))"))
+            finishDiscoverInstallActivity(
+                activityID: activityID,
+                status: .succeeded,
+                finalMessage: agentIDs.isEmpty
+                    ? String(localized: "Installed into the library. Add it to a Collection to use it with an agent.")
+                    : String(localized: "Install completed for \(agentIDs.joined(separator: ", "))")
+            )
         } catch {
             finishDiscoverInstallActivity(activityID: activityID, status: .failed, finalMessage: error.localizedDescription)
             errorMessage = error.localizedDescription
         }
     }
 
+    /// Installs into the library only. Agents get the Skill through a Collection.
     func installDiscoverSkill(_ skill: DiscoverSkill) async {
-        let defaultAgents = AgentRegistry.installedAgents().contains(where: { $0.id == "claude-code" }) ? ["claude-code"] : []
-        await installDiscoverSkill(skill, agentIDs: defaultAgents)
+        await installDiscoverSkill(skill, agentIDs: [])
     }
 
     func removeDiscoverSkillFromLibrary(_ skill: DiscoverSkill) async {

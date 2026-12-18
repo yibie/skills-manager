@@ -293,7 +293,6 @@
 "Install" = "インストール";
 "Install Activity" = "インストール状況";
 "Install Instead" = "代わりにインストール";
-"Install Skill" = "スキルをインストール";
 "Install Targets" = "インストール先";
 "Install completed for %@" = "%@のインストールが完了しました";
 "Install to Agent" = "エージェントにインストール";
@@ -556,7 +555,6 @@
 "Select a Document" = "書類を選択";
 "Select a Skill" = "スキルを選択";
 "Select agents above" = "上でエージェントを選択してください";
-"Select install targets" = "インストール先を選択";
 "Selected" = "選択中";
 "Set %@ = %@ in %@ (original backed up)" = "%3$@で%1$@ = %2$@に設定（元のファイルはバックアップ済み）";
 "Set %@ from \"%@\" to \"%@\" in %@ (original backed up)" = "%4$@の%1$@を\"%2$@\"から\"%3$@\"に変更（元のファイルはバックアップ済み）";
@@ -796,3 +794,15 @@
 "Delete “%@” from the Library?" = "“%@”をライブラリから削除しますか？";
 "Uninstall “%@”?" = "“%@”をアンインストールしますか？";
 "This Collection is mounted to: %@. “Unmount Links and Delete Collection” removes those symlinks first; “Delete Collection Only (Keep Disk Links)” leaves them on disk and unmanaged. Skills always remain in the Library." = "このコレクションは次のエージェントにマウントされています：%@。“リンクをマウント解除してコレクションを削除”を選択すると、先にそれらのシンボリックリンクが取り除かれます。“コレクションのみを削除（ディスク上のリンクは残す）”を選択すると、リンクは管理対象外としてディスク上に残ります。スキルは常にライブラリに残ります。";
+
+/* 3.0 interface */
+"Queued install for %@ into the library" = "%@のライブラリへのインストールをキューに追加しました";
+"Installed into the library. Add it to a Collection to use it with an agent." = "ライブラリにインストールしました。エージェントで使うには、コレクションに追加してください。";
+"Also remove its links from %@" = "%@からのリンクも取り除く";
+"Collections" = "コレクション";
+"Mounted to at least one agent" = "1つ以上のエージェントにマウント済み";
+"Not mounted" = "未マウント";
+"None" = "なし";
+"Open this Collection" = "このコレクションを開く";
+"Projects" = "プロジェクト";
+"Find" = "検索";

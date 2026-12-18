@@ -160,6 +160,7 @@ struct DiscoverView: View {
             }
         }
         .searchable(text: $searchText, prompt: "Search all skills.sh...")
+        .modifier(SearchFieldShortcut())
         .navigationTitle("Discover")
         // Outside the List: an alert attached to a row never appears on macOS 27.
         .alert(
@@ -256,10 +257,10 @@ private struct DiscoverSkillRow: View {
             if isInstalled {
                 SkillMetaBadge(text: String(localized: "Installed"), tint: .green)
             } else if match == .sameNameOnly {
-                SkillMetaBadge(text: String(localized: "Same name in library"), maxWidth: 150)
+                SkillMetaBadge(text: String(localized: "Same name in library"))
             }
             SkillMetaBadge(text: sourceLabel, maxWidth: 96)
-            SkillMetaBadge(text: compactInstalls, maxWidth: 84)
+            SkillMetaBadge(text: compactInstalls)
         } actions: {
             HStack(spacing: 8) {
                 Button(isInstalled ? String(localized: "Try Again") : String(localized: "Try"), action: onTry)
