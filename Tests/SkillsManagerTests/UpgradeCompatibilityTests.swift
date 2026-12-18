@@ -239,7 +239,7 @@ struct UpgradeCompatibilityTests {
     }
 
     /// No v2.1 release store exists as a fixture, so the v2.0.0 store stands in for "a store
-    /// written before 2.2": both lack the slug column.
+    /// written before 3.0": both lack the slug column.
     @Test @MainActor
     func preSlugStoreGetsSlugsOnceAndKeepsThemAcrossReopen() throws {
         let manifest = try loadManifest()

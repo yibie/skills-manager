@@ -315,7 +315,7 @@
 "2.0 RC: Empty Collection" = "2.0 RC：空分组";
 "2.0 RC: Shared Mount" = "2.0 RC：共享挂载";
 
-/* Central skill store (2.2): native loading, Project config, Import */
+/* Central skill store (3.0): native loading, Project config, Import */
 "%@ will load these Collections from the Skills Manager library through its own config, instead of links in %@." = "%1$@ 将通过自己的配置从 Skills Manager 技能库加载这些分组，不再使用 %2$@ 里的链接。";
 "%@ will stop loading Collections through its config. Their links in %@ come back." = "%1$@ 将不再通过配置加载分组，%2$@ 里的链接会恢复。";
 "Keep the old links" = "保留旧链接";
@@ -411,7 +411,7 @@
 "This moves the cached plugin skill to Trash. Reinstalling or refreshing the plugin may restore it." = "这会将缓存的插件技能移到废纸篓。重新安装或刷新插件后，它可能会恢复。";
 "This moves the OpenClaw skill from its current location to Trash." = "这会将 OpenClaw 技能从当前位置移到废纸篓。";
 
-/* Text that had no translation before 2.2.0 */
+/* Text that had no translation before 3.0.0 */
 "Select a Document" = "选择一个文档";
 "%lld skill conflicts" = "%lld 个技能冲突";
 "Choose the skills folder used by %@." = "选择 %@ 使用的技能文件夹。";

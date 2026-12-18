@@ -2,9 +2,9 @@
 
 All notable changes to Skills Manager will be documented in this file.
 
-## [2.2.0] - Unreleased
+## [3.0.0] - Unreleased
 
-Full notes: `docs/releases/2.2.0.md`.
+Full notes: `docs/releases/3.0.0.md`.
 
 ### Added
 

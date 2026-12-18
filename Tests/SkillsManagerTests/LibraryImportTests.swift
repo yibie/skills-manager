@@ -307,7 +307,7 @@ struct LibraryImportTests {
         #expect(after.persistenceID == oldID)
     }
 
-    /// A Skills CLI Skill whose star sits on the pre-2.2 shared ID keeps it after import: the
+    /// A Skills CLI Skill whose star sits on the pre-3.0 shared ID keeps it after import: the
     /// manifest written at import carries the old ID.
     @Test
     func thePre22SharedIDSurvivesImport() async throws {

@@ -32,7 +32,7 @@ struct SkillLifecycleService: Sendable {
 
     private let home: URL
     private let canonicalSkillsDirectory: URL
-    /// Where new installs land. Nil keeps every install in canonical (the pre-2.2 layout).
+    /// Where new installs land. Nil keeps every install in canonical (the pre-3.0 layout).
     private let librarySkillsDirectory: URL?
     private let environment: [String: String]
     private let installNative: NativeInstaller
@@ -600,7 +600,7 @@ private struct SkillsCLILockfile: Decodable {
         }
 
         /// The Skill's ID is its lock key: the name Skills CLI installs it under, `skills add
-        /// --skill` accepts, and the Discover catalog lists. Before 2.2 it was the last component
+        /// --skill` accepts, and the Discover catalog lists. Before 3.0 it was the last component
         /// of `skillPath`, which is `SKILL.md` for every Skill, so all Skills of one repo shared
         /// one ID. That value stays as `legacySkillID` so stored references still resolve.
         func provenance(lockKey: String) -> SkillProvenance {
@@ -676,11 +676,11 @@ private struct ManagedSkillManifest: Codable {
         )
     }
 
-    /// The `skillID` written before 2.2 for a Skills CLI Skill taken over or imported: the
+    /// The `skillID` written before 3.0 for a Skills CLI Skill taken over or imported: the
     /// last component of its `skillPath`.
     static let legacyLockSkillID = "SKILL.md"
 
-    /// The pre-2.2 `skillID`, kept so stars, notes and Collection members stored under the
+    /// The pre-3.0 `skillID`, kept so stars, notes and Collection members stored under the
     /// old shared ID still resolve after a takeover, an import or an update rewrites the
     /// manifest. Optional: 2.0 ignores it.
     var legacySkillID: String? = nil

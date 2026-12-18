@@ -165,7 +165,7 @@
 "Skills remain in the Library; only this Collection will be deleted." = "Skills remain in the Library; only this Collection will be deleted.";
 "Succeeded: %lld" = "Succeeded: %lld";
 
-/* Central skill store (2.2): native loading, Project config, Import */
+/* Central skill store (3.0): native loading, Project config, Import */
 "%@ will load these Collections from the Skills Manager library through its own config, instead of links in %@." = "%@ will load these Collections from the Skills Manager library through its own config, instead of links in %@.";
 "%@ will stop loading Collections through its config. Their links in %@ come back." = "%@ will stop loading Collections through its config. Their links in %@ come back.";
 "Keep the old links" = "Keep the old links";
@@ -261,7 +261,7 @@
 "This moves the cached plugin skill to Trash. Reinstalling or refreshing the plugin may restore it." = "This moves the cached plugin skill to Trash. Reinstalling or refreshing the plugin may restore it.";
 "This moves the OpenClaw skill from its current location to Trash." = "This moves the OpenClaw skill from its current location to Trash.";
 
-/* Text that had no translation before 2.2.0 */
+/* Text that had no translation before 3.0.0 */
 "Select a Document" = "Select a Document";
 "%lld skill conflicts" = "%lld skill conflicts";
 "Choose the skills folder used by %@." = "Choose the skills folder used by %@.";

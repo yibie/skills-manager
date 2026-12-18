@@ -1,8 +1,8 @@
 # Skills Manager
 
-A native macOS app to manage skills across all your coding agents — Claude Code, Cursor, Codex, Gemini CLI, Qwen Code, Roo Code, Continue, OpenHands, OpenClaw, and more.
+A native macOS home for your coding agent skills. Your Skills live in one library; Claude Code, Codex, Cursor, Gemini CLI, Pi, Amp, OpenCode and your projects load them from there.
 
-**Current source version: 2.2.0 (build 220), release candidate.** The latest published release is 2.0.0.
+**Current source version: 3.0.0 (build 300), release candidate.** The latest published release is 2.0.0.
 
 <img src="SkillsManager_Logo.png" width="80" alt="Skills Manager Icon">
 
@@ -18,17 +18,33 @@ A native macOS app to manage skills across all your coding agents — Claude Cod
 
 ---
 
-## What's new in 2.2.0
+## What's new in 3.0.0
 
-2.2.0 adds Project Bindings and a central skill store. Details, upgrade notes and rollback: [2.2.0 release notes](docs/releases/2.2.0.md).
+3.0 changes what Skills Manager is. Up to 2.0, each agent owned a skills folder and Skills Manager placed links between those folders. In 3.0, Skills Manager keeps your Skills in its own library, and agents and projects become places that read from it. Details, upgrade notes and rollback: [3.0.0 release notes](docs/releases/3.0.0.md).
 
-- **Project Bindings** — bind a Collection to a project folder. Every link, Git exclusion and Reader outcome is previewed and re-checked before it changes.
-- **Library at `~/.skills-manager/library/skills/`** — new installs go there. **Import Skills…** moves Skills you choose into it and leaves a link at the old path, so agents that read that path keep seeing them.
-- **Agent Loading** — Claude Code, Pi, Amp and OpenCode can load Collections from the library through their own config instead of links in their skill folders. The preview lists every config change, every removed link and every other agent that reads the same folder. Switching back restores the links.
-- **Project config destinations** — once an agent loads natively, a Project Binding can write that agent's project config (for example `.claude/settings.local.json`).
+```text
+Library      every Skill, in ~/.skills-manager/library/skills/
+   ↓
+Collection   a group of Skills for a workflow
+   ↓
+Agent        loads it through links, or natively through its own config
+Project      loads it only while you work in that folder
+```
+
+| Area | 2.0 | 3.0 |
+|------|-----|-----|
+| Where Skills live | In each agent's folder, or the shared `~/.agents/skills` | In Skills Manager's own library |
+| What an agent is | A folder Skills Manager links into | A reader that loads Collections through links or its own config |
+| Who sees a Skill | The agents a Collection is mounted to | The agents and the projects you choose |
+| Identity | Skills from one Skills CLI repo shared an ID | Every Skill has its own ID |
+| Languages | English and Simplified Chinese | English, Simplified and Traditional Chinese, Japanese, Korean, French, German, Spanish |
+
+- **One library** — new installs go to `~/.skills-manager/library/skills/`. **Import Skills…** moves Skills you choose into it and leaves a link at the old path, so nothing that worked before stops working.
+- **Agent Loading** — Claude Code, Pi, Amp and OpenCode can load Collections through their own config instead of links in their skill folders. The preview lists every config change. Switching back restores the links.
+- **Project Bindings** — bind a Collection to a project folder, through links or the agent's project config. Every change is previewed and re-checked before it happens.
 - Config files are edited in place: only the entry changes, comments and formatting stay, and the original is backed up first. Entries Skills Manager did not write are never removed.
 
-Nothing changes on disk at upgrade: every agent stays on links until you choose **Agent Loading → Load Natively…**.
+Nothing changes on disk at upgrade: Skills stay where they are until you import them, and every agent stays on links until you choose **Agent Loading → Load Natively…**.
 
 ## What's new in 2.0.0
 
@@ -54,7 +70,7 @@ Mount        links a Collection into one or more agents on demand
 | Ownership and recovery | Basic provider install and removal flows | Provider ownership is preserved; takeover keeps recoverable backups and refuses ambiguous destructive repairs |
 | Navigation | Directory-oriented agent views | Agent home pages, conflict diagnosis, full-site Discover search, Copy ID, Copy Path, and Show in Finder |
 | Agent support | Core agent scanning and installation | A broader registry, including first-class XDG-aware OpenCode support and correctly classified neutral shared roots |
-| Localization | UI strings did not have a consistent English fallback | English is the source and fallback language. The interface is also in Simplified and Traditional Chinese, Japanese, Korean, French, German and Spanish, chosen by macOS |
+| Localization | UI strings did not have a consistent English fallback | English is the source and fallback language; macOS can select the bundled Simplified Chinese localization |
 
 The architecture remains local-first: there is no Skills Manager backend, unmounting never deletes the Library copy, and network access is limited to features such as Discover, translation fallback, and LLM Try calls.
 
@@ -201,7 +217,7 @@ The Blessed TUI currently supports:
 - version history with diff and rollback (press `H`)
 - local / plugin differentiation, including Codex plugin cache and Pi package resources
 
-The TUI still installs into the canonical folder and does not list Skills in the 2.2 library (`~/.skills-manager/library/skills/`).
+The TUI still installs into the canonical folder and does not list Skills in the 3.0 library (`~/.skills-manager/library/skills/`).
 
 ## Roadmap
 

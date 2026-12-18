@@ -20,7 +20,7 @@ struct SkillsManagerApp: App {
         )
         do {
             let container = try ModelContainer(for: schema, configurations: [config])
-            // Stores from before 2.2 have empty slugs. A failed backfill is retried next launch;
+            // Stores from before 3.0 have empty slugs. A failed backfill is retried next launch;
             // nothing reads a slug until a Collection is materialized.
             try? MainActor.assumeIsolated {
                 try CollectionSlug.backfill(in: container.mainContext)

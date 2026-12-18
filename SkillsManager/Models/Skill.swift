@@ -39,7 +39,7 @@ extension SkillRecord {
             }
         }
 
-        // A pre-2.2 GitHub ID may be shared by several Skills of one repo: copy, never rename,
+        // A pre-3.0 GitHub ID may be shared by several Skills of one repo: copy, never rename,
         // so the others keep what it says.
         if let sharedID = skill.legacyPersistenceID {
             let sharedDescriptor = FetchDescriptor<SkillRecord>(
@@ -128,7 +128,7 @@ struct Skill: Identifiable, Hashable, Sendable {
         return "path:\(url.resolvingSymlinksInPath().standardizedFileURL.path)"
     }
 
-    /// The persistence ID before 2.2, when it differs: Skills from one Skills CLI repo all got
+    /// The persistence ID before 3.0, when it differs: Skills from one Skills CLI repo all got
     /// `github:<repo>:SKILL.md`. Stored stars, Collection members and project link rows may
     /// still carry it, and several Skills may share it.
     var legacyPersistenceID: String? {
@@ -145,7 +145,7 @@ struct Skill: Identifiable, Hashable, Sendable {
 enum SkillStoreRoot: String, Hashable, Sendable {
     /// `~/.skills-manager/library/skills`. New installs go here.
     case library
-    /// `~/.config/agents/skills`. Installs from before 2.2 stay and update here.
+    /// `~/.config/agents/skills`. Installs from before 3.0 stay and update here.
     case canonical
 
     var displayName: String {
@@ -179,7 +179,7 @@ struct SkillProvenance: Codable, Hashable, Sendable {
     var sourceURL: URL?
     var skillID: String?
     var sourceRef: String? = nil
-    /// The pre-2.2 `skillID` when it differs (see `SkillsCLILockfile.Entry.provenance`).
+    /// The pre-3.0 `skillID` when it differs (see `SkillsCLILockfile.Entry.provenance`).
     var legacySkillID: String? = nil
 
     static let manual = SkillProvenance(provider: .manual, sourceURL: nil, skillID: nil)

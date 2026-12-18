@@ -11,7 +11,7 @@ final class CollectionRecord {
     var memberSkillIDs: [String]      // Skill.persistenceID; legacy skill.id reads remain compatible
     var mountedAgentIDs: [String]     // AgentRegistry id(装载意图)
     /// Directory and plugin name under `~/.skills-manager/collections/`. Set once, never changed.
-    /// Empty only for rows from before 2.2 until the launch backfill runs.
+    /// Empty only for rows from before 3.0 until the launch backfill runs.
     var slug: String = ""
 
     init(
@@ -69,7 +69,7 @@ enum CollectionSlug {
         return changed
     }
 
-    /// Launch backfill for stores written before 2.2.
+    /// Launch backfill for stores written before 3.0.
     @MainActor
     static func backfill(in context: ModelContext) throws {
         let records = try context.fetch(FetchDescriptor<CollectionRecord>())

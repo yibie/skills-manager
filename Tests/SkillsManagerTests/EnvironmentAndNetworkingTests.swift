@@ -833,7 +833,7 @@ struct EnvironmentAndNetworkingTests {
     }
 
     /// Real lock shapes: a nested path, a directory that differs from the key, and a repo-root
-    /// Skill. Before 2.2 every one of them got `skillID` "SKILL.md", shared within a repo.
+    /// Skill. Before 3.0 every one of them got `skillID` "SKILL.md", shared within a repo.
     @Test
     func skillsCLISkillsOfOneRepoGetDistinctIDsFromTheirLockKeys() throws {
         let home = FileManager.default.temporaryDirectory
@@ -864,7 +864,7 @@ struct EnvironmentAndNetworkingTests {
         #expect(annotated.map(\.provenance.skillID) == ["twitter-x-posts", "cold-start-strategy", "recall"])
         #expect(Set(annotated.map(\.persistenceID)).count == 3)
         let marketing = annotated.prefix(2)
-        // Both still answer to the ID they shared before 2.2.
+        // Both still answer to the ID they shared before 3.0.
         #expect(marketing.map(\.legacyPersistenceID) == Array(repeating: "github:example/marketing:SKILL.md", count: 2))
         #expect(marketing.allSatisfy { $0.persistenceID != $0.legacyPersistenceID })
     }
@@ -1557,7 +1557,7 @@ private func expectSkillsCLILockCleared(_ lockFile: URL) throws {
     #expect(lock.contains("managed-skill") == false)
 }
 
-/// Stored references on the pre-2.2 shared GitHub ID keep resolving after the fix.
+/// Stored references on the pre-3.0 shared GitHub ID keep resolving after the fix.
 @MainActor
 struct LegacySharedGitHubIDTests {
     private func skill(_ name: String) -> Skill {
