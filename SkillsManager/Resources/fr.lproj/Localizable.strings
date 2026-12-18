@@ -323,7 +323,7 @@
 "Links kept" = "Liens conservés";
 "Links kept: %@" = "Liens conservés : %@";
 "Links removed from %@" = "Liens retirés de %@";
-"Lives in a harness plugin cache, which that harness owns." = "Se trouve dans le cache de plug-ins d’un agent, que cet agent gère.";
+"Lives in a harness plugin cache, which that harness owns." = "Se trouve dans le cache de plugins d’un agent, que cet agent gère.";
 "Loading detail content…" = "Chargement des détails…";
 "Loading skills.sh..." = "Chargement de skills.sh…";
 "Loads the Collection from the Skills Manager library. No links." = "Charge la collection depuis la bibliothèque Skills Manager. Aucun lien.";
@@ -357,7 +357,7 @@
 "Mount To…" = "Monter sur…";
 "Move %@ to %@" = "Déplacer %1$@ vers %2$@";
 "Move OpenClaw Skill to Trash" = "Placer la compétence OpenClaw dans la corbeille";
-"Move Plugin Cache to Trash" = "Placer le cache du plug-in dans la corbeille";
+"Move Plugin Cache to Trash" = "Placer le cache du plugin dans la corbeille";
 "Move Skill to Trash?" = "Placer la compétence dans la corbeille ?";
 "Move an agent between links and loading from the Skills Manager library" = "Faire passer un agent des liens au chargement depuis la bibliothèque Skills Manager, et inversement";
 "Move chosen Skills into the Skills Manager library" = "Déplacer les compétences choisies dans la bibliothèque Skills Manager";
@@ -437,7 +437,7 @@
 "Pi finds two %@ Skills; the first one found wins (%@)." = "Pi trouve deux compétences %1$@ ; la première trouvée l’emporte (%2$@).";
 "Pi is not set up on this Mac (%@ does not exist)." = "Pi n’est pas configuré sur ce Mac (%@ n’existe pas).";
 "Pick the display language for translated skill descriptions." = "Choisissez la langue d’affichage des descriptions de compétences traduites.";
-"Plugin" = "Plug-in";
+"Plugin" = "Plugin";
 "Postcondition failed" = "Échec de la vérification après l’opération";
 "Preserve %@ — %@" = "Conserver %1$@ — %2$@";
 "Preview explicit Project Binding changes" = "Afficher l’aperçu des modifications d’association de projet";
@@ -704,7 +704,7 @@
 "This forgets only the exact Skills Manager ledger records shown here. Files on disk are not removed and will no longer be managed." = "Seuls les enregistrements du registre Skills Manager affichés ici sont oubliés. Les fichiers sur le disque ne sont pas retirés et ne seront plus gérés.";
 "This moves %@ to Trash. Links to this skill from other agents may stop working." = "%@ sera placé dans la corbeille. Les liens d’autres agents vers cette compétence risquent de ne plus fonctionner.";
 "This moves the OpenClaw skill from its current location to Trash." = "La compétence OpenClaw sera déplacée de son emplacement actuel vers la corbeille.";
-"This moves the cached plugin skill to Trash. Reinstalling or refreshing the plugin may restore it." = "La compétence de plug-in en cache sera placée dans la corbeille. Réinstaller ou actualiser le plug-in peut la restaurer.";
+"This moves the cached plugin skill to Trash. Reinstalling or refreshing the plugin may restore it." = "La compétence de plugin en cache sera placée dans la corbeille. Réinstaller ou actualiser le plugin peut la restaurer.";
 "This permanently deletes the canonical Library copy and removes its managed links from agents. Collection unmounting does not delete the Library copy." = "La copie canonique de la bibliothèque sera supprimée définitivement et ses liens gérés seront retirés des agents. Le démontage d’une collection ne supprime pas la copie de la bibliothèque.";
 "This project's own Amp skill path hides user-level Collections: %@." = "Le chemin de compétences Amp propre à ce projet masque des collections de niveau utilisateur : %@.";
 "This removes the current installation." = "L’installation actuelle sera retirée.";
