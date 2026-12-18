@@ -221,7 +221,7 @@ struct DiscoverView: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItemGroup(placement: .primaryAction) {
                 Button {
                     Task { await onTranslateLoaded() }
                 } label: {
@@ -229,9 +229,7 @@ struct DiscoverView: View {
                 }
                 .disabled(isLoading || skills.isEmpty)
                 .help("Fill gaps not covered by the bundled translation catalog")
-            }
 
-            ToolbarItem(placement: .primaryAction) {
                 Button {
                     Task { await onRefresh() }
                 } label: {

@@ -273,53 +273,8 @@ struct ContentView: View {
             handleProjectPickerResult(result)
         }
         .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button {
-                    projectPickerPurpose = .scan
-                } label: {
-                    Label("Open Project", systemImage: "folder.badge.plus")
-                }
-                .disabled(usesUIStateMatrixFixture)
-                .help("Open a project folder to scan for local skills")
-            }
-
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button("Reapply All") {
-                        prepareReapplyAll()
-                    }
-                    Button("Clean Stale Links") {
-                        prepareCleanStaleLinks()
-                    }
-                    if !projectBindingRecords.isEmpty {
-                        Divider()
-                        Menu("Unbind Project Collection") {
-                            ForEach(projectBindingRecords.sorted {
-                                bindingMenuLabel($0) < bindingMenuLabel($1)
-                            }, id: \.id) { binding in
-                                Button(bindingMenuLabel(binding)) {
-                                    prepareBindingRemoval(binding)
-                                }
-                            }
-                        }
-                    }
-                    if !unresolvedProjectLinks.isEmpty {
-                        Divider()
-                        Button("Retry Unresolved Links") {
-                            prepareUnresolvedDebt(retry: true)
-                        }
-                        Button("Dismiss Unresolved Link Records", role: .destructive) {
-                            prepareUnresolvedDebt(retry: false)
-                        }
-                    }
-                } label: {
-                    Label("Project Bindings", systemImage: "link.badge.plus")
-                }
-                .disabled(projectBindingRecords.isEmpty && managedProjectLinkRecords.isEmpty)
-                .help("Preview explicit Project Binding changes")
-            }
-
-            ToolbarItem(placement: .primaryAction) {
+            // One group shares a single toolbar background instead of a large bubble per button.
+            ToolbarItemGroup(placement: .primaryAction) {
                 Button {
                     pendingImport = ImportRequest(preselected: [])
                 } label: {
@@ -327,9 +282,6 @@ struct ContentView: View {
                 }
                 .disabled(usesUIStateMatrixFixture)
                 .help("Move chosen Skills into the Skills Manager library")
-            }
-
-            ToolbarItem(placement: .primaryAction) {
                 Menu {
                     ForEach(NativeCollectionService.supportedHarnessIDs, id: \.self) { harnessID in
                         let name = AgentRegistry.agent(id: harnessID)?.displayName ?? harnessID
@@ -358,11 +310,47 @@ struct ContentView: View {
                     Label("Agent Loading", systemImage: "arrow.left.arrow.right")
                 }
                 .disabled(usesUIStateMatrixFixture || isSwitchingAgent)
+                .menuIndicator(.hidden)
                 .help("Move an agent between links and loading from the Skills Manager library")
-            }
 
-            if hasLegacyCodexMountIntent {
-                ToolbarItem(placement: .primaryAction) {
+                // Only when there is something to apply, clean or unbind.
+                if !(projectBindingRecords.isEmpty && managedProjectLinkRecords.isEmpty) {
+                    Menu {
+                        Button("Reapply All") {
+                            prepareReapplyAll()
+                        }
+                        Button("Clean Stale Links") {
+                            prepareCleanStaleLinks()
+                        }
+                        if !projectBindingRecords.isEmpty {
+                            Divider()
+                            Menu("Unbind Project Collection") {
+                                ForEach(projectBindingRecords.sorted {
+                                    bindingMenuLabel($0) < bindingMenuLabel($1)
+                                }, id: \.id) { binding in
+                                    Button(bindingMenuLabel(binding)) {
+                                        prepareBindingRemoval(binding)
+                                    }
+                                }
+                            }
+                        }
+                        if !unresolvedProjectLinks.isEmpty {
+                            Divider()
+                            Button("Retry Unresolved Links") {
+                                prepareUnresolvedDebt(retry: true)
+                            }
+                            Button("Dismiss Unresolved Link Records", role: .destructive) {
+                                prepareUnresolvedDebt(retry: false)
+                            }
+                        }
+                    } label: {
+                        Label("Project Bindings", systemImage: "link.badge.plus")
+                    }
+                    .help("Preview explicit Project Binding changes")
+                    .menuIndicator(.hidden)
+                }
+
+                if hasLegacyCodexMountIntent {
                     Menu {
                         Button("Create Official Codex Links…") {
                             prepareLegacyMountMigration(.createOfficialLinks)
@@ -374,9 +362,17 @@ struct ContentView: View {
                         Label("Codex Mount Migration", systemImage: "arrow.triangle.2.circlepath")
                     }
                     .help("Preview migration from ~/.codex/skills to ~/.agents/skills")
+                    .menuIndicator(.hidden)
                 }
-            }
 
+                Button {
+                    projectPickerPurpose = .scan
+                } label: {
+                    Label("Open Project", systemImage: "folder.badge.plus")
+                }
+                .disabled(usesUIStateMatrixFixture)
+                .help("Open a project folder to scan for local skills")
+            }
         }
         .sheet(item: $pendingDiscoverTrySkill) { skill in
             DiscoverTryView(skill: skill) {
@@ -1656,6 +1652,7 @@ struct ContentView: View {
                     compatibility: compatibility
                 )
                 refreshCollectionMountStatuses()
+                reapplyLinkMounts(collectionID: collection.id)
             } else {
                 pendingProjectLifecycle = .members(
                     collectionName: collection.name,
@@ -1820,6 +1817,16 @@ struct ContentView: View {
         }
     }
 
+    /// After members change, bring agents that load this Collection through links up to date,
+    /// the same way turning its mount switch on does. Native agents read the Collection directly.
+    private func reapplyLinkMounts(collectionID: UUID) {
+        guard let collection = collectionRecords.first(where: { $0.id == collectionID }) else { return }
+        for agentID in collection.mountedAgentIDs
+        where !usesNativeRoute(collection: collection, agentID: agentID) {
+            requestSetMounted(collection: collection, agentID: agentID, mount: true)
+        }
+    }
+
     private func applyMemberChange(
         _ preview: ProjectCollectionMemberChangePreview,
         choice: ProjectCollectionMemberChangeChoice
@@ -1835,6 +1842,7 @@ struct ContentView: View {
             pendingProjectLifecycle = nil
             refreshCollectionMountStatuses()
             refreshProjectBindingOverview()
+            reapplyLinkMounts(collectionID: preview.collectionID)
             if let report = result.executionReport,
                ProjectBindingService.lifecycleExecutionNeedsAttention(report) {
                 store.errorMessage = String(localized: "The member change was saved, but some Project links still need Reapply.")

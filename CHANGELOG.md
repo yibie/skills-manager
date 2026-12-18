@@ -21,6 +21,8 @@ Full notes: `docs/releases/3.0.0.md`.
 - Discover installs into the library only; Collections decide which agents get the Skill.
 - Deleting a mounted Collection, or a Skill in use, takes one preview instead of an alert and a preview.
 - Stars and Collection state are ready at launch without waiting for the Discover directory.
+- Adding Skills to a Collection that is mounted through links creates their agent links right away. Before, you had to click Reapply.
+- The toolbar buttons share one compact group without menu arrows; Open Project moved into it, and Project Bindings shows only when there is something to apply or clean.
 - Each Skill installed through Skills CLI has its own ID. Stars, notes and Collection members saved under the old shared ID still resolve.
 
 ### Fixed
@@ -28,6 +30,8 @@ Full notes: `docs/releases/3.0.0.md`.
 - Deleting a Skill from a list now shows its confirmation on macOS 27. Before, nothing happened.
 - A Skill removal dialog asks one whole question per action, so it reads correctly in every language.
 - The Project Binding preview no longer lists Git exclusions when Git exclusion management is off.
+- Discover "Remove from Library…" on a Skill in use opens one preview instead of an alert and a preview.
+- Long buttons in the deletion preview stack instead of being cut off in German, Spanish and French.
 - Descriptions written as a YAML block (`>` or `|`) show their text instead of `>`.
 
 ## [2.0.0] - 2026-08-04
