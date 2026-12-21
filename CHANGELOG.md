@@ -21,8 +21,8 @@ Full notes: `docs/releases/3.0.0.md`.
 - Discover installs into the library only; Collections decide which agents get the Skill.
 - Deleting a mounted Collection, or a Skill in use, takes one preview instead of an alert and a preview.
 - Stars and Collection state are ready at launch without waiting for the Discover directory.
-- Adding Skills to a Collection that is mounted through links creates their agent links right away. Before, you had to click Reapply.
-- The toolbar buttons share one compact group without menu arrows; Open Project moved into it, and Project Bindings shows only when there is something to apply or clean.
+- Adding or removing Skills in a Collection that is mounted through links updates their agent links right away, keeping links still needed by another Collection or Project Binding. Before, you had to click Reapply.
+- The toolbar buttons share one compact group without menu arrows (with Discover's actions in their own group); Open Project moved into it, and Project Bindings shows only when there is something to apply or clean.
 - Each Skill installed through Skills CLI has its own ID. Stars, notes and Collection members saved under the old shared ID still resolve.
 
 ### Fixed
@@ -33,6 +33,8 @@ Full notes: `docs/releases/3.0.0.md`.
 - Discover "Remove from Library…" on a Skill in use opens one preview instead of an alert and a preview.
 - Long buttons in the deletion preview stack instead of being cut off in German, Spanish and French.
 - Descriptions written as a YAML block (`>` or `|`) show their text instead of `>`.
+- Unmounted library Skills no longer add a bogus "Universal" entry to the sidebar Agent count or Skill detail.
+- The Control Center summary labels its third counter "Mounted agents" and Simplified Chinese standardizes "Agent" across the sidebar, stats line and Skill detail.
 
 ## [2.0.0] - 2026-08-04
 

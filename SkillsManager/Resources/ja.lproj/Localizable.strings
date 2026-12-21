@@ -175,7 +175,7 @@
 "Collection Name" = "コレクション名";
 "Collection links could not all be unmounted. The Collection was kept so you can retry." = "コレクションのリンクの一部をマウント解除できませんでした。もう一度試せるように、コレクションは残されています。";
 "Collections, links or the agent's config changed after the preview. Review a fresh preview." = "プレビュー後に、コレクション、リンク、またはエージェントの設定が変更されました。新しいプレビューを確認してください。";
-"Collections: %lld · Mounted skills: %lld · Agents: %lld" = "コレクション：%lld · マウント済みのスキル：%lld · エージェント：%lld";
+"Collections: %lld · Mounted skills: %lld · Mounted agents: %lld" = "コレクション：%lld · マウント済みのスキル：%lld · マウント済みのエージェント：%lld";
 "Configured, not active: Pi loads project settings only after you trust this project in Pi." = "設定済み、無効：Piは、Piでこのプロジェクトを信頼するまでプロジェクト設定を読み込みません。";
 "Configured, not active: project not trusted in Pi" = "設定済み、無効：Piでプロジェクトが信頼されていません";
 "Configured, trust unknown: %@" = "設定済み、信頼状態は不明：%@";

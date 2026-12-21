@@ -221,6 +221,9 @@ struct DiscoverView: View {
             }
         }
         .toolbar {
+            if #available(macOS 26.0, *) {
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+            }
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {
                     Task { await onTranslateLoaded() }

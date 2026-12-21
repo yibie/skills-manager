@@ -240,4 +240,80 @@ struct CollectionSupportTests {
             importedPaths: [:]
         ).isEmpty)
     }
+
+    @Test
+    func removedMembersAreUnmountedOnlyWhenUnprotectedAtDestination() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("collection-member-removal-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let agentDir = root.appendingPathComponent("claude-skills")
+        let canonicalDir = root.appendingPathComponent("canonical")
+        try FileManager.default.createDirectory(at: agentDir, withIntermediateDirectories: true)
+
+        func makeManaged(_ name: String) throws -> Skill {
+            let dir = canonicalDir.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try "---\nname: \(name)\n---\n".write(
+                to: dir.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8
+            )
+            try "1\n".write(
+                to: dir.appendingPathComponent(SymlinkInstaller.managedMarkerName),
+                atomically: true, encoding: .utf8
+            )
+            return Skill(
+                id: "universal:\(name)", name: name, displayName: name,
+                baseDescription: "", baseDescriptionLocale: "en", localizedDescription: nil,
+                source: .local, version: nil,
+                filePath: dir.appendingPathComponent("SKILL.md"),
+                directoryPath: dir, canonicalPath: dir, storeRoot: .canonical,
+                compatibleAgents: [], tags: [], markdownContent: "", frontmatter: [:]
+            )
+        }
+
+        let kept = try makeManaged("kept")
+        let droppedOnlyHere = try makeManaged("dropped-only-here")
+        let droppedShared = try makeManaged("dropped-shared")
+        let droppedProjectBound = try makeManaged("dropped-project")
+        let allSkills = [kept, droppedOnlyHere, droppedShared, droppedProjectBound]
+
+        _ = try ActivationService.mount(
+            skills: allSkills, agentSkillsDir: agentDir, canonicalDir: canonicalDir
+        )
+
+        let previousIDs = allSkills.map(\.persistenceID)
+        let edited = CollectionRecord(
+            name: "Edited",
+            memberSkillIDs: [kept.persistenceID],
+            mountedAgentIDs: ["claude-code"]
+        )
+        let otherMounted = CollectionRecord(
+            name: "Other",
+            memberSkillIDs: [droppedShared.persistenceID],
+            mountedAgentIDs: ["claude-code"]
+        )
+        let protectedProjectLink = agentDir.resolvingSymlinksInPath()
+            .appendingPathComponent("dropped-project").standardizedFileURL.path
+
+        let unmountable = CollectionSupport.unmountableRemovedMembers(
+            previousMemberSkillIDs: previousIDs,
+            currentMemberSkillIDs: edited.memberSkillIDs,
+            agentID: "claude-code",
+            agentSkillsDir: agentDir,
+            collections: [edited, otherMounted],
+            skills: allSkills,
+            protectedProjectLinkPaths: [protectedProjectLink],
+            importedPaths: ["claude-code": agentDir.path]
+        )
+
+        #expect(unmountable.map(\.persistenceID) == [droppedOnlyHere.persistenceID])
+
+        let report = ActivationService.unmount(
+            skills: unmountable, agentSkillsDir: agentDir, canonicalDir: canonicalDir
+        )
+        #expect(report.changed == [droppedOnlyHere.id])
+        #expect(!FileManager.default.fileExists(atPath: agentDir.appendingPathComponent("dropped-only-here").path))
+        #expect(FileManager.default.fileExists(atPath: agentDir.appendingPathComponent("kept").path))
+        #expect(FileManager.default.fileExists(atPath: agentDir.appendingPathComponent("dropped-shared").path))
+        #expect(FileManager.default.fileExists(atPath: agentDir.appendingPathComponent("dropped-project").path))
+    }
 }

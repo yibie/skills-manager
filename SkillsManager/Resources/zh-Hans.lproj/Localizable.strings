@@ -7,12 +7,12 @@
 "Conflicts" = "冲突";
 "Project" = "项目";
 "Agent Docs" = "Agent 文档";
-"Agents" = "Agents";
+"Agents" = "Agent";
 "Skills" = "技能";
 "Sources" = "来源";
 "Settings" = "设置";
 
-"Collections: %lld · Mounted skills: %lld · Agents: %lld" = "分组：%1$lld · 已挂载技能：%2$lld · Agent：%3$lld";
+"Collections: %lld · Mounted skills: %lld · Mounted agents: %lld" = "分组：%1$lld · 已挂载技能：%2$lld · 已挂载 Agent：%3$lld";
 "%lld missing" = "%lld 个缺失";
 "%lld skills" = "%lld 个技能";
 "Create Collection" = "新建分组";

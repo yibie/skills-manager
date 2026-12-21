@@ -141,7 +141,7 @@
 "The selected folder is not the bound Project. Unbind or Forget the old Binding before creating a new one." = "The selected folder is not the bound Project. Unbind or Forget the old Binding before creating a new one.";
 "Skills Manager still cannot access the bound Project." = "Skills Manager still cannot access the bound Project.";
 
-"Collections: %lld · Mounted skills: %lld · Agents: %lld" = "Collections: %lld · Mounted skills: %lld · Agents: %lld";
+"Collections: %lld · Mounted skills: %lld · Mounted agents: %lld" = "Collections: %lld · Mounted skills: %lld · Mounted agents: %lld";
 "%lld missing" = "%lld missing";
 "%lld skills" = "%lld skills";
 "%@: Differs from Disk" = "%@: Differs from Disk";

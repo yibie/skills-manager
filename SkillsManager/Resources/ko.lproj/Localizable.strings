@@ -175,7 +175,7 @@
 "Collection Name" = "컬렉션 이름";
 "Collection links could not all be unmounted. The Collection was kept so you can retry." = "일부 컬렉션 링크를 마운트 해제할 수 없습니다. 다시 시도할 수 있도록 컬렉션을 유지했습니다.";
 "Collections, links or the agent's config changed after the preview. Review a fresh preview." = "미리보기 이후 컬렉션, 링크 또는 에이전트의 구성이 변경되었습니다. 새 미리보기를 검토하십시오.";
-"Collections: %lld · Mounted skills: %lld · Agents: %lld" = "컬렉션: %1$lld · 마운트된 스킬: %2$lld · 에이전트: %3$lld";
+"Collections: %lld · Mounted skills: %lld · Mounted agents: %lld" = "컬렉션: %1$lld · 마운트된 스킬: %2$lld · 마운트된 에이전트: %3$lld";
 "Configured, not active: Pi loads project settings only after you trust this project in Pi." = "구성되었지만 활성 상태가 아님: Pi에서 이 프로젝트를 신뢰한 후에만 Pi가 프로젝트 설정을 로드합니다.";
 "Configured, not active: project not trusted in Pi" = "구성되었지만 활성 상태가 아님: Pi에서 프로젝트를 신뢰하지 않음";
 "Configured, trust unknown: %@" = "구성됨, 신뢰 여부 알 수 없음: %@";

@@ -846,6 +846,7 @@ struct ContentView: View {
                 }
             ),
             skills: store.skills,
+            detectedAgents: detectedAgents,
             discoverableCount: store.discoverableSkillTotal,
             projectSkillCount: store.projectSkills.count,
             agentDocCount: store.agentDocs.count,
@@ -1652,7 +1653,10 @@ struct ContentView: View {
                     compatibility: compatibility
                 )
                 refreshCollectionMountStatuses()
-                reapplyLinkMounts(collectionID: collection.id)
+                reapplyLinkMounts(
+                    collectionID: collection.id,
+                    previousMemberSkillIDs: preview.expectedMemberSkillIDs
+                )
             } else {
                 pendingProjectLifecycle = .members(
                     collectionName: collection.name,
@@ -1817,13 +1821,63 @@ struct ContentView: View {
         }
     }
 
-    /// After members change, bring agents that load this Collection through links up to date,
-    /// the same way turning its mount switch on does. Native agents read the Collection directly.
-    private func reapplyLinkMounts(collectionID: UUID) {
+    /// After members change, bring agents that load this Collection through links up to date:
+    /// remove links for dropped members that nothing else protects, then mount current members.
+    /// Native agents read the materialized Collection directly.
+    private func reapplyLinkMounts(collectionID: UUID, previousMemberSkillIDs: [String]) {
         guard let collection = collectionRecords.first(where: { $0.id == collectionID }) else { return }
-        for agentID in collection.mountedAgentIDs
-        where !usesNativeRoute(collection: collection, agentID: agentID) {
+        let linkMountedAgents = collection.mountedAgentIDs.filter {
+            !usesNativeRoute(collection: collection, agentID: $0)
+        }
+        guard !linkMountedAgents.isEmpty else { return }
+
+        let previousMembers = CollectionSupport.resolveMemberIDs(previousMemberSkillIDs, skills: store.skills).members
+        let currentResolution = CollectionSupport.resolveMemberIDs(collection.memberSkillIDs, skills: store.skills)
+        let currentIDs = Set(currentResolution.members.map(\.persistenceID))
+        let hasRemovedMembers = previousMembers.contains { !currentIDs.contains($0.persistenceID) }
+
+        var didUnmountRemoved = false
+        if hasRemovedMembers {
+            do {
+                let protectedProjectPaths = try ProjectBindingService.protectedProjectLinkPaths(
+                    modelContext: modelContext,
+                    skills: store.skills,
+                    compatibility: try projectBindingCompatibility()
+                )
+                let nativeEdges = NativeCollectionService.nativeEdges(modelContext: modelContext)
+                for agentID in linkMountedAgents {
+                    guard let definition = AgentRegistry.agent(id: agentID) else { continue }
+                    let dir = AgentRegistry.resolvedSkillsDir(for: definition)
+                    let unmountable = CollectionSupport.unmountableRemovedMembers(
+                        previousMemberSkillIDs: previousMemberSkillIDs,
+                        currentMemberSkillIDs: collection.memberSkillIDs,
+                        agentID: agentID,
+                        agentSkillsDir: dir,
+                        collections: collectionRecords,
+                        skills: store.skills,
+                        protectedProjectLinkPaths: protectedProjectPaths,
+                        nativeEdges: nativeEdges
+                    )
+                    if !unmountable.isEmpty {
+                        let report = ActivationService.unmount(skills: unmountable, agentSkillsDir: dir)
+                        didUnmountRemoved = didUnmountRemoved || !report.changed.isEmpty
+                    }
+                }
+            } catch {
+                store.errorMessage = error.localizedDescription
+            }
+        }
+
+        for agentID in linkMountedAgents {
             requestSetMounted(collection: collection, agentID: agentID, mount: true)
+        }
+
+        if didUnmountRemoved && currentResolution.members.isEmpty {
+            Task {
+                await store.reloadSkills()
+                reconcileCollectionMemberIDs()
+                refreshCollectionMountStatuses()
+            }
         }
     }
 
@@ -1842,7 +1896,10 @@ struct ContentView: View {
             pendingProjectLifecycle = nil
             refreshCollectionMountStatuses()
             refreshProjectBindingOverview()
-            reapplyLinkMounts(collectionID: preview.collectionID)
+            reapplyLinkMounts(
+                collectionID: preview.collectionID,
+                previousMemberSkillIDs: preview.expectedMemberSkillIDs
+            )
             if let report = result.executionReport,
                ProjectBindingService.lifecycleExecutionNeedsAttention(report) {
                 store.errorMessage = String(localized: "The member change was saved, but some Project links still need Reapply.")

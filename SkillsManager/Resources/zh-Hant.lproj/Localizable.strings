@@ -175,7 +175,7 @@
 "Collection Name" = "群組名稱";
 "Collection links could not all be unmounted. The Collection was kept so you can retry." = "部分群組連結未能卸載。群組已保留，你可以再試一次。";
 "Collections, links or the agent's config changed after the preview. Review a fresh preview." = "預覽之後，群組、連結或 Agent 的設定已有變更。請檢視新的預覽。";
-"Collections: %lld · Mounted skills: %lld · Agents: %lld" = "群組：%1$lld · 已掛載技能：%2$lld · Agent：%3$lld";
+"Collections: %lld · Mounted skills: %lld · Mounted agents: %lld" = "群組：%1$lld · 已掛載技能：%2$lld · 已掛載 Agent：%3$lld";
 "Configured, not active: Pi loads project settings only after you trust this project in Pi." = "已設定但未生效：你在 Pi 中信任此專案後，Pi 才會載入專案設定。";
 "Configured, not active: project not trusted in Pi" = "已設定但未生效：Pi 尚未信任此專案";
 "Configured, trust unknown: %@" = "已設定，信任狀態不明：%@";

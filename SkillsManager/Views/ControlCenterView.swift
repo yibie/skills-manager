@@ -34,7 +34,7 @@ struct ControlCenterView: View {
             }
         }
         return String.localizedStringWithFormat(
-            String(localized: "Collections: %lld · Mounted skills: %lld · Agents: %lld"),
+            String(localized: "Collections: %lld · Mounted skills: %lld · Mounted agents: %lld"),
             Int64(collections.count),
             Int64(skillMounts),
             Int64(agents.count)

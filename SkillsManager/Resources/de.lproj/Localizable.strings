@@ -175,7 +175,7 @@
 "Collection Name" = "Name der Sammlung";
 "Collection links could not all be unmounted. The Collection was kept so you can retry." = "Nicht alle Links der Sammlung konnten ausgehängt werden. Die Sammlung wurde behalten, damit Sie es erneut versuchen können.";
 "Collections, links or the agent's config changed after the preview. Review a fresh preview." = "Sammlungen, Links oder die Konfiguration des Agenten wurden nach der Vorschau geändert. Prüfen Sie eine neue Vorschau.";
-"Collections: %lld · Mounted skills: %lld · Agents: %lld" = "Sammlungen: %1$lld · Eingehängte Skills: %2$lld · Agenten: %3$lld";
+"Collections: %lld · Mounted skills: %lld · Mounted agents: %lld" = "Sammlungen: %1$lld · Eingehängte Skills: %2$lld · Eingehängte Agenten: %3$lld";
 "Configured, not active: Pi loads project settings only after you trust this project in Pi." = "Konfiguriert, nicht aktiv: Pi lädt Projekteinstellungen erst, wenn Sie diesem Projekt in Pi vertrauen.";
 "Configured, not active: project not trusted in Pi" = "Konfiguriert, nicht aktiv: Projekt in Pi nicht als vertrauenswürdig eingestuft";
 "Configured, trust unknown: %@" = "Konfiguriert, Vertrauensstatus unbekannt: %@";

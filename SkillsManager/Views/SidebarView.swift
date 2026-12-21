@@ -3,6 +3,7 @@ import SwiftUI
 struct SidebarView: View {
     @Binding var selectedFilter: SidebarFilter
     let skills: [Skill]
+    var detectedAgents: [AgentDefinition] = AgentRegistry.installedAgents()
     var discoverableCount: Int = 0
     var projectSkillCount: Int = 0
     var agentDocCount: Int = 0
@@ -18,12 +19,19 @@ struct SidebarView: View {
     private var allCount: Int { skills.count }
     private var starredCount: Int { skills.filter { $0.isStarred }.count }
 
-    /// Union of: agents detected from registry + agents appearing in skill metadata.
+    /// Union of: agents detected from registry + real agents appearing in skill metadata.
+    nonisolated static func resolvedAgentNames(
+        skills: [Skill],
+        detectedAgents: [AgentDefinition]
+    ) -> [String] {
+        let fromSkills = Set(skills.flatMap(\.compatibleAgents)).subtracting(["Universal"])
+        let fromRegistry = Set(detectedAgents.map(\.displayName))
+        return fromSkills.union(fromRegistry).sorted()
+    }
+
     private var agentNames: [String] {
         guard !showsOnlyControlCenter else { return [] }
-        let fromSkills = Set(skills.flatMap { $0.compatibleAgents })
-        let fromRegistry = Set(AgentRegistry.installedAgents().map { $0.displayName })
-        return fromSkills.union(fromRegistry).sorted()
+        return Self.resolvedAgentNames(skills: skills, detectedAgents: detectedAgents)
     }
 
     private func agentCount(for agent: String) -> Int {

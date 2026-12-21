@@ -162,6 +162,43 @@ struct AgentDetectionTests {
         let skill = try #require(try await adapter.scanSkills().first)
 
         #expect(skill.canonicalPath == nil)
+        #expect(skill.compatibleAgents.isEmpty)
+    }
+
+    @Test
+    func unmountedLibrarySkillDoesNotInflateSidebarAgentCount() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("library-unmounted-agents-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let canonical = root.appendingPathComponent("canonical")
+        let library = root.appendingPathComponent("library/skills")
+        try createSkill(at: library.appendingPathComponent("new-from-discover"))
+        try "1\n".write(
+            to: library.appendingPathComponent("new-from-discover/\(SymlinkInstaller.managedMarkerName)"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let claude = try #require(AgentRegistry.agent(id: "claude-code"))
+        let antigravity = try #require(AgentRegistry.agent(id: "antigravity"))
+        let adapter = UniversalAdapter(
+            canonicalSkillsDirectory: canonical,
+            librarySkillsDirectory: library,
+            sharedSkillsDirectories: [canonical],
+            installedAgents: [],
+            importedPaths: [:]
+        )
+        let skills = try await adapter.scanSkills()
+        let unmounted = try #require(skills.first)
+
+        #expect(unmounted.compatibleAgents.isEmpty)
+        #expect(
+            SidebarView.resolvedAgentNames(
+                skills: skills,
+                detectedAgents: [claude, antigravity]
+            ) == ["Antigravity", "Claude Code"]
+        )
     }
 
     @Test
@@ -204,6 +241,7 @@ struct AgentDetectionTests {
         let skill = try #require(try await adapter.scanSkills().first)
 
         #expect(skill.canonicalPath == nil)
+        #expect(skill.compatibleAgents.isEmpty)
     }
 
     @MainActor

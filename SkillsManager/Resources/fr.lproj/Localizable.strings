@@ -175,7 +175,7 @@
 "Collection Name" = "Nom de la collection";
 "Collection links could not all be unmounted. The Collection was kept so you can retry." = "Certains liens de la collection n’ont pas pu être démontés. La collection a été conservée pour que vous puissiez réessayer.";
 "Collections, links or the agent's config changed after the preview. Review a fresh preview." = "Les collections, les liens ou la configuration de l’agent ont changé après l’aperçu. Consultez un nouvel aperçu.";
-"Collections: %lld · Mounted skills: %lld · Agents: %lld" = "Collections : %1$lld · Compétences montées : %2$lld · Agents : %3$lld";
+"Collections: %lld · Mounted skills: %lld · Mounted agents: %lld" = "Collections : %1$lld · Compétences montées : %2$lld · Agents montés : %3$lld";
 "Configured, not active: Pi loads project settings only after you trust this project in Pi." = "Configuré, mais inactif : Pi ne charge les réglages du projet qu’une fois ce projet approuvé dans Pi.";
 "Configured, not active: project not trusted in Pi" = "Configuré, mais inactif : projet non approuvé dans Pi";
 "Configured, trust unknown: %@" = "Configuré, approbation inconnue : %@";

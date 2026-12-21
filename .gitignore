@@ -24,6 +24,8 @@ SkillsManager.xcodeproj/project.xcworkspace/xcuserdata/
 /.claude/settings.local.json
 /.claude/ralph/
 /.codex/plans/
+/design-plans/
+/output/
 /docs/superpowers/progress.md
 /.*/skills/vercel-react-best-practices
 /skills/vercel-react-best-practices

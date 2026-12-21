@@ -143,7 +143,7 @@ struct UniversalAdapter: AgentAdapter {
             directoryPath: dirURL,
             canonicalPath: canonicalPath,
             storeRoot: storeRoot,
-            compatibleAgents: agentDisplayNames.isEmpty ? ["Universal"] : agentDisplayNames,
+            compatibleAgents: agentDisplayNames,
             tags: tags,
             markdownContent: content,
             frontmatter: fm

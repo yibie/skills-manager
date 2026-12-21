@@ -118,16 +118,62 @@ enum CollectionSupport {
         agentSkillsDir: URL,
         protectedLinkPaths: Set<String>
     ) -> Set<String> {
+        protectedProjectMemberIDs(
+            members: resolveMemberIDs(collection.memberSkillIDs, skills: skills).members,
+            agentSkillsDir: agentSkillsDir,
+            protectedLinkPaths: protectedLinkPaths
+        )
+    }
+
+    static func protectedProjectMemberIDs(
+        members: [Skill],
+        agentSkillsDir: URL,
+        protectedLinkPaths: Set<String>
+    ) -> Set<String> {
         let physicalDirectory = agentSkillsDir
             .standardizedFileURL
             .resolvingSymlinksInPath()
-        return Set(resolveMemberIDs(collection.memberSkillIDs, skills: skills).members.compactMap {
-            skill in
+        return Set(members.compactMap { skill in
             let linkPath = physicalDirectory
                 .appendingPathComponent(SymlinkInstaller.sanitize(skill.name))
                 .standardizedFileURL.path
             return protectedLinkPaths.contains(linkPath) ? skill.persistenceID : nil
         })
+    }
+
+    /// Members removed from `collection` whose global link at `agentID` is no longer protected
+    /// by another link-mounted Collection at the same physical destination or a Project Binding.
+    static func unmountableRemovedMembers(
+        previousMemberSkillIDs: [String],
+        currentMemberSkillIDs: [String],
+        agentID: String,
+        agentSkillsDir: URL,
+        collections: [CollectionRecord],
+        skills: [Skill],
+        protectedProjectLinkPaths: Set<String> = [],
+        importedPaths: [String: String] = AgentRegistry.storedImportedAgentFolders(),
+        nativeEdges: Set<CollectionMountIntentEdge> = []
+    ) -> [Skill] {
+        let previousMembers = resolveMemberIDs(previousMemberSkillIDs, skills: skills).members
+        let currentIDs = Set(resolveMemberIDs(currentMemberSkillIDs, skills: skills).members.map(\.persistenceID))
+        let removed = previousMembers.filter { !currentIDs.contains($0.persistenceID) }
+        guard !removed.isEmpty else { return [] }
+
+        let sharedProtected = protectedMountedMemberIDs(
+            atDestinationOf: agentID,
+            excluding: [],
+            collections: collections,
+            skills: skills,
+            importedPaths: importedPaths,
+            nativeEdges: nativeEdges
+        )
+        let projectProtected = protectedProjectMemberIDs(
+            members: removed,
+            agentSkillsDir: agentSkillsDir,
+            protectedLinkPaths: protectedProjectLinkPaths
+        )
+        let allProtected = sharedProtected.union(projectProtected)
+        return removed.filter { !allProtected.contains($0.persistenceID) }
     }
 
     private static func resolveMemberID(_ id: String, skills: [Skill]) -> Skill? {

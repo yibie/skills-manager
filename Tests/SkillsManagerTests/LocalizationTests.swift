@@ -13,6 +13,14 @@ struct LocalizationTests {
 
         #expect(english.localizedString(forKey: "Control Center", value: nil, table: nil) == "Control Center")
         #expect(simplifiedChinese.localizedString(forKey: "Control Center", value: nil, table: nil) == "控制台")
+        #expect(simplifiedChinese.localizedString(forKey: "Agents", value: nil, table: nil) == "Agent")
+        #expect(
+            simplifiedChinese.localizedString(
+                forKey: "Collections: %lld · Mounted skills: %lld · Mounted agents: %lld",
+                value: nil,
+                table: nil
+            ) == "分组：%1$lld · 已挂载技能：%2$lld · 已挂载 Agent：%3$lld"
+        )
         #expect(simplifiedChinese.localizedString(forKey: "Create Collection", value: nil, table: nil) == "新建分组")
         #expect(simplifiedChinese.localizedString(forKey: "Reapply", value: nil, table: nil) == "重新应用")
 

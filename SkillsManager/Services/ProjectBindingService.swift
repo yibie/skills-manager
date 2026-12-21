@@ -4517,6 +4517,31 @@ enum ProjectBindingService {
     }
 
     @MainActor
+    static func protectedProjectLinkPaths(
+        modelContext: ModelContext,
+        skills: [Skill],
+        compatibility: ProjectBindingCompatibility,
+        canonicalLibraryURL: URL = AgentRegistry.canonicalGlobalSkillsDir,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) throws -> Set<String> {
+        let current = try currentExecutionState(
+            modelContext: modelContext,
+            skills: skills,
+            compatibility: compatibility,
+            canonicalLibraryURL: canonicalLibraryURL,
+            homeURL: homeURL,
+            fileManager: fileManager,
+            intentProjection: .current
+        )
+        return Set(current.graph.links.map {
+            physicalLinkPath($0.linkURL)
+        }).union(current.ledgerRecords.map {
+            physicalLinkPath(URL(fileURLWithPath: $0.linkPath))
+        })
+    }
+
+    @MainActor
     static func globalMountReaderImpactPreview(
         collectionID: UUID,
         agentID: String,
