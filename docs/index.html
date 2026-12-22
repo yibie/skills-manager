@@ -3,353 +3,548 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Skills Manager — One home for your coding agent skills</title>
-  <meta name="description" content="A native macOS app that keeps your coding agent skills in one library. Claude Code, Codex, Pi, Amp, OpenCode and your projects load them from there.">
+  <title>Skills Manager 3.0 — One native macOS home for your coding agent skills</title>
+  <meta name="description" content="Keep every coding agent skill in one local library on macOS. Group into Collections and load natively into Claude Code, Pi, Amp, OpenCode, Codex, Cursor, and per-repository Project Bindings.">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --bg: #0f0f14;
-      --surface: #1a1a22;
-      --border: rgba(255,255,255,0.07);
-      --text: #e8e8f0;
-      --muted: #7878a0;
-      --accent: #9898c8;
+      color-scheme: dark;
+      --bg: #0c0e12;
+      --surface: #151921;
+      --surface-elevated: #1b202b;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(45, 212, 191, 0.28);
+      --text: #eef2f7;
+      --muted: #94a0b8;
+      --accent: #2dd4bf;
+      --accent-soft: rgba(45, 212, 191, 0.12);
     }
 
     body {
-      background: var(--bg);
+      background:
+        radial-gradient(900px 420px at 50% -80px, rgba(45, 212, 191, 0.11), transparent 70%),
+        var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
       line-height: 1.6;
-      min-height: 100vh;
+      min-height: 100dvh;
+      -webkit-font-smoothing: antialiased;
     }
 
-    /* Nav */
+    a { color: inherit; }
+
+    /* Header & Nav */
+    header {
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(12, 14, 18, 0.82);
+    }
     nav {
+      max-width: 1120px;
+      margin: 0 auto;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 20px 48px;
-      border-bottom: 1px solid var(--border);
+      padding: 16px 28px;
     }
     .nav-logo {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 10px;
-      font-size: 15px;
-      font-weight: 500;
-      color: var(--text);
+      font-size: 0.95rem;
+      font-weight: 600;
       text-decoration: none;
     }
     .nav-logo img {
       width: 28px;
       height: 28px;
-      border-radius: 6px;
+      border-radius: 7px;
     }
-    .nav-links { display: flex; gap: 28px; }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      list-style: none;
+    }
     .nav-links a {
-      font-size: 14px;
+      font-size: 0.875rem;
       color: var(--muted);
       text-decoration: none;
-      transition: color .2s;
+      transition: color 0.18s ease;
     }
     .nav-links a:hover { color: var(--text); }
 
     /* Hero */
     .hero {
       text-align: center;
-      padding: 96px 24px 80px;
-      max-width: 720px;
+      padding: 72px 24px 44px;
+      max-width: 820px;
       margin: 0 auto;
     }
     .hero-icon {
-      width: 96px;
-      height: 96px;
-      border-radius: 22px;
-      margin: 0 auto 32px;
+      width: 88px;
+      height: 88px;
+      border-radius: 20px;
+      margin: 0 auto 24px;
       display: block;
-      box-shadow: 0 8px 40px rgba(0,0,0,0.5);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
     }
-    h1 {
-      font-size: clamp(32px, 5vw, 52px);
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      line-height: 1.15;
+    .release-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 0.8125rem;
+      font-weight: 500;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid var(--border-strong);
+      text-decoration: none;
       margin-bottom: 20px;
     }
-    .hero-sub {
-      font-size: 18px;
-      color: var(--muted);
-      max-width: 480px;
-      margin: 0 auto 40px;
+    h1 {
+      font-size: clamp(2rem, 1.25rem + 3.2vw, 3.35rem);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.12;
+      margin-bottom: 18px;
     }
-    .hero-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-
+    .hero-sub {
+      font-size: clamp(1rem, 0.92rem + 0.35vw, 1.15rem);
+      color: var(--muted);
+      max-width: 640px;
+      margin: 0 auto 32px;
+    }
+    .hero-actions {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
     .btn {
       display: inline-flex;
       align-items: center;
       gap: 8px;
       padding: 12px 24px;
       border-radius: 10px;
-      font-size: 15px;
-      font-weight: 500;
+      font-size: 0.9375rem;
+      font-weight: 600;
       text-decoration: none;
-      transition: opacity .2s, transform .15s;
+      transition: opacity 0.18s ease, transform 0.15s ease, border-color 0.18s ease;
     }
-    .btn:hover { opacity: 0.85; transform: translateY(-1px); }
-    .btn-primary { background: var(--text); color: var(--bg); }
+    .btn:hover { opacity: 0.92; transform: translateY(-1px); }
+    .btn-primary {
+      background: var(--text);
+      color: var(--bg);
+    }
     .btn-secondary {
-      background: transparent;
+      background: var(--surface);
       color: var(--text);
       border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { border-color: rgba(255, 255, 255, 0.22); }
+
+    .hero-meta {
+      font-size: 0.8125rem;
+      color: var(--muted);
+    }
+    .hero-meta code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.75rem;
+      color: var(--text);
+      background: var(--surface);
+      padding: 2px 7px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+    }
+
+    /* Showcases */
+    .showcase {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 12px 24px 72px;
+    }
+    .hero-shot {
+      margin-bottom: 24px;
+    }
+    .shot-frame {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 10px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+    }
+    .shot-frame img {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1366 / 865;
+      border-radius: 10px;
+      display: block;
+    }
+    figcaption {
+      font-size: 0.8125rem;
+      color: var(--muted);
+      text-align: center;
+      margin-top: 10px;
+    }
+    .screenshot-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    /* 3.0 Flow Strip */
+    .workflow {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 0 24px 64px;
+    }
+    .workflow-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 32px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .workflow-step .step-tag {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+    .workflow-step h3 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .workflow-step p {
+      font-size: 0.85rem;
+      color: var(--muted);
+      line-height: 1.55;
     }
 
     /* Agents */
     .agents {
       text-align: center;
-      padding: 16px 24px 64px;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 24px 64px;
     }
     .agents-label {
-      font-size: 12px;
+      font-size: 0.75rem;
       text-transform: uppercase;
-      letter-spacing: .1em;
+      letter-spacing: 0.1em;
       color: var(--muted);
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
     .agent-chips {
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
       gap: 8px;
+      list-style: none;
     }
     .chip {
-      padding: 5px 14px;
-      border-radius: 20px;
+      padding: 6px 14px;
+      border-radius: 999px;
       border: 1px solid var(--border);
-      font-size: 13px;
+      font-size: 0.8125rem;
       color: var(--muted);
       background: var(--surface);
+    }
+    .chip-native {
+      color: var(--text);
+      border-color: var(--border-strong);
+      background: var(--surface-elevated);
     }
 
     /* Features */
     .features {
-      max-width: 960px;
+      max-width: 1040px;
       margin: 0 auto;
-      padding: 64px 24px;
+      padding: 32px 24px 80px;
     }
     .section-label {
-      font-size: 12px;
+      font-size: 0.75rem;
       text-transform: uppercase;
-      letter-spacing: .1em;
+      letter-spacing: 0.1em;
       color: var(--accent);
       margin-bottom: 8px;
     }
     .section-title {
-      font-size: 28px;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-      margin-bottom: 48px;
+      font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+      font-weight: 650;
+      letter-spacing: -0.015em;
+      margin-bottom: 36px;
     }
     .feature-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 24px;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 20px;
     }
     .feature-card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 28px;
+      padding: 26px;
     }
     .feature-icon {
-      font-size: 24px;
-      margin-bottom: 14px;
+      font-size: 1.35rem;
+      margin-bottom: 12px;
     }
     .feature-card h3 {
-      font-size: 16px;
+      font-size: 1rem;
       font-weight: 600;
       margin-bottom: 8px;
     }
     .feature-card p {
-      font-size: 14px;
+      font-size: 0.875rem;
       color: var(--muted);
       line-height: 1.6;
+    }
+    .feature-card code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      color: var(--text);
     }
 
     /* CTA */
     .cta {
       text-align: center;
-      padding: 80px 24px;
+      padding: 72px 24px;
       border-top: 1px solid var(--border);
     }
     .cta h2 {
-      font-size: 28px;
-      font-weight: 600;
-      margin-bottom: 12px;
+      font-size: clamp(1.5rem, 1.2rem + 1.2vw, 1.95rem);
+      font-weight: 650;
+      margin-bottom: 10px;
     }
     .cta p {
       color: var(--muted);
-      margin-bottom: 32px;
+      margin-bottom: 28px;
+      font-size: 0.95rem;
     }
 
     /* Footer */
     footer {
       text-align: center;
       padding: 24px;
-      font-size: 13px;
+      font-size: 0.8125rem;
       color: var(--muted);
       border-top: 1px solid var(--border);
     }
     footer a { color: var(--muted); text-decoration: none; }
     footer a:hover { color: var(--text); }
 
-    /* Screenshots */
-    .screenshots {
-      max-width: 1040px;
-      margin: 0 auto;
-      padding: 0 24px 80px;
-    }
-    .screenshot-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-    }
-    .screenshot-grid img {
-      width: 100%;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      box-shadow: 0 12px 48px rgba(0,0,0,0.5);
-      display: block;
-    }
-    .screenshot-caption {
-      font-size: 12px;
-      color: var(--muted);
-      text-align: center;
-      margin-top: 8px;
-    }
-
-    @media (max-width: 600px) {
-      nav { padding: 16px 20px; }
-      .nav-links { gap: 16px; }
+    @media (max-width: 860px) {
+      .workflow-box { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .screenshot-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 560px) {
+      nav { padding: 14px 18px; }
+      .nav-links { gap: 16px; }
+      .hero { padding-top: 48px; }
+      .workflow-box { grid-template-columns: 1fr; padding: 22px; }
     }
   </style>
 </head>
 <body>
 
-<nav>
-  <a class="nav-logo" href="#">
-    <img src="icon.png" alt="Skills Manager">
-    Skills Manager
-  </a>
-  <div class="nav-links">
-    <a href="https://github.com/yibie/skills-manager">GitHub</a>
-    <a href="https://github.com/yibie/skills-manager/releases">Download</a>
-  </div>
-</nav>
-
-<section class="hero">
-  <img class="hero-icon" src="icon.png" alt="Skills Manager icon">
-  <h1>One home for your agent skills</h1>
-  <p class="hero-sub">Your Skills live in one library. Claude Code, Codex, Cursor, Gemini CLI, Pi, Amp, OpenCode and your projects load them from there — you choose who sees what, from a single native macOS app.</p>
-  <div class="hero-actions">
-    <a class="btn btn-primary" href="https://github.com/yibie/skills-manager/releases">
-      Download for macOS
+<header>
+  <nav aria-label="Primary">
+    <a class="nav-logo" href="#">
+      <img src="icon.png" alt="" width="28" height="28">
+      <span>Skills Manager</span>
     </a>
-    <a class="btn btn-secondary" href="https://github.com/yibie/skills-manager">
-      View on GitHub
+    <ul class="nav-links">
+      <li><a href="#features">Features</a></li>
+      <li><a href="https://github.com/yibie/skills-manager/blob/main/docs/releases/3.0.0.md">3.0 Release Notes</a></li>
+      <li><a href="https://github.com/yibie/skills-manager">GitHub</a></li>
+      <li><a href="https://github.com/yibie/skills-manager/releases/download/v3.0.0/SkillsManager-v3.0.0.zip">Download</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main>
+  <section class="hero" aria-labelledby="hero-title">
+    <img class="hero-icon" src="icon.png" alt="Skills Manager app icon" width="88" height="88">
+    <a class="release-pill" href="https://github.com/yibie/skills-manager/releases/tag/v3.0.0">
+      New in 3.0 · Central Library, Native Agent Config &amp; Project Bindings →
     </a>
-  </div>
-</section>
+    <h1 id="hero-title">One home for your coding agent skills</h1>
+    <p class="hero-sub">
+      Keep every Skill in one local library on your Mac. Organize them into Collections, load them natively into Claude Code, Pi, Amp, and OpenCode — or mount links into Codex, Cursor, and per-repository Project Bindings.
+    </p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="https://github.com/yibie/skills-manager/releases/download/v3.0.0/SkillsManager-v3.0.0.zip">
+        Download v3.0.0 for macOS
+      </a>
+      <a class="btn btn-secondary" href="https://github.com/yibie/skills-manager">
+        View on GitHub
+      </a>
+    </div>
+    <p class="hero-meta">
+      macOS 14+ Universal (Apple Silicon &amp; Intel) · Developer ID signed &amp; Apple-notarized · SHA-256 <code>35ad5831…b40d682d</code>
+    </p>
+  </section>
 
-<div class="agents">
-  <p class="agents-label">Works with</p>
-  <div class="agent-chips">
-    <span class="chip">Claude Code</span>
-    <span class="chip">Cursor</span>
-    <span class="chip">Copilot CLI</span>
-    <span class="chip">Codex CLI</span>
-    <span class="chip">Gemini CLI</span>
-    <span class="chip">Qwen Code</span>
-    <span class="chip">Roo Code</span>
-    <span class="chip">Continue</span>
-    <span class="chip">OpenHands</span>
-    <span class="chip">OpenClaw</span>
-    <span class="chip">44 registered agents</span>
-  </div>
-</div>
+  <section class="showcase" aria-label="Product screenshots">
+    <figure class="hero-shot">
+      <div class="shot-frame">
+        <img
+          src="screenshots/control-center.png"
+          alt="Skills Manager 3.0 Control Center showing three Collections mounted across Claude Code, Cursor, and Codex with live disk status"
+          width="1366"
+          height="865"
+          fetchpriority="high"
+        >
+      </div>
+      <figcaption>Control Center — organize Library skills into Collections and toggle per-agent mounts with live on-disk verification</figcaption>
+    </figure>
 
-<section class="screenshots">
-  <div class="screenshot-grid">
-    <div>
-      <img src="screenshots/discover.png" alt="Discover skills">
-      <p class="screenshot-caption">Discover skills from skills.sh and inspect them in the native detail view</p>
+    <div class="screenshot-grid">
+      <figure>
+        <div class="shot-frame">
+          <img
+            src="screenshots/collection-detail.png"
+            alt="Collection view with Project Bindings section and right-hand Skill Detail inspector showing Collections, Agents, and Projects"
+            width="1366"
+            height="865"
+            loading="lazy"
+          >
+        </div>
+        <figcaption>Collection &amp; Project Bindings — bind a Collection to any repository and inspect every Collection, agent, and project using a Skill</figcaption>
+      </figure>
+      <figure>
+        <div class="shot-frame">
+          <img
+            src="screenshots/discover.png"
+            alt="Discover directory browsing 9,900+ skills from skills.sh with translated summaries and one-click Library install"
+            width="1366"
+            height="865"
+            loading="lazy"
+          >
+        </div>
+        <figcaption>Discover — search 9,900+ skills on skills.sh with 8-language summaries, LLM sandbox testing, and direct Library install</figcaption>
+      </figure>
     </div>
-    <div>
-      <img src="screenshots/starred.png" alt="Starred Skills">
-      <p class="screenshot-caption">Manage your library — filter by agent, source, or starred</p>
-    </div>
-  </div>
-</section>
+  </section>
 
-<section class="features">
-  <p class="section-label">Features</p>
-  <h2 class="section-title">Everything you need to manage skills</h2>
-  <div class="feature-grid">
-    <div class="feature-card">
-      <div class="feature-icon">🔍</div>
-      <h3>Discover</h3>
-      <p>Browse skills from skills.sh and community repositories. Full-site search reaches beyond the currently loaded list, with cached results for quick repeat lookups.</p>
+  <section class="workflow" aria-label="How Skills Manager 3.0 works">
+    <div class="workflow-box">
+      <div class="workflow-step">
+        <span class="step-tag">1 · Library</span>
+        <h3>Single source of truth</h3>
+        <p>Skills live in <code>~/.skills-manager/library/skills/</code>. Importing existing skills leaves back-links behind so nothing breaks.</p>
+      </div>
+      <div class="workflow-step">
+        <span class="step-tag">2 · Collections</span>
+        <h3>Group by workflow</h3>
+        <p>Combine skills for frontend, review, or migrations once. Adding or removing members updates active links immediately.</p>
+      </div>
+      <div class="workflow-step">
+        <span class="step-tag">3 · Agent Loading</span>
+        <h3>Native config or links</h3>
+        <p>Claude Code, Pi, Amp, and OpenCode load Collections directly via config — or mount clean symlinks to any agent.</p>
+      </div>
+      <div class="workflow-step">
+        <span class="step-tag">4 · Project Bindings</span>
+        <h3>Scoped to a repo</h3>
+        <p>Attach a Collection to one project with an itemized preview of links, <code>.git/info/exclude</code>, and Reader outcomes.</p>
+      </div>
     </div>
-    <div class="feature-card">
-      <div class="feature-icon">⚡</div>
-      <h3>Agents and projects load it directly</h3>
-      <p>Group skills into Collections. Claude Code, Pi, Amp and OpenCode load them through their own config; any project can get its own set.</p>
-    </div>
-    <div class="feature-card">
-      <div class="feature-icon">🧪</div>
-      <h3>Sandbox testing</h3>
-      <p>Try a skill before committing. The built-in LLM sandbox lets you see exactly how it performs.</p>
-    </div>
-    <div class="feature-card">
-      <div class="feature-icon">📦</div>
-      <h3>One library</h3>
-      <p>Every skill lives in one place. Import the ones you already have; a link stays behind, so nothing that worked before breaks.</p>
-    </div>
-    <div class="feature-card">
-      <div class="feature-icon">🌐</div>
-      <h3>In your language</h3>
-      <p>The interface and skill summaries come in English, Simplified and Traditional Chinese, Japanese, Korean, French, German and Spanish.</p>
-    </div>
-    <div class="feature-card">
-      <div class="feature-icon">🔄</div>
-      <h3>Real-time sync</h3>
-      <p>FSEvents watches your skill directories. Changes from any source appear instantly.</p>
-    </div>
-    <div class="feature-card">
-      <div class="feature-icon">🔒</div>
-      <h3>Fully local</h3>
-      <p>No backend, no account required. Works offline. Your skills stay on your machine.</p>
-    </div>
-  </div>
-</section>
+  </section>
 
-<section class="cta">
-  <h2>Open source, free to use</h2>
-  <p>Built by developers, for developers. MIT licensed.</p>
-  <div class="hero-actions">
-    <a class="btn btn-primary" href="https://github.com/yibie/skills-manager/releases">
-      Download
-    </a>
-    <a class="btn btn-secondary" href="https://github.com/yibie/skills-manager">
-      Star on GitHub
-    </a>
-  </div>
-</section>
+  <section class="agents" aria-labelledby="agents-heading">
+    <h2 id="agents-heading" class="agents-label">Works across 36 coding agents</h2>
+    <ul class="agent-chips">
+      <li class="chip chip-native">Claude Code · Native Config</li>
+      <li class="chip chip-native">Pi · Native Config</li>
+      <li class="chip chip-native">Amp · Native Config</li>
+      <li class="chip chip-native">OpenCode · Native Config</li>
+      <li class="chip">Codex</li>
+      <li class="chip">Cursor</li>
+      <li class="chip">Gemini CLI</li>
+      <li class="chip">GitHub Copilot</li>
+      <li class="chip">Windsurf</li>
+      <li class="chip">Antigravity</li>
+      <li class="chip">Qwen Code</li>
+      <li class="chip">Roo Code</li>
+      <li class="chip">Continue</li>
+      <li class="chip">Cline</li>
+      <li class="chip">Goose</li>
+      <li class="chip">OpenHands</li>
+    </ul>
+  </section>
+
+  <section id="features" class="features" aria-labelledby="features-heading">
+    <p class="section-label">What's inside 3.0</p>
+    <h2 id="features-heading" class="section-title">Built for real multi-agent workflows</h2>
+    <div class="feature-grid">
+      <article class="feature-card">
+        <div class="feature-icon" aria-hidden="true">📦</div>
+        <h3>Central Library &amp; Safe Import</h3>
+        <p>Install straight into Skills Manager's library without Node or <code>npx</code>. Import scattered skills selectively while keeping symlinks at their old paths.</p>
+      </article>
+      <article class="feature-card">
+        <div class="feature-icon" aria-hidden="true">⚡</div>
+        <h3>Native Config Loading</h3>
+        <p>Switch Claude Code, Pi, Amp, or OpenCode from folder symlinks to native config entries. Comments and formatting stay intact, backed up automatically before every write.</p>
+      </article>
+      <article class="feature-card">
+        <div class="feature-icon" aria-hidden="true">🔗</div>
+        <h3>Verified Project Bindings</h3>
+        <p>Bind Collections per project via links or project-scoped config (<code>.claude/settings.local.json</code>, <code>.pi/settings.json</code>, <code>opencode.json</code>) with pre-flight conflict checks.</p>
+      </article>
+      <article class="feature-card">
+        <div class="feature-icon" aria-hidden="true">🔍</div>
+        <h3>Full-Site Discover &amp; Sandbox</h3>
+        <p>Search the entire skills.sh catalog with instant local caching, and A/B test candidate skills with Claude, OpenAI, OpenRouter, Ollama, or LM Studio before installing.</p>
+      </article>
+      <article class="feature-card">
+        <div class="feature-icon" aria-hidden="true">🌐</div>
+        <h3>8 Native Languages</h3>
+        <p>Full macOS localization and translated skill descriptions in English, Simplified &amp; Traditional Chinese, Japanese, Korean, French, German, and Spanish.</p>
+      </article>
+      <article class="feature-card">
+        <div class="feature-icon" aria-hidden="true">🔒</div>
+        <h3>100% Local &amp; Transparent</h3>
+        <p>Native SwiftUI + Swift 6 app. No cloud account, no hidden daemon, FSEvents live-reload, and an itemized preview before any destructive or config operation.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="cta" aria-labelledby="cta-heading">
+    <h2 id="cta-heading">Open source, free, MIT licensed</h2>
+    <p>Ready for macOS 14 Sonoma and later · Signed &amp; notarized Universal build.</p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="https://github.com/yibie/skills-manager/releases/download/v3.0.0/SkillsManager-v3.0.0.zip">
+        Download Skills Manager 3.0.0
+      </a>
+      <a class="btn btn-secondary" href="https://github.com/yibie/skills-manager">
+        Star on GitHub
+      </a>
+    </div>
+  </section>
+</main>
 
 <footer>
-  <p>Made by <a href="https://github.com/yibie">yibie</a> · <a href="https://github.com/yibie/skills-manager/blob/main/LICENSE">MIT License</a></p>
+  <p>
+    Made by <a href="https://github.com/yibie">yibie</a> ·
+    <a href="https://github.com/yibie/skills-manager/releases/tag/v3.0.0">v3.0.0 Release</a> ·
+    <a href="https://github.com/yibie/skills-manager/blob/main/LICENSE">MIT License</a>
+  </p>
 </footer>
 
 </body>
