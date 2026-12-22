@@ -94,9 +94,11 @@ Coding agent skills are scattered everywhere. Each agent has its own format, ins
 
 ## Installation
 
-Download [Skills Manager 2.0.0](../../releases/download/v2.0.0/SkillsManager-v2.0.0.zip) and drag it to Applications. The universal app is Developer ID signed, Apple-notarized, and accepted by Gatekeeper. SHA-256: `8da1f38838119864e593e9e591355dd53b5d407e4a7383aac68f095efdac1ad5`.
+Download [Skills Manager 2.0.0](../../releases/download/v2.0.0/SkillsManager-v2.0.0.zip) (latest signed GA release) and drag it to Applications. The universal app is Developer ID signed, Apple-notarized, and accepted by Gatekeeper. SHA-256: `8da1f38838119864e593e9e591355dd53b5d407e4a7383aac68f095efdac1ad5`.
 
-Upgrading from 1.x? Read the [2.0.0 upgrade and rollback guide](docs/releases/2.0.0.md) first. All releases remain available on the [Releases](../../releases) page.
+3.0.0 is currently a release candidate: the repository release workflow publishes an unsigned internal RC (`SkillsManager-v3.0.0-unsigned-internal-rc.zip`) until Developer ID signing and Apple notarization produce the GA archive and its SHA-256. Before testing or upgrading to 3.0.0, read the [3.0.0 release notes, backup steps, and rollback guide](docs/releases/3.0.0.md).
+
+Upgrading from 1.x to 2.0? Read the [2.0.0 upgrade and rollback guide](docs/releases/2.0.0.md) first. All releases remain available on the [Releases](../../releases) page.
 
 Or build from source:
 

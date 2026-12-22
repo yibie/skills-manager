@@ -2,7 +2,7 @@
 
 All notable changes to Skills Manager will be documented in this file.
 
-## [3.0.0] - Unreleased
+## [3.0.0] - 2026-12-21
 
 Full notes: `docs/releases/3.0.0.md`.
 
@@ -35,6 +35,7 @@ Full notes: `docs/releases/3.0.0.md`.
 - Descriptions written as a YAML block (`>` or `|`) show their text instead of `>`.
 - Unmounted library Skills no longer add a bogus "Universal" entry to the sidebar Agent count or Skill detail.
 - The Control Center summary labels its third counter "Mounted agents" and Simplified Chinese standardizes "Agent" across the sidebar, stats line and Skill detail.
+- The maintained TUI dependency lock resolves patched production versions of `js-yaml` and `ws`.
 
 ## [2.0.0] - 2026-08-04
 
