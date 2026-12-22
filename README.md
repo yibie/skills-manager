@@ -2,7 +2,7 @@
 
 A native macOS home for your coding agent skills. Your Skills live in one library; Claude Code, Codex, Cursor, Gemini CLI, Pi, Amp, OpenCode and your projects load them from there.
 
-**Current source version: 3.0.0 (build 300), release candidate.** The latest published release is 2.0.0.
+**Current version: 3.0.0 (build 300).**
 
 <img src="SkillsManager_Logo.png" width="80" alt="Skills Manager Icon">
 
@@ -94,11 +94,9 @@ Coding agent skills are scattered everywhere. Each agent has its own format, ins
 
 ## Installation
 
-Download [Skills Manager 2.0.0](../../releases/download/v2.0.0/SkillsManager-v2.0.0.zip) (latest signed GA release) and drag it to Applications. The universal app is Developer ID signed, Apple-notarized, and accepted by Gatekeeper. SHA-256: `8da1f38838119864e593e9e591355dd53b5d407e4a7383aac68f095efdac1ad5`.
+Download [Skills Manager 3.0.0](../../releases/download/v3.0.0/SkillsManager-v3.0.0.zip) and drag it to Applications. The universal app is Developer ID signed, Apple-notarized, and accepted by Gatekeeper. SHA-256: `35ad583161cc927ef4ab6daa2f9e79e4805e34558931b792882e5a86b40d682d`.
 
-3.0.0 is currently a release candidate: the repository release workflow publishes an unsigned internal RC (`SkillsManager-v3.0.0-unsigned-internal-rc.zip`) until Developer ID signing and Apple notarization produce the GA archive and its SHA-256. Before testing or upgrading to 3.0.0, read the [3.0.0 release notes, backup steps, and rollback guide](docs/releases/3.0.0.md).
-
-Upgrading from 1.x to 2.0? Read the [2.0.0 upgrade and rollback guide](docs/releases/2.0.0.md) first. All releases remain available on the [Releases](../../releases) page.
+Upgrading from 2.0? Read the [3.0.0 release notes, backup steps, and rollback guide](docs/releases/3.0.0.md) first. All releases remain available on the [Releases](../../releases) page.
 
 Or build from source:
 
