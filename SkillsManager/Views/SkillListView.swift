@@ -384,7 +384,7 @@ private struct BatchActionBar: View {
                 Button("Delete \(removableCount)…") { isConfirmingRemoval = true }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .tint(.red)
+                    .tint(ConsoleTheme.destructive)
             }
             Button("Deselect") { onDeselect() }
                 .buttonStyle(.plain)
@@ -415,6 +415,9 @@ private struct SkillRow: View {
     let onToggleStar: () -> Void
     var onAddToCollection: (() -> Void)? = nil
     var onRemoveFromCollection: (() -> Void)? = nil
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var starBounceCount = 0
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -458,11 +461,17 @@ private struct SkillRow: View {
 
             Spacer(minLength: 6)
 
-            Button(action: onToggleStar) {
+            Button {
+                if !reduceMotion {
+                    starBounceCount += 1
+                }
+                onToggleStar()
+            } label: {
                 Image(systemName: skill.isStarred ? "star.fill" : "star")
+                    .symbolEffect(.bounce, value: starBounceCount)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(skill.isStarred ? .yellow : .secondary)
+            .foregroundStyle(skill.isStarred ? ConsoleTheme.starGold : Color.secondary)
             .accessibilityLabel(skill.isStarred ? String(localized: "Unstar \(skill.displayName)") : String(localized: "Star \(skill.displayName)"))
             .help(skill.isStarred ? String(localized: "Unstar") : String(localized: "Star"))
 

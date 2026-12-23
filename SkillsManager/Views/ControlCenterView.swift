@@ -11,6 +11,7 @@ struct ControlCenterView: View {
     let detectedAgents: [AgentDefinition]
     let statusFor: (CollectionRecord, String) -> MountStatus
     var mountReportFor: (CollectionRecord, String) -> MountReport? = { _, _ in nil }
+    var isNativeRouteFor: (CollectionRecord, String) -> Bool = { _, _ in false }
     var projectBindingSummaryFor: (CollectionRecord) -> CollectionProjectBindingSummary = {
         _ in .empty
     }
@@ -21,8 +22,10 @@ struct ControlCenterView: View {
     let onRename: (CollectionRecord, String) -> Void
     let onDelete: (CollectionRecord, _ unmountFirst: Bool) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isNamingPresented = false
     @State private var newName = ""
+    @State private var isCreateCardHovered = false
 
     private var summaryText: String {
         var skillMounts = 0
@@ -53,7 +56,10 @@ struct ControlCenterView: View {
                 }
                 Text(summaryText)
                     .font(.caption)
+                    .monospacedDigit()
                     .foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
+                    .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: summaryText)
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: ConsoleTheme.gridSpacing)], spacing: ConsoleTheme.gridSpacing) {
                     ForEach(collections, id: \.id) { collection in
@@ -65,6 +71,7 @@ struct ControlCenterView: View {
                             detectedAgents: detectedAgents,
                             statusFor: { statusFor(collection, $0) },
                             reportFor: { mountReportFor(collection, $0) },
+                            isNativeRouteFor: { isNativeRouteFor(collection, $0) },
                             onOpen: { onOpen(collection) },
                             onToggleAgent: { onToggleAgent(collection, $0, $1) },
                             onReapply: { onReapply(collection, $0) },
@@ -78,21 +85,32 @@ struct ControlCenterView: View {
                             Image(systemName: "plus").font(.title2)
                             Text("Create Collection").font(.callout)
                         }
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(isCreateCardHovered ? ConsoleTheme.accent : Color.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .frame(minHeight: 170)
                         .background(
-                            RoundedRectangle(cornerRadius: ConsoleTheme.cardRadius)
+                            RoundedRectangle(cornerRadius: ConsoleTheme.cardRadius, style: .continuous)
+                                .fill(isCreateCardHovered ? ConsoleTheme.cardBackground.opacity(0.6) : .clear)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: ConsoleTheme.cardRadius, style: .continuous)
                                 .stroke(style: StrokeStyle(lineWidth: 1, dash: [6]))
-                                .foregroundStyle(Color.secondary.opacity(0.4))
+                                .foregroundStyle(isCreateCardHovered ? ConsoleTheme.cardHoverBorder : Color.secondary.opacity(0.32))
                         )
                     }
                     .buttonStyle(.plain)
+                    .onHover { hovering in
+                        if reduceMotion {
+                            isCreateCardHovered = hovering
+                        } else {
+                            withAnimation(.easeOut(duration: 0.16)) { isCreateCardHovered = hovering }
+                        }
+                    }
                 }
             }
-            .padding(20)
+            .padding(22)
         }
-        .background(ConsoleTheme.pageBackground)
+        .paperCanvas()
         .navigationTitle("Control Center")
         .alert("Create Collection", isPresented: $isNamingPresented) {
             TextField("Collection Name", text: $newName)
@@ -115,6 +133,7 @@ private struct CollectionCard: View {
     let detectedAgents: [AgentDefinition]
     let statusFor: (String) -> MountStatus
     var reportFor: (String) -> MountReport? = { _ in nil }
+    var isNativeRouteFor: (String) -> Bool = { _ in false }
     let onOpen: () -> Void
     let onToggleAgent: (String, Bool) -> Void
     let onReapply: (String) -> Void
@@ -202,10 +221,11 @@ private struct CollectionCard: View {
             Divider()
 
             ForEach(collection.mountedAgentIDs, id: \.self) { agentID in
-                HStack(spacing: 8) {
-                    statusDot(statusFor(agentID))
+                HStack(spacing: 7) {
+                    MountStatusDot(status: statusFor(agentID))
                     Text(detectedAgents.first { $0.id == agentID }?.displayName ?? agentID)
                         .font(.callout)
+                    RouteStampBadge(isNative: isNativeRouteFor(agentID))
                     if let report = reportFor(agentID), !report.skipped.isEmpty {
                         Text("Succeeded \(report.changed.count) · Skipped \(report.skipped.count)")
                             .font(.caption2)
@@ -261,8 +281,8 @@ private struct CollectionCard: View {
                 .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .paperCard()
-        .frame(minHeight: 170)
+        .paperCard(interactive: true)
+        .frame(minHeight: 174)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
         .alert("Rename Collection", isPresented: $isRenamePresented) {
@@ -270,11 +290,5 @@ private struct CollectionCard: View {
             Button("Rename") { onRename(renameText) }
             Button("Cancel", role: .cancel) {}
         }
-    }
-
-    private func statusDot(_ status: MountStatus) -> some View {
-        Circle()
-            .fill(status == .mounted ? ConsoleTheme.statusOk : status == .diverged ? ConsoleTheme.statusWarn : ConsoleTheme.statusOff)
-            .frame(width: 8, height: 8)
     }
 }

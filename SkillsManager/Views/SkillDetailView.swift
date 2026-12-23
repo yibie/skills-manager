@@ -78,7 +78,9 @@ private struct DetailContent: View {
     var onAddToCollection: (() -> Void)? = nil
     var onRemove: (() -> Void)? = nil
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showInstallToAgent = false
+    @State private var starBounceCount = 0
 
     private var renderedMarkdownContent: String {
         SkillParser.parse(content: skill.markdownContent)
@@ -88,46 +90,62 @@ private struct DetailContent: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 16) {
                 header
                 if !renderedMarkdownContent.isEmpty {
-                    Divider()
                     markdownBody
                 }
             }
             .padding(20)
         }
+        .paperCanvas()
         .sheet(isPresented: $showInstallToAgent) {
             InstallToAgentView(skill: skill, onInstall: onInstallToAgent)
         }
     }
 
-    // MARK: Header
+    // MARK: Header（藏书票式头卡）
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 16) {
-                Text(skill.displayName)
-                    .font(.title2)
-                    .bold()
-                    .textSelection(.enabled)
+        VStack(alignment: .leading, spacing: 0) {
+            BookplateTopRule()
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top, spacing: 16) {
+                    Text(skill.displayName)
+                        .font(.title2)
+                        .fontWeight(.semibold)
+                        .textSelection(.enabled)
 
-                Spacer(minLength: 12)
+                    Spacer(minLength: 12)
 
-                metaRow
+                    metaRow
+                }
+
+                if !skill.description.isEmpty {
+                    Text(skill.description)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+
+                Divider()
+                    .opacity(0.6)
+
+                usageRows
+
+                actionRow
+                    .padding(.top, 2)
             }
-
-            usageRows
-
-            if !skill.description.isEmpty {
-                Text(skill.description)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-            }
-
-            actionRow
+            .padding(16)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ConsoleTheme.cardBackground)
+        .clipShape(RoundedRectangle(cornerRadius: ConsoleTheme.cardRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: ConsoleTheme.cardRadius, style: .continuous)
+                .stroke(ConsoleTheme.cardBorder, lineWidth: 1)
+        )
+        .shadow(color: ConsoleTheme.cardShadow, radius: 6, x: 0, y: 2)
     }
 
     private var openInEditorButton: some View {
@@ -148,7 +166,7 @@ private struct DetailContent: View {
                 SkillMetaBadge(text: "v\(version)")
             }
             if skill.isDescriptionTranslated {
-                SkillMetaBadge(text: String(localized: "Translated"), tint: .blue)
+                SkillMetaBadge(text: String(localized: "Translated"), tint: ConsoleTheme.accent)
             }
             sourceBadge
             if let storeRoot = skill.storeRoot {
@@ -159,7 +177,7 @@ private struct DetailContent: View {
                 SkillMetaBadge(text: skill.provenance.provider.displayName)
             }
         }
-        .frame(maxWidth: 180, alignment: .trailing)
+        .frame(maxWidth: 200, alignment: .trailing)
     }
 
     private var sourceBadge: some View {
@@ -176,41 +194,90 @@ private struct DetailContent: View {
 
     private var actionRow: some View {
         FlowLayout(hSpacing: 8, vSpacing: 8) {
-            translateButton
-            openInEditorButton
-            starButton
-
-            if case .projectLocal = skill.source {
-                promoteButton
-            }
-
-            if skill.canUpdate {
-                updateButton
-            }
-            if let onImportToLibrary {
-                Button(action: onImportToLibrary) {
-                    Label("Import to Library", systemImage: "tray.and.arrow.down")
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .help("Move this Skill into the Skills Manager library and leave a link at its current path")
-            }
-            installButton
             if let onAddToCollection {
                 Button(action: onAddToCollection) {
                     Label("Add to Collection…", systemImage: "folder.badge.plus")
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.borderedProminent)
+                .tint(ConsoleTheme.accent)
                 .controlSize(.small)
-            }
-            if let onRemove {
-                Button(role: .destructive, action: onRemove) {
-                    Label(skill.canMoveToTrash ? String(localized: "Move to Trash…") : "\(skill.removalTitle)…",
-                          systemImage: "trash")
+            } else if let onImportToLibrary {
+                Button(action: onImportToLibrary) {
+                    Label("Import to Library", systemImage: "tray.and.arrow.down")
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.borderedProminent)
+                .tint(ConsoleTheme.accent)
                 .controlSize(.small)
+                .help("Move this Skill into the Skills Manager library and leave a link at its current path")
             }
+
+            starButton
+            TactileCopyButton(
+                label: String(localized: "Copy ID"),
+                valueToCopy: skill.persistenceID
+            )
+            openInEditorButton
+
+            if isTranslatingDescription {
+                HStack(spacing: 5) {
+                    ProgressView().controlSize(.small)
+                    Text("Translating")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Menu {
+                if onAddToCollection != nil, let onImportToLibrary {
+                    Button(action: onImportToLibrary) {
+                        Label("Import to Library", systemImage: "tray.and.arrow.down")
+                    }
+                }
+                Button {
+                    showInstallToAgent = true
+                } label: {
+                    Label("Install to Agent…", systemImage: "square.and.arrow.down.on.square")
+                }
+                if case .projectLocal = skill.source {
+                    Button(action: onPromote) {
+                        Label("Promote to Global", systemImage: "arrow.up.circle")
+                    }
+                }
+                if skill.canUpdate {
+                    Button(action: onUpdate) {
+                        Label("Update", systemImage: "arrow.clockwise")
+                    }
+                }
+                Button(action: onTranslate) {
+                    Label("Translate Missing", systemImage: "globe")
+                }
+                .disabled(isTranslatingDescription || skill.baseDescription.isEmpty)
+
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(skill.filePath.path, forType: .string)
+                } label: {
+                    Label("Copy Path", systemImage: "doc.on.clipboard")
+                }
+
+                if let onRemove {
+                    Divider()
+                    Button(role: .destructive, action: onRemove) {
+                        Label(
+                            skill.canMoveToTrash ? String(localized: "Move to Trash…") : "\(skill.removalTitle)…",
+                            systemImage: "trash"
+                        )
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .frame(width: 24, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .menuIndicator(.hidden)
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help("More actions")
         }
     }
 
@@ -226,9 +293,22 @@ private struct DetailContent: View {
                 } else {
                     FlowLayout(hSpacing: 6, vSpacing: 6) {
                         ForEach(usage.collections, id: \.id) { collection in
-                            Button(collection.name) { onOpenCollection(collection.id) }
-                                .buttonStyle(.link)
-                                .help("Open this Collection")
+                            Button {
+                                onOpenCollection(collection.id)
+                            } label: {
+                                Text(collection.name)
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(ConsoleTheme.accent)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(ConsoleTheme.accentSoft, in: Capsule())
+                                    .overlay(
+                                        Capsule()
+                                            .stroke(ConsoleTheme.accent.opacity(0.24), lineWidth: 0.75)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .help("Open this Collection")
                         }
                     }
                 }
@@ -262,64 +342,24 @@ private struct DetailContent: View {
             .gridColumnAlignment(.leading)
     }
 
-    private var translateButton: some View {
-        Button(action: onTranslate) {
-            if isTranslatingDescription {
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
-                    Text("Translating")
-                }
-            } else {
-                Label("Translate Missing", systemImage: "globe")
-            }
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-        .disabled(isTranslatingDescription || skill.baseDescription.isEmpty)
-        .help("Translate this description only when the bundled translation catalog does not cover it")
-    }
-
     private var starButton: some View {
         Button {
+            if !reduceMotion {
+                starBounceCount += 1
+            }
             onToggleStar()
         } label: {
-            Label(
-                skill.isStarred ? String(localized: "Unstar") : String(localized: "Star"),
-                systemImage: skill.isStarred ? "star.fill" : "star"
-            )
+            Label {
+                Text(skill.isStarred ? String(localized: "Unstar") : String(localized: "Star"))
+            } icon: {
+                Image(systemName: skill.isStarred ? "star.fill" : "star")
+                    .symbolEffect(.bounce, value: starBounceCount)
+            }
+            .foregroundStyle(skill.isStarred ? ConsoleTheme.starGold : Color.secondary)
         }
         .buttonStyle(.bordered)
         .controlSize(.small)
-        .foregroundStyle(skill.isStarred ? .yellow : .secondary)
-    }
-
-    private var promoteButton: some View {
-        Button {
-            onPromote()
-        } label: {
-            Label("Promote to Global", systemImage: "arrow.up.circle")
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-    }
-
-    private var installButton: some View {
-        Button {
-            showInstallToAgent = true
-        } label: {
-            Label("Install to Agent…", systemImage: "square.and.arrow.down.on.square")
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-    }
-
-    private var updateButton: some View {
-        Button(action: onUpdate) {
-            Label("Update", systemImage: "arrow.clockwise")
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-        .help("Update using \(skill.provenance.provider.displayName)")
+        .tint(skill.isStarred ? ConsoleTheme.starGold : nil)
     }
 
     // MARK: Markdown body
@@ -327,7 +367,8 @@ private struct DetailContent: View {
     private var markdownBody: some View {
         MarkdownView(renderedMarkdownContent)
             .textSelection(.enabled)
-        .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .paperCard()
     }
 }
 

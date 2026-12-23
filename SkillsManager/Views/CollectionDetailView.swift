@@ -10,6 +10,7 @@ struct CollectionDetailView: View {
     let detectedAgents: [AgentDefinition]
     let statusFor: (String) -> MountStatus
     var reportFor: (String) -> MountReport? = { _ in nil }
+    var isNativeRouteFor: (String) -> Bool = { _ in false }
     var projectBindings: [ProjectBindingPresentation] = []
     @Binding var selectedSkill: Skill?
     var opensMemberPicker = false
@@ -73,7 +74,9 @@ struct CollectionDetailView: View {
                     Text(collection.name).font(.headline)
                     Text(memberSummary)
                         .font(.caption)
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
+                        .contentTransition(.numericText())
                     Spacer()
                     Button("＋ Add Skills") { isPickerPresented = true }
                         .buttonStyle(.bordered)
@@ -123,7 +126,8 @@ struct CollectionDetailView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
-            .padding(12)
+            .padding(14)
+            .background(ConsoleTheme.pageBackground)
 
             Divider()
 
@@ -138,8 +142,9 @@ struct CollectionDetailView: View {
                 onTryAgain: onRetryProjectBinding,
                 onOpenPrivacySecurity: onOpenPrivacySecurity
             )
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 14)
             .padding(.vertical, 10)
+            .background(ConsoleTheme.pageBackground.opacity(0.65))
 
             Divider()
 
@@ -204,11 +209,10 @@ struct CollectionDetailView: View {
     private func agentCapsule(_ agent: AgentDefinition) -> some View {
         let mounted = collection.mountedAgentIDs.contains(agent.id)
         let status = statusFor(agent.id)
-        return HStack(spacing: 8) {
-            Circle()
-                .fill(status == .mounted ? ConsoleTheme.statusOk : status == .diverged ? ConsoleTheme.statusWarn : ConsoleTheme.statusOff)
-                .frame(width: 8, height: 8)
+        return HStack(spacing: 7) {
+            MountStatusDot(status: status)
             Text(agent.displayName).font(.callout)
+            RouteStampBadge(isNative: isNativeRouteFor(agent.id))
             if mounted && status == .unmounted {
                 Text("No Mountable Skills")
                     .font(.caption2)
@@ -238,9 +242,14 @@ struct CollectionDetailView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .background(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(ConsoleTheme.cardBackground)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .stroke(ConsoleTheme.cardBorder, lineWidth: 1)
         )
+        .shadow(color: ConsoleTheme.cardShadow.opacity(0.8), radius: 2, x: 0, y: 1)
     }
 }
 

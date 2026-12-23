@@ -34,6 +34,7 @@ struct SkillsManagerApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .tint(ConsoleTheme.accent)
         }
         .modelContainer(sharedModelContainer)
         .commands {

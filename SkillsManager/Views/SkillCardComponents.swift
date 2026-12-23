@@ -12,9 +12,13 @@ struct SkillMetaBadge: View {
             .truncationMode(.middle)
             .foregroundStyle(tint)
             .frame(maxWidth: maxWidth, alignment: .center)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 7)
             .padding(.vertical, 2)
-            .background(tint.opacity(0.10), in: Capsule())
+            .background(tint.opacity(0.09), in: Capsule())
+            .overlay(
+                Capsule()
+                    .stroke(tint.opacity(0.18), lineWidth: 0.75)
+            )
             .help(text)
     }
 }
@@ -25,13 +29,14 @@ struct SkillCard<Badges: View, Actions: View>: View {
     @ViewBuilder let badges: Badges
     @ViewBuilder let actions: Actions
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.headline)
-                .bold()
+                .fontWeight(.semibold)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -50,19 +55,30 @@ struct SkillCard<Badges: View, Actions: View>: View {
 
             actions
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 10)
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
         .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(isHovered ? Color.primary.opacity(0.045) : Color.clear)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(isHovered ? ConsoleTheme.cardBackground : ConsoleTheme.cardBackground.opacity(0.86))
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(isHovered ? Color.accentColor.opacity(0.22) : Color.secondary.opacity(0.14), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(isHovered ? ConsoleTheme.cardHoverBorder : ConsoleTheme.cardBorder, lineWidth: 1)
         }
-        .clipShape(.rect(cornerRadius: 8))
-        .contentShape(.rect(cornerRadius: 8))
-        .onHover { isHovered = $0 }
-        .animation(.easeInOut(duration: 0.12), value: isHovered)
+        .shadow(
+            color: ConsoleTheme.cardShadow.opacity(isHovered ? 1.1 : 0.45),
+            radius: isHovered ? 5 : 2,
+            x: 0,
+            y: isHovered ? 2 : 1
+        )
+        .clipShape(.rect(cornerRadius: 10))
+        .contentShape(.rect(cornerRadius: 10))
+        .onHover { hovering in
+            if reduceMotion {
+                isHovered = hovering
+            } else {
+                withAnimation(.easeOut(duration: 0.14)) { isHovered = hovering }
+            }
+        }
     }
 }

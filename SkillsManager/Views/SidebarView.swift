@@ -57,12 +57,26 @@ struct SidebarView: View {
                 if !collections.isEmpty {
                     Section("Collections") {
                         ForEach(collections) { collection in
-                            Label(collection.name, systemImage: collection.isMounted ? "folder.fill" : "folder")
-                                .badge(collection.memberCount)
-                                .help(collection.isMounted
-                                    ? String(localized: "Mounted to at least one agent")
-                                    : String(localized: "Not mounted"))
-                                .tag(SidebarFilter.collection(collection.id, name: collection.name))
+                            let isSelected = selectedFilter == .collection(collection.id, name: collection.name)
+                            Label {
+                                HStack(spacing: 6) {
+                                    Text(collection.name)
+                                        .lineLimit(1)
+                                    if collection.isMounted {
+                                        Circle()
+                                            .fill(ConsoleTheme.accent)
+                                            .frame(width: 5.5, height: 5.5)
+                                    }
+                                }
+                            } icon: {
+                                Image(systemName: collection.isMounted ? "folder.fill" : "folder")
+                                    .foregroundStyle(isSelected ? ConsoleTheme.accent : Color.secondary)
+                            }
+                            .badge(collection.memberCount)
+                            .help(collection.isMounted
+                                ? String(localized: "Mounted to at least one agent")
+                                : String(localized: "Not mounted"))
+                            .tag(SidebarFilter.collection(collection.id, name: collection.name))
                         }
                     }
                 }
@@ -79,8 +93,13 @@ struct SidebarView: View {
                                 )
                             }
                         } label: {
-                            Label("Agents", systemImage: "cpu")
-                                .badge(agentNames.count)
+                            Label {
+                                Text("Agents")
+                            } icon: {
+                                Image(systemName: "cpu")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .badge(agentNames.count)
                         }
                     }
                 }
@@ -114,10 +133,17 @@ private struct SidebarRow: View {
     var titleOverride: String? = nil
     var showsIcon: Bool = true
 
+    private var isSelected: Bool { selectedFilter == filter }
+
     var body: some View {
         Group {
             if showsIcon {
-                Label(titleOverride ?? filter.title, systemImage: filter.icon)
+                Label {
+                    Text(titleOverride ?? filter.title)
+                } icon: {
+                    Image(systemName: filter.icon)
+                        .foregroundStyle(isSelected ? ConsoleTheme.accent : Color.secondary)
+                }
             } else {
                 Text(titleOverride ?? filter.title)
             }

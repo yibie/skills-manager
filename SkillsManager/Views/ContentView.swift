@@ -874,6 +874,7 @@ struct ContentView: View {
                 detectedAgents: detectedAgents,
                 statusFor: { store.mountStatus(collectionID: $0.id, agentID: $1) },
                 mountReportFor: { store.mountReport(collectionID: $0.id, agentID: $1) },
+                isNativeRouteFor: { usesNativeRoute(collection: $0, agentID: $1) },
                 projectBindingSummaryFor: { collection in
                     ProjectBindingPresentationSupport.summary(
                         collectionID: collection.id,
@@ -968,6 +969,7 @@ struct ContentView: View {
                 detectedAgents: detectedAgents,
                 statusFor: { store.mountStatus(collectionID: id, agentID: $0) },
                 reportFor: { store.mountReport(collectionID: id, agentID: $0) },
+                isNativeRouteFor: { usesNativeRoute(collection: collection, agentID: $0) },
                 projectBindings: projectBindingPresentations.filter {
                     $0.collectionID == collection.id
                 },

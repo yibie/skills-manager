@@ -264,10 +264,10 @@ private struct DiscoverSkillRow: View {
             description: entry.summary ?? ""
         ) {
             if entry.isDescriptionTranslated {
-                SkillMetaBadge(text: String(localized: "Translated"), tint: .blue)
+                SkillMetaBadge(text: String(localized: "Translated"), tint: ConsoleTheme.accent)
             }
             if isInstalled {
-                SkillMetaBadge(text: String(localized: "Installed"), tint: .green)
+                SkillMetaBadge(text: String(localized: "Installed"), tint: ConsoleTheme.statusOk)
             } else if match == .sameNameOnly {
                 SkillMetaBadge(text: String(localized: "Same name in library"))
             }
@@ -283,7 +283,7 @@ private struct DiscoverSkillRow: View {
                     Button("Remove from Library…", action: onRequestRemoval)
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .tint(.red)
+                        .tint(ConsoleTheme.destructive)
                 } else {
                     Button(action: onInstall) {
                         if isInstalling {
@@ -296,6 +296,7 @@ private struct DiscoverSkillRow: View {
                         }
                     }
                         .buttonStyle(.borderedProminent)
+                        .tint(ConsoleTheme.accent)
                         .controlSize(.small)
                         .disabled(isInstalling)
                 }
@@ -432,7 +433,7 @@ private struct DiscoverDetailContent: View {
                                 if removalNeedsPreview() { onUninstall() } else { isConfirmingRemoval = true }
                             }
                                 .buttonStyle(.bordered)
-                                .tint(.red)
+                                .tint(ConsoleTheme.destructive)
                         } else {
                             Button(action: onInstall) {
                                 if isInstalling {
@@ -445,6 +446,7 @@ private struct DiscoverDetailContent: View {
                                 }
                             }
                                 .buttonStyle(.borderedProminent)
+                                .tint(ConsoleTheme.accent)
                                 .disabled(isInstalling)
                         }
                     }
@@ -453,7 +455,7 @@ private struct DiscoverDetailContent: View {
                 HStack(spacing: 8) {
                     detailBadge("skills.sh")
                     if entry.isDescriptionTranslated {
-                        detailBadge(String(localized: "Translated"), tint: .blue)
+                        detailBadge(String(localized: "Translated"), tint: ConsoleTheme.accent)
                     }
                     detailBadge(String(localized: "\(entry.installs.formatted()) installs"))
                     detailBadge(entry.skillId)
@@ -479,16 +481,27 @@ private struct DiscoverDetailContent: View {
 
                 detailSection(String(localized: "Alternative CLI Command")) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Skills Manager installs this skill natively. Use this command only when working outside the app.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        HStack(alignment: .center, spacing: 8) {
+                            Text("Skills Manager installs this skill natively. Use this command only when working outside the app.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer(minLength: 8)
+                            TactileCopyButton(
+                                label: String(localized: "Copy"),
+                                valueToCopy: entry.installCommand
+                            )
+                        }
                         Text(entry.installCommand)
                             .font(.system(.body, design: .monospaced))
                             .textSelection(.enabled)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
-                    .background(.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                    .background(ConsoleTheme.wellBackground, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .stroke(ConsoleTheme.cardBorder, lineWidth: 1)
+                    )
                 }
 
                 if let excerpt = entry.readmeExcerpt, !excerpt.isEmpty {
@@ -514,6 +527,7 @@ private struct DiscoverDetailContent: View {
             }
             .padding(20)
         }
+        .paperCanvas()
         .alert("Remove “\(entry.name)” from Library?", isPresented: $isConfirmingRemoval) {
             Button("Cancel", role: .cancel) {}
             Button("Remove", role: .destructive, action: onUninstall)
@@ -526,9 +540,13 @@ private struct DiscoverDetailContent: View {
         Text(text)
             .font(.caption)
             .foregroundStyle(tint)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2.5)
+            .background(tint.opacity(0.09), in: Capsule())
+            .overlay(
+                Capsule()
+                    .stroke(tint.opacity(0.18), lineWidth: 0.75)
+            )
     }
 
     private func detailSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -574,10 +592,10 @@ private struct DiscoverInstallActivityCard: View {
                 if isSelected {
                     Text("Selected")
                         .font(.caption2)
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(ConsoleTheme.accent)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color.accentColor.opacity(0.12), in: Capsule())
+                        .background(ConsoleTheme.accentSoft, in: Capsule())
                 }
                 Spacer()
             }
@@ -611,9 +629,9 @@ private struct DiscoverInstallActivityCard: View {
     private func statusBadge(for status: DiscoverInstallStatus) -> some View {
         let tint: Color = switch status {
         case .queued: .secondary
-        case .running: .blue
-        case .succeeded: .green
-        case .failed: .red
+        case .running: ConsoleTheme.accent
+        case .succeeded: ConsoleTheme.statusOk
+        case .failed: ConsoleTheme.destructive
         }
 
         let title: String = switch status {
